@@ -43,11 +43,13 @@ test('サンプル: すべての経路がつながり、エラーなし（USB �
   assert.ok(titles.some((t) => /アナログ（左）: U5 → J2\.T\(L\)/.test(t)) && titles.some((t) => /アナログ（右）: U5 → J2\.R\(R\)/.test(t)));
   assert.ok(titles.some((t) => /スピーカー（左）: U7 → J3/.test(t)) && titles.some((t) => /スピーカー（右）: U8 → J4/.test(t)));
   assert.ok(has(r, 'info', 'i2s_channel', /U8: .*1\.02V → 右/));
-  assert.ok(has(r, 'info', 'audio_filter', /ローパス: 159\.2kHz/));
-  assert.ok(has(r, 'info', 'audio_filter', /ハイパス: 4\.4Hz/));
+  assert.ok(has(r, 'info', 'audio_filter', /ローパス: 21\.9kHz/));
+  assert.ok(has(r, 'info', 'audio_filter', /ハイパス: 12\.2Hz/));
   assert.ok(has(r, 'info', 'i2s_fanout'), 'I2S を 3 組のピンに出すことはファームウェアの確認事項');
-  // DAC の出力の RC を 10kΩ＋100pF に（U6 PAM8908 の入力インピーダンスと分圧）: 2.1Vrms × −6dB × 26.4k/(26.4k＋10k) = 0.76Vrms（最大 0.89Vrms の 9 割未満）
-  assert.ok(has(r, 'info', 'audio_level', /0\.76Vrms/));
+  // 帯域 20Hz〜20kHz に絞る RC（33kΩ＋220pF・0.22µF）。33kΩ は U6 PAM8908 の入力インピーダンスと分圧: 2.1Vrms × −6dB × 26.4k/(26.4k＋33k) = 0.47Vrms
+  assert.ok(has(r, 'info', 'audio_level', /0\.47Vrms/));
+  // スピーカーアンプは I2S 入力: 帯域はファームウェアで
+  assert.ok(has(r, 'info', 'audio_band', /U7: I2S 入力/) && has(r, 'info', 'audio_band', /U8: /));
   assert.ok(!r.issues.some((i) => i.rule === 'audio_level' && i.level !== 'info'));
 });
 
@@ -80,5 +82,5 @@ test('取り違えを見つける: USB の D+/D−、ヘッドホンの左右、
 
   p = sample();
   comp(p, 'C26').value = '0.1u'; // 直流カットが小さすぎて低音が落ちる
-  assert.ok(has(runSignals(p), 'warning', 'audio_filter', /ハイパス: 43\.7Hz（20Hz より高く/));
+  assert.ok(has(runSignals(p), 'warning', 'audio_filter', /ハイパス: 26\.8Hz（20Hz より高く/));
 });

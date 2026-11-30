@@ -125,6 +125,8 @@ export const PART_KB = [
   },
   {
     match: /^MAX9835[78]/i, label: 'MAX98357A（I2S 入力の D 級アンプ、モノラル）', mono: true,
+    // デジタル入力で出力はフィルタ無しでスピーカーへ直結。帯域を決める部品が回路に無い
+    digitalBand: true,
     // SD_MODE（内部 100kΩ プルダウン）: 1.4V 超 = 左、0.77〜1.4V = 右、0.16〜0.77V = (L+R)/2、0.16V 未満 = 停止
     channel(get, comps, netPins) {
       const n = get('SD_MODE');
@@ -307,6 +309,7 @@ export function runSignals(project, pcb = null) {
     // 部品ごとの設定ピン
     const get = getter(R);
     for (const [lv, msg] of kb?.straps ? kb.straps(get, comps, netPins) : []) { notes.push(lv); add(lv, 'i2s_strap', `${R.ref}: ${msg}`, [R.ref]); }
+    if (kb?.digitalBand) add('info', 'audio_band', `${R.ref}: I2S 入力のため、再生帯域（例: 20Hz〜20kHz）は回路では決まりません。ファームウェアのフィルタ（低域・高域のカット）とサンプリング周波数で制限してください`, [R.ref]);
     let chn = 'stereo';
     if (kb?.channel) { const c = kb.channel(get, comps, netPins); chn = c.ch; add(c.ch === 'off' || c.ch === '?' ? 'warning' : 'info', 'i2s_channel', `${R.ref}: ${c.why}`, [R.ref]); if (c.ch === 'off') notes.push('warning'); }
     // マスタークロックのピン（部品の決まりが無いときだけ一般則で）

@@ -827,13 +827,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "100p",
+              "value": "220p",
               "footprint": "C_0402",
-              "lcsc": "C1546",
-              "mpn": "0402CG101J500NT",
+              "lcsc": "C1530",
+              "mpn": "0402B221K500NT",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C1546"
+              "partId": "lcsc:C1530"
             }
           },
           {
@@ -845,13 +845,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "100p",
+              "value": "220p",
               "footprint": "C_0402",
-              "lcsc": "C1546",
-              "mpn": "0402CG101J500NT",
+              "lcsc": "C1530",
+              "mpn": "0402B221K500NT",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C1546"
+              "partId": "lcsc:C1530"
             }
           },
           {
@@ -863,13 +863,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "1u",
+              "value": "220n",
               "footprint": "C_0402",
-              "lcsc": "C52923",
-              "mpn": "CL05A105KA5NQNC",
+              "lcsc": "C16772",
+              "mpn": "CL05B224KO5NNNC",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C52923"
+              "partId": "lcsc:C16772"
             }
           },
           {
@@ -881,13 +881,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "1u",
+              "value": "220n",
               "footprint": "C_0402",
-              "lcsc": "C52923",
-              "mpn": "CL05A105KA5NQNC",
+              "lcsc": "C16772",
+              "mpn": "CL05B224KO5NNNC",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C52923"
+              "partId": "lcsc:C16772"
             }
           },
           {
@@ -1205,13 +1205,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "10k",
+              "value": "33k",
               "footprint": "R_0402",
-              "lcsc": "C25744",
-              "mpn": "0402WGF1002TCE",
+              "lcsc": "C25779",
+              "mpn": "0402WGF3302TCE",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C25744"
+              "partId": "lcsc:C25779"
             }
           },
           {
@@ -1223,13 +1223,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "10k",
+              "value": "33k",
               "footprint": "R_0402",
-              "lcsc": "C25744",
-              "mpn": "0402WGF1002TCE",
+              "lcsc": "C25779",
+              "mpn": "0402WGF3302TCE",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C25744"
+              "partId": "lcsc:C25779"
             }
           },
           {
@@ -4485,15 +4485,42 @@
         "source": "user"
       },
       {
-        "id": "lcsc:C1546",
-        "name": "セラコン 100p 0402",
+        "id": "lcsc:C1530",
+        "name": "セラコン 220p 0402",
         "kind": "capacitor",
         "manufacturer": "",
-        "mpn": "0402CG101J500NT",
-        "lcsc": "C1546",
+        "mpn": "0402B221K500NT",
+        "lcsc": "C1530",
         "description": "",
         "package": "0402",
-        "value": "100p",
+        "value": "220p",
+        "specs": {},
+        "symbol": {
+          "kind": "capacitor"
+        },
+        "footprint": "C_0402",
+        "pinMap": null,
+        "datasheet": "",
+        "jlc": {
+          "type": "basic",
+          "assembly": null
+        },
+        "price": [],
+        "stock": null,
+        "updatedAt": null,
+        "lcscVerified": true,
+        "source": "user"
+      },
+      {
+        "id": "lcsc:C16772",
+        "name": "セラコン 220n 0402",
+        "kind": "capacitor",
+        "manufacturer": "",
+        "mpn": "CL05B224KO5NNNC",
+        "lcsc": "C16772",
+        "description": "",
+        "package": "0402",
+        "value": "220n",
         "specs": {},
         "symbol": {
           "kind": "capacitor"
@@ -4620,6 +4647,33 @@
         "source": "user"
       },
       {
+        "id": "lcsc:C25779",
+        "name": "抵抗 33k 0402",
+        "kind": "resistor",
+        "manufacturer": "",
+        "mpn": "0402WGF3302TCE",
+        "lcsc": "C25779",
+        "description": "",
+        "package": "0402",
+        "value": "33k",
+        "specs": {},
+        "symbol": {
+          "kind": "resistor"
+        },
+        "footprint": "R_0402",
+        "pinMap": null,
+        "datasheet": "",
+        "jlc": {
+          "type": "basic",
+          "assembly": null
+        },
+        "price": [],
+        "stock": null,
+        "updatedAt": null,
+        "lcscVerified": true,
+        "source": "user"
+      },
+      {
         "id": "lcsc:C25741",
         "name": "抵抗 100k 0402",
         "kind": "resistor",
@@ -4706,7 +4760,7 @@
     "format": "pocket-eda-netlist",
     "version": 1,
     "generatedAt": "2026-11-23T00:00:00.000Z",
-    "sourceHash": "220851ee",
+    "sourceHash": "9a339343",
     "components": [
       {
         "ref": "C1",
@@ -5540,14 +5594,14 @@
         "ref": "C24",
         "compId": "c_s0001b",
         "kind": "capacitor",
-        "value": "100p",
+        "value": "220p",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C1546",
-        "mpn": "0402CG101J500NT",
+        "lcsc": "C1530",
+        "mpn": "0402B221K500NT",
         "manufacturer": "",
-        "partId": "lcsc:C1546",
+        "partId": "lcsc:C1530",
         "dnp": false,
         "pins": [
           {
@@ -5576,14 +5630,14 @@
         "ref": "C25",
         "compId": "c_s0001c",
         "kind": "capacitor",
-        "value": "100p",
+        "value": "220p",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C1546",
-        "mpn": "0402CG101J500NT",
+        "lcsc": "C1530",
+        "mpn": "0402B221K500NT",
         "manufacturer": "",
-        "partId": "lcsc:C1546",
+        "partId": "lcsc:C1530",
         "dnp": false,
         "pins": [
           {
@@ -5612,14 +5666,14 @@
         "ref": "C26",
         "compId": "c_s0001d",
         "kind": "capacitor",
-        "value": "1u",
+        "value": "220n",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C52923",
-        "mpn": "CL05A105KA5NQNC",
+        "lcsc": "C16772",
+        "mpn": "CL05B224KO5NNNC",
         "manufacturer": "",
-        "partId": "lcsc:C52923",
+        "partId": "lcsc:C16772",
         "dnp": false,
         "pins": [
           {
@@ -5648,14 +5702,14 @@
         "ref": "C27",
         "compId": "c_s0001e",
         "kind": "capacitor",
-        "value": "1u",
+        "value": "220n",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C52923",
-        "mpn": "CL05A105KA5NQNC",
+        "lcsc": "C16772",
+        "mpn": "CL05B224KO5NNNC",
         "manufacturer": "",
-        "partId": "lcsc:C52923",
+        "partId": "lcsc:C16772",
         "dnp": false,
         "pins": [
           {
@@ -6684,14 +6738,14 @@
         "ref": "R5",
         "compId": "c_s0001w",
         "kind": "resistor",
-        "value": "10k",
+        "value": "33k",
         "footprint": "R_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C25744",
-        "mpn": "0402WGF1002TCE",
+        "lcsc": "C25779",
+        "mpn": "0402WGF3302TCE",
         "manufacturer": "",
-        "partId": "lcsc:C25744",
+        "partId": "lcsc:C25779",
         "dnp": false,
         "pins": [
           {
@@ -6720,14 +6774,14 @@
         "ref": "R6",
         "compId": "c_s0001x",
         "kind": "resistor",
-        "value": "10k",
+        "value": "33k",
         "footprint": "R_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C25744",
-        "mpn": "0402WGF1002TCE",
+        "lcsc": "C25779",
+        "mpn": "0402WGF3302TCE",
         "manufacturer": "",
-        "partId": "lcsc:C25744",
+        "partId": "lcsc:C25779",
         "dnp": false,
         "pins": [
           {
@@ -11699,8 +11753,8 @@
         "id": "f_s0009u",
         "compId": "c_s0001b",
         "ref": "C24",
-        "value": "100p",
-        "lcsc": "C1546",
+        "value": "220p",
+        "lcsc": "C1530",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -11756,8 +11810,8 @@
         "id": "f_s0009v",
         "compId": "c_s0001c",
         "ref": "C25",
-        "value": "100p",
-        "lcsc": "C1546",
+        "value": "220p",
+        "lcsc": "C1530",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -11813,8 +11867,8 @@
         "id": "f_s0009w",
         "compId": "c_s0001d",
         "ref": "C26",
-        "value": "1u",
-        "lcsc": "C52923",
+        "value": "220n",
+        "lcsc": "C16772",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -11870,8 +11924,8 @@
         "id": "f_s0009x",
         "compId": "c_s0001e",
         "ref": "C27",
-        "value": "1u",
-        "lcsc": "C52923",
+        "value": "220n",
+        "lcsc": "C16772",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -13567,8 +13621,8 @@
         "id": "f_s000an",
         "compId": "c_s0001w",
         "ref": "R5",
-        "value": "10k",
-        "lcsc": "C25744",
+        "value": "33k",
+        "lcsc": "C25779",
         "dnp": false,
         "fpDef": {
           "id": "R_0402",
@@ -13624,8 +13678,8 @@
         "id": "f_s000ao",
         "compId": "c_s0001x",
         "ref": "R6",
-        "value": "10k",
-        "lcsc": "C25744",
+        "value": "33k",
+        "lcsc": "C25779",
         "dnp": false,
         "fpDef": {
           "id": "R_0402",
@@ -29773,7 +29827,7 @@
       "layers": 4,
       "angleMode": "45"
     },
-    "netlistHash": "220851ee"
+    "netlistHash": "9a339343"
   },
   "board": {
     "fab": {
@@ -29822,6 +29876,7 @@
         "32bit の USB 音声をアナログに変換",
         "3.5mm ジャック（ヘッドホン）と 2ch スピーカー 8Ω",
         "ダンピングファクター 40 以上（出力インピーダンスを低く）",
+        "再生帯域 20Hz〜20kHz（ヘッドホンは回路の RC、スピーカーは I2S 入力のためファームウェアで制限）",
         "大きさ: USB メモリ程度"
       ],
       "parts": [
@@ -31348,22 +31403,22 @@
         {
           "ref": "C24",
           "kind": "capacitor",
-          "value": "100p",
+          "value": "220p",
           "package": "0402",
-          "lcsc": "C1546",
-          "mpn": "0402CG101J500NT",
+          "lcsc": "C1530",
+          "mpn": "0402B221K500NT",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C1546",
-            "name": "セラコン 100p 0402",
+            "id": "lcsc:C1530",
+            "name": "セラコン 220p 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "0402CG101J500NT",
-            "lcsc": "C1546",
+            "mpn": "0402B221K500NT",
+            "lcsc": "C1530",
             "description": "",
             "package": "0402",
-            "value": "100p",
+            "value": "220p",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -31385,22 +31440,22 @@
         {
           "ref": "C25",
           "kind": "capacitor",
-          "value": "100p",
+          "value": "220p",
           "package": "0402",
-          "lcsc": "C1546",
-          "mpn": "0402CG101J500NT",
+          "lcsc": "C1530",
+          "mpn": "0402B221K500NT",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C1546",
-            "name": "セラコン 100p 0402",
+            "id": "lcsc:C1530",
+            "name": "セラコン 220p 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "0402CG101J500NT",
-            "lcsc": "C1546",
+            "mpn": "0402B221K500NT",
+            "lcsc": "C1530",
             "description": "",
             "package": "0402",
-            "value": "100p",
+            "value": "220p",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -31422,22 +31477,22 @@
         {
           "ref": "C26",
           "kind": "capacitor",
-          "value": "1u",
+          "value": "220n",
           "package": "0402",
-          "lcsc": "C52923",
-          "mpn": "CL05A105KA5NQNC",
+          "lcsc": "C16772",
+          "mpn": "CL05B224KO5NNNC",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C52923",
-            "name": "セラコン 1u 0402",
+            "id": "lcsc:C16772",
+            "name": "セラコン 220n 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "CL05A105KA5NQNC",
-            "lcsc": "C52923",
+            "mpn": "CL05B224KO5NNNC",
+            "lcsc": "C16772",
             "description": "",
             "package": "0402",
-            "value": "1u",
+            "value": "220n",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -31459,22 +31514,22 @@
         {
           "ref": "C27",
           "kind": "capacitor",
-          "value": "1u",
+          "value": "220n",
           "package": "0402",
-          "lcsc": "C52923",
-          "mpn": "CL05A105KA5NQNC",
+          "lcsc": "C16772",
+          "mpn": "CL05B224KO5NNNC",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C52923",
-            "name": "セラコン 1u 0402",
+            "id": "lcsc:C16772",
+            "name": "セラコン 220n 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "CL05A105KA5NQNC",
-            "lcsc": "C52923",
+            "mpn": "CL05B224KO5NNNC",
+            "lcsc": "C16772",
             "description": "",
             "package": "0402",
-            "value": "1u",
+            "value": "220n",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -32125,22 +32180,22 @@
         {
           "ref": "R5",
           "kind": "resistor",
-          "value": "10k",
+          "value": "33k",
           "package": "0402",
-          "lcsc": "C25744",
-          "mpn": "0402WGF1002TCE",
+          "lcsc": "C25779",
+          "mpn": "0402WGF3302TCE",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C25744",
-            "name": "抵抗 10k 0402",
+            "id": "lcsc:C25779",
+            "name": "抵抗 33k 0402",
             "kind": "resistor",
             "manufacturer": "",
-            "mpn": "0402WGF1002TCE",
-            "lcsc": "C25744",
+            "mpn": "0402WGF3302TCE",
+            "lcsc": "C25779",
             "description": "",
             "package": "0402",
-            "value": "10k",
+            "value": "33k",
             "specs": {},
             "symbol": {
               "kind": "resistor"
@@ -32162,22 +32217,22 @@
         {
           "ref": "R6",
           "kind": "resistor",
-          "value": "10k",
+          "value": "33k",
           "package": "0402",
-          "lcsc": "C25744",
-          "mpn": "0402WGF1002TCE",
+          "lcsc": "C25779",
+          "mpn": "0402WGF3302TCE",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C25744",
-            "name": "抵抗 10k 0402",
+            "id": "lcsc:C25779",
+            "name": "抵抗 33k 0402",
             "kind": "resistor",
             "manufacturer": "",
-            "mpn": "0402WGF1002TCE",
-            "lcsc": "C25744",
+            "mpn": "0402WGF3302TCE",
+            "lcsc": "C25779",
             "description": "",
             "package": "0402",
-            "value": "10k",
+            "value": "33k",
             "specs": {},
             "symbol": {
               "kind": "resistor"
