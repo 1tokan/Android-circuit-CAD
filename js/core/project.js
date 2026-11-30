@@ -122,6 +122,7 @@ export function normalizeProject(data) {
     checks: isObj(p.checks) ? { ...base.checks, ...p.checks } : base.checks,
     settings: isObj(p.settings) ? { ...base.settings, ...p.settings } : base.settings,
   };
+  if (!isObj(out.lcscStock)) delete out.lcscStock; // LCSC 品番ごとの在庫（確かめた時点の値）: { C123: { stock, at } }
   return out;
 }
 

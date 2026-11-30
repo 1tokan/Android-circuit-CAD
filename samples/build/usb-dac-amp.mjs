@@ -399,6 +399,8 @@ prj.sim = {
   lib: '',
   probes: ['V(VBUS)', 'V(+5V_SYS)', 'V(SYS_G)', 'I(VBUS_IN)'],
 };
+// JLCPCB の部品照合（2026-11-30 の注文画面の BOM）で U6 TPA6132A2RTER が在庫 0。代わりは LCSC で確かめてから替える
+prj.lcscStock = { C69901: { stock: 0, at: '2026-11-30', src: 'JLCPCB 注文画面の BOM 照合' } };
 prj.updatedAt = FIXED_TIME;
 const text = M.project.serializeProject(prj);
 const by = (r) => r.issues.reduce((m, i) => ((m[`${i.level}:${i.rule}`] = (m[`${i.level}:${i.rule}`] || 0) + 1), m), {});

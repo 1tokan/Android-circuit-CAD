@@ -567,3 +567,5 @@ button { font: inherit; color: inherit; }
 .wf-amp input { flex: 1; min-width: 0; }
 .wf-more summary { font-size: 12px; color: var(--fg2); margin: 4px 0; cursor: pointer; }
 .wf-hint { margin-top: 2px; }
+.asm-table tr.row-ng td, tr.row-ng td { background: rgba(160,40,50,.18); }
+.alt-btn { padding: 2px 8px; min-height: 28px; font-size: 12px; margin-left: 6px; }

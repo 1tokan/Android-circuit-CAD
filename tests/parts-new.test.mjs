@@ -103,8 +103,8 @@ test('LCSC 品番の近道: 検索語・並べ方・割り当てる部品デー�
     { id: 'd', lcsc: 'C4', kind: 'resistor', value: '10k', package: '0805', jlc: { type: 'basic' }, stock: 5000, price: [] },
     { id: 'e', lcsc: 'C5', kind: 'capacitor', value: '10u', package: '0805', jlc: { type: 'basic' }, stock: 5000, price: [] },
   ];
-  // 同じ形・Basic・在庫あり が先頭。種別の違うもの・形の違うものは下
-  assert.deepEqual(rankParts(parts, c).map((p) => p.lcsc), ['C4', 'C3', 'C2', 'C1', 'C5']);
+  // 同じ形・Basic・在庫あり が先頭。種別の違うもの・形の違うものは下。在庫切れは使えないので最後
+  assert.deepEqual(rankParts(parts, c).map((p) => p.lcsc), ['C4', 'C2', 'C1', 'C5', 'C3']);
   // 回路図の種別は変えない（サーミスタを抵抗として返されても）。足形が分からなければ今の足形
   const th = comp('thermistor', '10k', 'R_0805');
   const fitted = partForComp({ id: 'x', lcsc: 'C9', kind: 'resistor', footprint: '', package: '0805' }, th);

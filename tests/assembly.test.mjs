@@ -117,3 +117,23 @@ test('PCBA の種類: エコノミーで選べないレジスト色・表面処�
   one.prj.board.fab.maskColor = 'green';
   assert.equal(buildAssembly(one.prj, one.pcb).summary.service.type, 'economic');
 });
+
+test('在庫: 0 は誤り・足りないのは注意・記録した在庫を使う', async () => {
+  const { buildAssembly } = await import('../js/output/assembly.js');
+  const fs = await import('node:fs');
+  const proj = JSON.parse(fs.readFileSync(new URL('../samples/usb-dac-amp.json', import.meta.url)));
+  const { ensurePcb } = await import('../js/pcb/model.js').catch(() => ({}));
+  const pcb = proj.pcb || ensurePcb?.(proj);
+  const a0 = buildAssembly(proj, pcb, { boards: 5 });
+  assert.ok(a0.problems.some((p) => /在庫を確かめていない/.test(p.msg || p.text || p.message)));
+  const u6 = a0.bom.find((r) => r.designators.includes('U6'));
+  proj.lcscStock = { [u6.lcsc]: { stock: 0, at: '2026-11-30T00:00:00Z' } };
+  const r1 = a0.bom.find((r) => r.designators.length > 1 && r.lcsc);
+  proj.lcscStock[r1.lcsc] = { stock: 1, at: '2026-11-30T00:00:00Z' };
+  const a = buildAssembly(proj, pcb, { boards: 5 });
+  const txt = (p) => p.msg || p.text || p.message;
+  assert.ok(a.problems.some((p) => p.level === 'error' && /在庫切れ/.test(txt(p)) && /U6/.test(txt(p))));
+  assert.ok(a.problems.some((p) => /注文の数より少ない/.test(txt(p))));
+  assert.equal(a.bom.find((r) => r.designators.includes('U6')).stock, 0);
+  assert.equal(a.summary?.outOfStock ?? 1, 1);
+});

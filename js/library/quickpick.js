@@ -69,7 +69,8 @@ export function scorePart(p, c) {
 
 export function rankParts(parts, c) {
   const price = (p) => unitPrice(p, 10) ?? Infinity;
-  return [...parts].map((p) => ({ p, s: scorePart(p, c) })).sort((a, b) => b.s - a.s || price(a.p) - price(b.p)).map((x) => x.p);
+  const out = (p) => (p.stock === 0 ? 1 : 0); // 在庫切れは後ろへ
+  return [...parts].map((p) => ({ p, s: scorePart(p, c) })).sort((a, b) => out(a.p) - out(b.p) || b.s - a.s || price(a.p) - price(b.p)).map((x) => x.p);
 }
 
 /** 同じ種別・値・形で、まだ品番の無い部品（まとめて割り当てる相手） */
@@ -109,7 +110,7 @@ export function partForComp(p, c) {
  */
 export async function pickLcsc(ctx, comps, opt = {}) {
   const c = comps[0];
-  const sibs = opt.batch ? [] : siblingsOf(ctx.sheet(), c);
+  const sibs = opt.batch || opt.replace ? [] : siblingsOf(ctx.sheet(), c);
   const st = { q: queryFor(c), local: [], online: null, err: '', loading: false };
   const refs = comps.map((x) => x.ref).join('・');
   const dlg = document.querySelector('#dialog');
@@ -120,7 +121,7 @@ export async function pickLcsc(ctx, comps, opt = {}) {
     return `<button type="button" class="qp-row" data-key="${key}">
       <span class="qp-main"><b>${esc(p.lcsc || '品番なし')}</b> ${esc(p.mpn || p.name)}</span>
       <span class="qp-sub">${p.jlc?.type === 'basic' ? '<span class="badge ready">Basic</span>' : p.jlc?.type === 'preferred' ? '<span class="badge ready">Preferred</span>' : p.jlc?.type === 'extended' ? '<span class="badge planned">Extended</span>' : ''}${near}
-        <span>${esc(p.package || '-')}</span>${p.stock != null ? `<span>在庫 ${Number(p.stock).toLocaleString()}</span>` : ''}${price != null ? `<span>$${price.toFixed(4)}</span>` : ''}</span>
+        <span>${esc(p.package || '-')}</span>${p.stock === 0 ? '<span class="badge err">在庫なし</span>' : p.stock != null ? `<span>在庫 ${Number(p.stock).toLocaleString()}</span>` : ''}${p.lcsc && p.lcsc === c.props?.lcsc ? '<span class="badge planned">いまの品番</span>' : ''}${price != null ? `<span>$${price.toFixed(4)}</span>` : ''}</span>
       <span class="qp-desc">${esc(String(p.specs?.['カテゴリ'] || p.name || '').slice(0, 80))}</span>
     </button>`;
   };

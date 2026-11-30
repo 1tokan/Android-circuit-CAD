@@ -33351,5 +33351,12 @@
       "V(SYS_G)",
       "I(VBUS_IN)"
     ]
+  },
+  "lcscStock": {
+    "C69901": {
+      "stock": 0,
+      "at": "2026-11-30",
+      "src": "JLCPCB 注文画面の BOM 照合"
+    }
   }
 }

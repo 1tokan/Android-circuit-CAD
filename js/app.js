@@ -28,7 +28,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.13.4';
+const APP_VERSION = '0.13.5';
 
 const state = {
   project: null,
@@ -949,6 +949,15 @@ async function boot() {
     editPcb: (fn, label) => editPcb(fn, label),
     mutate: (fn, reason) => mutateProject(fn, reason),
     open3d: () => open3d(),
+    online: state.online,
+    // 在庫のない部品の代わりを探す（回路図の部品に割り当て直す。足形が変わったら PCB はネットリストから更新）
+    pickAlt: async (refs) => {
+      const sheet = state.project.schematic.sheets[0];
+      const comps = refs.map((r) => sheet.components.find((c) => c.ref === r)).filter(Boolean);
+      if (!comps.length) { toast('回路図に同じ部品番号が見つかりません', true); return; }
+      const r = await pickLcsc(quickCtx(), comps, { replace: true });
+      if (r === 'ok') toast('割り当てました。足形が変わったときは、PCB で「ネットリストから更新」してください');
+    },
   });
   state.simView = createSimView({
     root: $('#sim-view'),

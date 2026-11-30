@@ -125,13 +125,26 @@ export function buildAssembly(project, pcb, { boards = 5 } = {}) {
     if (!rows.has(key)) rows.set(key, { comment, footprint, lcsc, designators: [], jlcType: part?.jlc?.type || 'unknown', part, mpn: part?.mpn || nc?.mpn || '' });
     rows.get(key).designators.push(f.ref);
   }
+  // 在庫: 「在庫を確かめる」で取った値（project.lcscStock）か、部品データに入っている値。どちらも確かめた時点のもの
+  const stockOf = (lcsc, part) => project.lcscStock?.[lcsc] || (part?.stock != null ? { stock: part.stock, at: part.updatedAt || null } : null);
   const bom = [...rows.values()].map((r) => {
     r.designators.sort(cmpRef);
     r.qty = r.designators.length;
-    r.unitUsd = r.part && r.part.price?.length ? unitPrice(r.part, r.qty * boards) : null;
+    r.need = r.qty * boards;
+    r.unitUsd = r.part && r.part.price?.length ? unitPrice(r.part, r.need) : null;
+    const s = r.lcsc ? stockOf(r.lcsc, r.part) : null;
+    r.stock = s ? s.stock : null;
+    r.stockAt = s?.at || null;
     delete r.part;
     return r;
   }).sort((a, b) => cmpRef(a.designators[0], b.designators[0]));
+  const when = (r) => (r.stockAt ? `${String(r.stockAt).slice(0, 10)} の確認` : '確かめた日は不明');
+  const out = bom.filter((r) => r.stock === 0);
+  if (out.length) err(`在庫切れの部品があります（JLCPCB で実装できないか、取り寄せになります）: ${out.map((r) => `${r.designators.join(',')} ${r.comment}（${r.lcsc}・${when(r)}）`).join('、')}。BOM の「代わりを探す」で在庫のある部品に替えてください`, out.flatMap((r) => r.designators));
+  const short = bom.filter((r) => r.stock > 0 && r.stock < r.need);
+  if (short.length) warn(`在庫が注文の数より少ない部品: ${short.map((r) => `${r.designators.join(',')}（${r.lcsc}: 在庫 ${r.stock} ／ 要る数 ${r.need}）`).join('、')}`, short.flatMap((r) => r.designators));
+  const unknownStock = bom.filter((r) => r.lcsc && r.stock == null).length;
+  if (unknownStock) info(`在庫を確かめていない部品が ${unknownStock} 種類あります。「在庫を確かめる」で今の在庫を見られます（JLCPCB の注文画面でも確かめてください）`);
   const noLcsc = bom.filter((r) => !r.lcsc).flatMap((r) => r.designators);
   if (noLcsc.length) err(`LCSC品番が無い部品があります（JLCPCB で実装されません）: ${noLcsc.join(', ')}`, noLcsc);
   const ext = bom.filter((r) => r.lcsc && r.jlcType === 'extended');
@@ -174,7 +187,7 @@ export function buildAssembly(project, pcb, { boards = 5 } = {}) {
   return {
     bom, cpl, problems,
     summary: {
-      lines: bom.length, parts: mounted.length, boards,
+      lines: bom.length, parts: mounted.length, boards, outOfStock: out.length,
       partsUsd: priced.length ? Math.round(partsUsd * 100) / 100 : null,
       pricedLines: priced.length,
       service,

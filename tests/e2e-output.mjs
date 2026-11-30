@@ -132,6 +132,31 @@ await step('部品実装: BOM 3行・CPL 3行を表示し、CSV を書き出す'
   fs.writeFileSync(`${OUT}/LED_Test-BOM.csv`, bom); fs.writeFileSync(`${OUT}/LED_Test-CPL.csv`, cpl);
 });
 
+await step('部品実装: 「在庫を確かめる」で在庫切れを誤りにし、代わりを探す ボタンを出す', async () => {
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
+  await page.route('https://jlcsearch.tscircuit.com/**', (route) => {
+    const u = new URL(route.request().url()); const q = (u.searchParams.get('search') || u.searchParams.get('q') || '').toUpperCase();
+    const n = Number(q.replace(/^C/, ''));
+    const stock = q === 'C173752' ? 0 : 5000;
+    route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ components: Number.isFinite(n) && n ? [{ lcsc: n, mfr: 'X', package: '0805', description: 'test', stock, price: 0.01, is_basic: true, is_preferred: false, category: 'Resistors' }] : [] }) });
+  });
+  assert.match(await page.locator('#output-view').textContent(), /未確認/);
+  await page.locator('#output-view [data-stock]').click();
+  await page.waitForFunction(() => /在庫なし/.test(document.querySelector('#output-view')?.textContent || ''), null, { timeout: 8000 }).catch(async (e) => {
+    throw new Error(e.message + ' / ' + JSON.stringify(await page.evaluate(() => ({ st: window.pocketEDA.state.project.lcscStock, toast: document.querySelector('#toast, .toast')?.textContent, btn: document.querySelector('#output-view [data-stock]')?.textContent }))));
+  });
+  const text = await page.locator('#output-view').textContent();
+  assert.match(text, /在庫切れの部品があります/);
+  assert.equal(await page.locator('#output-view [data-alt]').count(), 1);
+  assert.equal(await page.locator('#output-view tr.row-ng').count(), 1);
+  const rec = await page.evaluate(() => window.pocketEDA.state.project.lcscStock);
+  assert.equal(rec.C173752.stock, 0); assert.equal(rec.C17630.stock, 5000);
+  await page.screenshot({ path: `${OUT}/output-asm-stock.png`, fullPage: false });
+  // 後の手順のため元に戻す
+  await page.evaluate(() => window.pocketEDA.editPcb(() => { delete window.pocketEDA.state.project.lcscStock; }, 'reset'));
+  await page.unroute('https://jlcsearch.tscircuit.com/**');
+});
+
 await step('部品実装: +90 で手動補正すると CPL の回転が変わり、元に戻せる', async () => {
   await page.locator('#output-view [data-rot="R1"][data-d="90"]').click();
   const f = await page.evaluate(() => window.pocketEDA.state.project.pcb.footprints.find((q) => q.ref === 'R1').cplRotOffset);

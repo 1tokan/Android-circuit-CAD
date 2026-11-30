@@ -314,23 +314,75 @@ export function createOutputView(ctx) {
     return buildAssembly(ctx.getProject(), ctx.getPcb(), { boards: st.boards });
   }
 
+  /**
+   * BOM の LCSC 品番の今の在庫を jlcsearch（非公式）で確かめ、プロジェクトに記録する（project.lcscStock）。
+   * 部品データの在庫・価格・区分も新しくする。通信できない品番は「未確認」のまま
+   */
+  async function refreshStock() {
+    const codes = [...new Set(assembly().bom.map((r) => r.lcsc).filter(Boolean))];
+    if (!codes.length) { ctx.toast('LCSC 品番のある部品がありません'); return; }
+    const found = new Map();
+    let failed = 0, done = 0;
+    st.stockBusy = `0/${codes.length}`; render();
+    const queue = [...codes];
+    const worker = async () => {
+      while (queue.length) {
+        const code = queue.shift();
+        try {
+          const r = await ctx.online.search(code, { limit: 5 });
+          const p = r.parts.find((x) => x.lcsc === code);
+          if (p) found.set(code, p); else failed++;
+        } catch { failed++; }
+        st.stockBusy = `${++done}/${codes.length}`;
+        const b = ctx.root.querySelector('[data-stock]'); if (b) b.textContent = `在庫を確かめています… ${st.stockBusy}`;
+      }
+    };
+    try { await Promise.all([worker(), worker(), worker(), worker()]); } finally { st.stockBusy = null; }
+    const at = new Date().toISOString();
+    ctx.mutate((q) => {
+      q.lcscStock = { ...(q.lcscStock || {}) };
+      for (const [code, p] of found) q.lcscStock[code] = { stock: p.stock ?? null, at };
+      for (const part of q.library?.parts || []) {
+        const p = found.get(part.lcsc);
+        if (!p) continue;
+        part.stock = p.stock ?? part.stock;
+        if (p.price?.length) part.price = p.price;
+        if (p.jlc?.type && p.jlc.type !== 'unknown') part.jlc = { ...part.jlc, type: p.jlc.type };
+        part.updatedAt = at;
+      }
+    }, '在庫の確認');
+    const a = assembly();
+    const out = a.bom.filter((r) => r.stock === 0), short = a.bom.filter((r) => r.stock > 0 && r.stock < r.need);
+    ctx.toast(`${found.size} 種類の在庫を確かめました${failed ? `（${failed} 種類は見つからないか通信できませんでした）` : ''}。${out.length ? `在庫切れ ${out.length} 種類: ${out.map((r) => r.designators.join(',')).join('、')}` : '在庫切れはありません'}${short.length ? `・足りない ${short.length} 種類` : ''}`, !!out.length);
+    ctx.log?.('io', `在庫の確認 ${found.size}/${codes.length}`, { out: out.map((r) => r.lcsc), failed });
+    render();
+  }
+
   function assemblyHtml() {
     const a = assembly();
     const errs = a.problems.filter((x) => x.level === 'error'), warns = a.problems.filter((x) => x.level === 'warning'), infos = a.problems.filter((x) => x.level === 'info');
     const list = (arr, cls) => (arr.length ? `<ul class="issues">${arr.map((x) => `<li class="issue ${x.level}"><span class="lv">${x.level === 'error' ? '✕' : x.level === 'info' ? 'i' : '!'}</span><span class="msg">${esc(x.message)}</span></li>`).join('')}</ul>` : '');
     const type = { basic: 'Basic', preferred: 'Preferred', extended: 'Extended', unknown: '—' };
-    const bomRows = a.bom.map((r) => `<tr><td>${esc(r.comment)}</td><td>${esc(r.designators.join(', '))}</td><td>${esc(r.footprint)}</td><td>${r.lcsc ? `<a href="${esc(lcscUrl(r.lcsc))}" target="_blank" rel="noopener">${esc(r.lcsc)}</a>` : '<b class="err">なし</b>'}</td><td>${type[r.jlcType] || '—'}</td><td class="num">${r.qty}</td><td class="num">${r.unitUsd != null ? '$' + r.unitUsd.toFixed(4) : '—'}</td></tr>`).join('');
+    const stockCell = (r) => {
+      if (!r.lcsc) return '—';
+      const alt = ctx.pickAlt ? `<button class="btn alt-btn" data-alt="${esc(r.designators.join(','))}">代わりを探す</button>` : '';
+      if (r.stock == null) return '<small class="muted">未確認</small>';
+      if (r.stock === 0) return `<b class="err">在庫なし</b>${alt}`;
+      if (r.stock < r.need) return `<b class="warn">${r.stock.toLocaleString()}</b><small>（要る数 ${r.need}）</small>${alt}`;
+      return r.stock.toLocaleString();
+    };
+    const bomRows = a.bom.map((r) => `<tr${r.stock === 0 ? ' class="row-ng"' : ''}><td>${esc(r.comment)}</td><td>${esc(r.designators.join(', '))}</td><td>${esc(r.footprint)}</td><td>${r.lcsc ? `<a href="${esc(lcscUrl(r.lcsc))}" target="_blank" rel="noopener">${esc(r.lcsc)}</a>` : '<b class="err">なし</b>'}</td><td>${type[r.jlcType] || '—'}</td><td class="num">${r.qty}</td><td class="num">${stockCell(r)}</td><td class="num">${r.unitUsd != null ? '$' + r.unitUsd.toFixed(4) : '—'}</td></tr>`).join('');
     const cplRows = a.cpl.map((c) => `<tr><td>${esc(c.designator)}</td><td class="num">${c.x.toFixed(3)}</td><td class="num">${c.y.toFixed(3)}</td><td>${c.layer === 'Top' ? '表' : '裏'}</td><td class="num"><b>${+c.rotation.toFixed(2)}°</b><br><small>${+c.base.toFixed(2)}${c.pkgOffset ? ` + ${c.pkgOffset}` : ''}${c.manualOffset ? ` + ${c.manualOffset}` : ''}</small></td><td><button class="btn small-btn" data-rot="${esc(c.designator)}" data-d="-90">−90</button><button class="btn small-btn" data-rot="${esc(c.designator)}" data-d="90">+90</button></td></tr>`).join('');
     return `<div class="check-card on">
         <div class="check-card-head"><b>部品実装（JLCPCB PCBA 向け）</b>${errs.length ? `<span class="err">要修正 ${errs.length}</span>` : '<span class="ok">書き出せます</span>'}</div>
         <div class="asm-service" data-service="${a.summary.service.type}">注文の種類: <b>${a.summary.service.type === 'economic' ? 'エコノミー PCBA' : `標準 PCBA（${a.summary.service.sides === 'double' ? '両面' : '片面'}）`}</b></div>
         <small>実装する部品 ${a.summary.parts} 個・${a.summary.lines} 種類${a.summary.partsUsd != null ? `・部品代の目安 $${a.summary.partsUsd.toFixed(2)}（${a.summary.boards} 枚分・価格のある ${a.summary.pricedLines} 種類のみ。送料・実装費は別）` : ''}</small>
         <label class="opt">枚数 <input type="number" id="asm-boards" min="1" max="10000" value="${st.boards}" inputmode="numeric" style="width:90px"></label>
-        <div class="check-card-actions"><button class="btn primary" data-bom>BOMを書き出す</button><button class="btn primary" data-cpl>CPLを書き出す</button></div>
+        <div class="check-card-actions"><button class="btn primary" data-bom>BOMを書き出す</button><button class="btn primary" data-cpl>CPLを書き出す</button>${ctx.online ? `<button class="btn" data-stock${st.stockBusy ? ' disabled' : ''}>${st.stockBusy ? `在庫を確かめています… ${st.stockBusy}` : '在庫を確かめる'}</button>` : ''}</div>
       </div>
       ${list(errs)}${list(warns)}${list(infos)}
       <h3>BOM（${a.bom.length} 行）</h3>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Comment</th><th>Designator</th><th>Footprint</th><th>LCSC</th><th>区分</th><th>数</th><th>単価</th></tr></thead><tbody>${bomRows || '<tr><td colspan="7">部品がありません</td></tr>'}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Comment</th><th>Designator</th><th>Footprint</th><th>LCSC</th><th>区分</th><th>数</th><th>在庫</th><th>単価</th></tr></thead><tbody>${bomRows || '<tr><td colspan="8">部品がありません</td></tr>'}</tbody></table></div>
       <h3>CPL（${a.cpl.length} 行）</h3>
       <p class="note">座標は mm・Y 上向き（Gerber と同じ原点）。回転は反時計回りが正で「PCBでの向き ＋ パッケージ補正 ＋ 手動補正」。JLCPCB の注文画面のプレビューで向きがずれていたら、その部品の ±90 で直してから書き出し直してください。</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Designator</th><th>Mid X</th><th>Mid Y</th><th>面</th><th>Rotation</th><th>補正</th></tr></thead><tbody>${cplRows || '<tr><td colspan="6">部品がありません</td></tr>'}</tbody></table></div>`;
@@ -340,6 +392,9 @@ export function createOutputView(ctx) {
     ctx.root.querySelector('#asm-boards').onchange = (e) => { st.boards = Math.max(1, Math.min(10000, Math.round(Number(e.target.value) || 1))); render(); };
     ctx.root.querySelector('[data-bom]').onclick = () => exportAssembly('bom');
     ctx.root.querySelector('[data-cpl]').onclick = () => exportAssembly('cpl');
+    const sb = ctx.root.querySelector('[data-stock]');
+    if (sb) sb.onclick = () => refreshStock().catch((e) => ctx.toast(e.message || String(e), true));
+    ctx.root.querySelectorAll('[data-alt]').forEach((b) => { b.onclick = async () => { await ctx.pickAlt(b.dataset.alt.split(',')); render(); }; });
     ctx.root.querySelectorAll('[data-rot]').forEach((b) => {
       b.onclick = () => {
         const ref = b.dataset.rot, d = Number(b.dataset.d);
