@@ -90,9 +90,10 @@
     </div>
     <div class="drawer-actions">
       <button class="btn primary" id="btn-new">＋ 新規</button>
-      <button class="btn" id="btn-import">JSONを読込</button>
+      <button class="btn" id="btn-import">読込（JSON・KiCad）</button>
       <button class="btn" id="btn-sample">サンプル</button>
-      <input type="file" id="file-import" accept=".json,application/json" hidden>
+      <!-- KiCad は .kicad_pro・.kicad_sch・.kicad_pcb をまとめて選ぶか、フォルダーごと .zip に。Android は独自の拡張子を絞り込めないので種類は指定しない -->
+      <input type="file" id="file-import" multiple hidden>
     </div>
     <ul class="project-list" id="project-list"></ul>
   </section>

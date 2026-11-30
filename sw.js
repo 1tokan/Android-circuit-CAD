@@ -1,6 +1,6 @@
 // Service Worker: アプリ本体をキャッシュしてオフライン起動を可能にする。
 // 更新時は CACHE のバージョンを上げる。
-const CACHE = 'pocket-eda-v0.13.7';
+const CACHE = 'pocket-eda-v0.14.0';
 const ASSETS = [
   './',
   './index.html',
@@ -72,6 +72,11 @@ const ASSETS = [
   './js/output/plot.js',
   './js/output/gerber.js',
   './js/output/zip.js',
+  './js/io/sexpr-read.js',
+  './js/io/kicad-pcb-read.js',
+  './js/io/kicad-sch-read.js',
+  './js/io/kicad-import.js',
+  './js/io/unzip.js',
   './js/output/sexpr.js',
   './js/output/kicad.js',
   './js/output/kicad-sch.js',

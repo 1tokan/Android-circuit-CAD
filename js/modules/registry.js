@@ -11,10 +11,11 @@ export const MODULES = [
   { id: 'pcb',       name: 'PCBレイアウトエディタ',  stage: 4, status: 'ready', note: '自動配線（グリッド A*・引き直し）・3D 表示（簡易形状）あり' },
   { id: 'erc',       name: 'ERC（電気的ルール）',    stage: 5, status: 'ready', note: '1シートのみ。汎用ICのピン属性は「双方向」扱い（検査結果に未検査項目を表示）' },
   { id: 'drc',       name: 'DRC（基板設計ルール）',  stage: 5, status: 'ready', note: '配線幅と電流（IPC-2221 の近似）を含む。ベタの細いくびれは未検査' },
-  { id: 'signal',    name: '信号経路（USB・I2S・アナログ音声）', stage: 5, status: 'ready', note: 'つながり・左右・極性・役割は汎用。設定ピン・レベル・入力インピーダンスは登録した部品（PCM5102A・TPA6132A2・MAX98357A・USBLC6）のみ。ファームウェアは対象外' },
+  { id: 'signal',    name: '信号経路（USB・I2S・アナログ音声）', stage: 5, status: 'ready', note: 'つながり・左右・極性・役割は汎用。設定ピン・レベル・入力インピーダンスは登録した部品（PCM5102A・TPA6132A2・PAM8908・MAX98357A・USBLC6）のみ。ファームウェアは対象外' },
   { id: 'gerber',    name: 'Gerber・Excellon生成',   stage: 6, status: 'ready', note: 'RS-274X X2・Excellon・ZIP。ベタの塗りつぶし（クリアランス・サーマル・島除去）を含む' },
   { id: 'bomcpl',    name: 'BOM・CPL生成',           stage: 7, status: 'ready', note: 'JLCPCB形式。回転はパッケージ補正表＋部品ごとの手動補正（プレビューで要確認）。在庫は「在庫を確かめる」で jlcsearch（非公式）から確かめた時点の値。注文画面での最終確認は必要' },
   { id: 'sim',       name: '回路シミュレーション（SPICE 相当）', stage: 13, status: 'partial', note: '動作点・直流スイープ（2 重まで）・AC・過渡、FFT・カーソル・測定・チューニング、SPICE（ngspice）ネットリスト書き出し、.model と R C L K V I E G D Q M X の .subckt の読込。回路図の交流・直流・電流源（基板に載らない）、トランス（結合係数つき）、ブリッジ・ショットキー・双方向 TVS。モデル: ダイオード・バイポーラ（Gummel-Poon の基本）・MOSFET レベル 1・オペアンプ（飽和つき）。3 端子レギュレータ（出力・落差）・フォトカプラ（CTR）・リレー（接点は状態で選ぶ）・水晶（等価回路）は近似のモデル。信号源は項目ごとの欄（実効値・周波数など）で設定。拡散容量（TT）は容量で近似するので、大きな TT は刻みが細かくなる。素子の容量だけで時定数が決まる回路は ngspice と数 % 差がある（容量モデルの違い）。未実装: 雑音解析・極零・伝達関数・感度、B 素子（式）・JFET・スイッチ素子・.param・.lib・BSIM などの高度な MOSFET モデル、温度の変更' },
+  { id: 'kicadin',   name: 'KiCad 読み込み',   stage: 1, status: 'partial', note: 'KiCad 6・7 形式の .kicad_pro・.kicad_sch（階層シート・バス）・.kicad_pcb、または zip。KiCad 7.0.11 のデモ 15 件で、穴の位置（kicad-cli の Excellon）と回路図の接続（kicad-cli のネットリスト）が一致することを確認。回路図は部品を並べ直してネットラベルでつなぐ形（KiCad の配置・配線の絵は持ってこない）。基板の外形は外接する長方形、特殊形状・斜めのパッドは長方形に近似、部品と反対の面の表面実装パッド・禁止領域・ベタの塗りは読まない。番号の無い（REF**・R?）・重なった部品番号は付け直す。KiCad 5 以前の形式は不可。KiCad 8.0.7 のデモ 16 件は読み込みと回路図・基板の接続の一致を確認（穴の位置は未照合）、KiCad 9 は未確認' },
   { id: 'kicad',     name: 'KiCad 書き出し',   stage: 7, status: 'ready', note: 'プロジェクト一式（.kicad_pcb・.kicad_sch・シンボル・フットプリント・簡易 3D・設計ルール）。KiCad 7.0.11 で読み込み・照合を確認。3D は簡易形状' },
 ];
 

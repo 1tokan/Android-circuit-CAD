@@ -264,7 +264,7 @@ function pinNameList(comp) {
  * 左に 1..L（上から）、右に n..L+1（上から）。L = ceil(n/2)。奇数ピン（露出パッド付きQFNなど）にも対応
  */
 function boxIC(comp) {
-  const n = clampPinCount(comp?.props?.pinCount ?? 8, 1, 256);
+  const n = clampPinCount(comp?.props?.pinCount ?? 8, 1, 2048); // 画面で選べるのは 256 まで。KiCad の大きな BGA などは読み込みで多くなる
   const left = Math.ceil(n / 2), right = n - left;
   const names = pinNameList(comp);
   const top = -(left - 1);

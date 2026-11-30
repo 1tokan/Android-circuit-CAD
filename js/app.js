@@ -28,7 +28,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.13.7';
+const APP_VERSION = '0.14.0';
 
 const state = {
   project: null,
@@ -636,6 +636,33 @@ async function importFile(file) {
   toast(`「${p.name}」を読み込みました`);
 }
 
+/** KiCad のプロジェクトを読み込む（中身を見せてから追加する） */
+async function importKicad(list) {
+  let res;
+  try {
+    const [{ importKicadProject, collectKicadFiles }, { unzip }] = await Promise.all([import('./io/kicad-import.js'), import('./io/unzip.js')]);
+    const files = await collectKicadFiles(list, unzip);
+    res = importKicadProject(files);
+  } catch (e) {
+    alog('io', 'KiCad の読み込みに失敗', { error: e.message, files: list.map((f) => f.name) });
+    toast('KiCad のファイルを読み込めませんでした: ' + e.message, true);
+    return;
+  }
+  const { project, report } = res;
+  const li = (a) => a.map((x) => `<li>${esc(x)}</li>`).join('');
+  const html = `<p><b>${esc(project.name)}</b></p><ul class="plain">${li(report.lines)}</ul>`
+    + (report.warnings.length ? `<p class="warn">確かめてほしいこと</p><ul class="plain note">${li(report.warnings.slice(0, 30))}${report.warnings.length > 30 ? `<li>ほか ${report.warnings.length - 30} 件</li>` : ''}</ul>` : '')
+    + (report.approx.length ? `<p class="warn">形を近い形に置き換えたもの</p><ul class="plain note">${li(report.approx)}</ul>` : '')
+    + '<p class="note">回路図は部品を並べ直し、ピンにネットラベルを付けた形になります（接続は KiCad と同じ）。基板は部品の位置・配線・ベタをそのまま読みます。ベタの塗りは読み込み後に塗り直してください。</p>';
+  alog('io', 'KiCad の読み込み', { name: project.name, lines: report.lines, warnings: report.warnings.length, approx: report.approx });
+  const ok = await ask('KiCad のプロジェクトを読み込む', html, [{ label: 'キャンセル', value: '' }, { label: '新しいプロジェクトとして追加', value: 'ok', cls: 'primary' }]);
+  if (!ok) return;
+  await store.saveProject(project);
+  await openProject(project);
+  closeDrawer();
+  toast(`「${project.name}」を KiCad から読み込みました`);
+}
+
 // ---------------- サンプル ----------------
 // アプリに同梱した設計例。開くたびに新しいプロジェクトとして追加する（元のサンプルは変わらない）
 export const SAMPLES = [
@@ -789,9 +816,12 @@ function bindUI() {
   $('#btn-import').onclick = () => $('#file-import').click();
   $('#btn-sample').onclick = () => openSample();
   $('#file-import').onchange = (e) => {
-    const f = e.target.files[0];
+    const list = [...e.target.files];
     e.target.value = '';
-    if (f) importFile(f);
+    if (!list.length) return;
+    // KiCad（.kicad_pro・.kicad_sch・.kicad_pcb、またはそれを入れた .zip）
+    if (list.some((f) => /\.(zip|kicad_pro|kicad_sch|kicad_pcb|sch)$/i.test(f.name))) importKicad(list);
+    else importFile(list[0]);
   };
   $('#project-name').onclick = async () => {
     const name = await promptTextWithValue('プロジェクト名', state.project.name);
