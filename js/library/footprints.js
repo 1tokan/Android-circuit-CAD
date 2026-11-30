@@ -68,7 +68,7 @@ const LIST = [
   kfp('SW_PUSH_6mm', 'タクトスイッチ 6x6mm THT', 'SW-TH_4P-6x6'),
   // QFN・水晶・コネクタ（パッケージ名だけでは形が決まらないので、パッケージ名からは選ばない）
   kfp('QFN-56-1EP_7x7mm_P0.4mm_EP4.0x4.0mm', 'QFN-56 7x7mm ピッチ0.4mm 露出パッド4.0mm角（ESP32-S3 など）', ''),
-  kfp('WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm', 'WQFN-16 3x3mm 露出パッド1.75mm角（TPA6132A2 など）', ''),
+  kfp('WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm', 'WQFN-16 3x3mm 露出パッド1.75mm角（TPA6132A2・PAM8908 など）', ''),
   kfp('TQFN-16-1EP_3x3mm_P0.5mm_EP1.6x1.6mm', 'TQFN-16 3x3mm 露出パッド1.6mm角（MAX98357A など）', ''),
   kfp('Crystal_SMD_3225-4Pin_3.2x2.5mm', '水晶 3225 4ピン', ''),
   kfp('TestPoint_Pad_1.0x1.0mm', 'テストパッド 1.0mm角（部品なし）'),

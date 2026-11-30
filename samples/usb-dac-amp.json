@@ -241,15 +241,15 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "TPA6132A2",
+              "value": "PAM8908",
               "footprint": "WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
               "pinCount": 17,
-              "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CPN,PGND,CPP,HPVDD,EN,VDD,SGND,OUTL,EP",
-              "lcsc": "C69901",
-              "mpn": "TPA6132A2RTER",
+              "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CAP-,PGND,CAP+,HPVDD,EN,PVDD,SGND,OUTL,EP",
+              "lcsc": "C33233",
+              "mpn": "PAM8908JER",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C69901"
+              "partId": "lcsc:C33233"
             }
           },
           {
@@ -827,13 +827,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "2.2n",
+              "value": "100p",
               "footprint": "C_0402",
-              "lcsc": "C1531",
-              "mpn": "0402B222K500NT",
+              "lcsc": "C1546",
+              "mpn": "0402CG101J500NT",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C1531"
+              "partId": "lcsc:C1546"
             }
           },
           {
@@ -845,13 +845,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "2.2n",
+              "value": "100p",
               "footprint": "C_0402",
-              "lcsc": "C1531",
-              "mpn": "0402B222K500NT",
+              "lcsc": "C1546",
+              "mpn": "0402CG101J500NT",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C1531"
+              "partId": "lcsc:C1546"
             }
           },
           {
@@ -1205,13 +1205,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "470",
+              "value": "10k",
               "footprint": "R_0402",
-              "lcsc": "C25117",
-              "mpn": "0402WGF4700TCE",
+              "lcsc": "C25744",
+              "mpn": "0402WGF1002TCE",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C25117"
+              "partId": "lcsc:C25744"
             }
           },
           {
@@ -1223,13 +1223,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "470",
+              "value": "10k",
               "footprint": "R_0402",
-              "lcsc": "C25117",
-              "mpn": "0402WGF4700TCE",
+              "lcsc": "C25744",
+              "mpn": "0402WGF1002TCE",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C25117"
+              "partId": "lcsc:C25744"
             }
           },
           {
@@ -4148,20 +4148,20 @@
         "source": "user"
       },
       {
-        "id": "lcsc:C69901",
-        "name": "ヘッドホンアンプ TPA6132A2RTER",
+        "id": "lcsc:C33233",
+        "name": "ヘッドホンアンプ PAM8908JER（キャップレス）",
         "kind": "ic",
-        "manufacturer": "Texas Instruments",
-        "mpn": "TPA6132A2RTER",
-        "lcsc": "C69901",
+        "manufacturer": "Diodes Incorporated",
+        "mpn": "PAM8908JER",
+        "lcsc": "C33233",
         "description": "",
-        "package": "WQFN-16-EP(3x3)",
-        "value": "TPA6132A2",
+        "package": "QFN-16-EP(3x3)",
+        "value": "PAM8908",
         "specs": {},
         "symbol": {
           "kind": "ic",
           "pinCount": 17,
-          "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CPN,PGND,CPP,HPVDD,EN,VDD,SGND,OUTL,EP"
+          "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CAP-,PGND,CAP+,HPVDD,EN,PVDD,SGND,OUTL,EP"
         },
         "footprint": "WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
         "pinMap": null,
@@ -4485,15 +4485,15 @@
         "source": "user"
       },
       {
-        "id": "lcsc:C1531",
-        "name": "セラコン 2.2n 0402",
+        "id": "lcsc:C1546",
+        "name": "セラコン 100p 0402",
         "kind": "capacitor",
         "manufacturer": "",
-        "mpn": "0402B222K500NT",
-        "lcsc": "C1531",
+        "mpn": "0402CG101J500NT",
+        "lcsc": "C1546",
         "description": "",
         "package": "0402",
-        "value": "2.2n",
+        "value": "100p",
         "specs": {},
         "symbol": {
           "kind": "capacitor"
@@ -4620,33 +4620,6 @@
         "source": "user"
       },
       {
-        "id": "lcsc:C25117",
-        "name": "抵抗 470 0402",
-        "kind": "resistor",
-        "manufacturer": "",
-        "mpn": "0402WGF4700TCE",
-        "lcsc": "C25117",
-        "description": "",
-        "package": "0402",
-        "value": "470",
-        "specs": {},
-        "symbol": {
-          "kind": "resistor"
-        },
-        "footprint": "R_0402",
-        "pinMap": null,
-        "datasheet": "",
-        "jlc": {
-          "type": "basic",
-          "assembly": null
-        },
-        "price": [],
-        "stock": null,
-        "updatedAt": null,
-        "lcscVerified": true,
-        "source": "user"
-      },
-      {
         "id": "lcsc:C25741",
         "name": "抵抗 100k 0402",
         "kind": "resistor",
@@ -4733,7 +4706,7 @@
     "format": "pocket-eda-netlist",
     "version": 1,
     "generatedAt": "2026-11-23T00:00:00.000Z",
-    "sourceHash": "1a54cdf3",
+    "sourceHash": "220851ee",
     "components": [
       {
         "ref": "C1",
@@ -5567,14 +5540,14 @@
         "ref": "C24",
         "compId": "c_s0001b",
         "kind": "capacitor",
-        "value": "2.2n",
+        "value": "100p",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C1531",
-        "mpn": "0402B222K500NT",
+        "lcsc": "C1546",
+        "mpn": "0402CG101J500NT",
         "manufacturer": "",
-        "partId": "lcsc:C1531",
+        "partId": "lcsc:C1546",
         "dnp": false,
         "pins": [
           {
@@ -5603,14 +5576,14 @@
         "ref": "C25",
         "compId": "c_s0001c",
         "kind": "capacitor",
-        "value": "2.2n",
+        "value": "100p",
         "footprint": "C_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C1531",
-        "mpn": "0402B222K500NT",
+        "lcsc": "C1546",
+        "mpn": "0402CG101J500NT",
         "manufacturer": "",
-        "partId": "lcsc:C1531",
+        "partId": "lcsc:C1546",
         "dnp": false,
         "pins": [
           {
@@ -6711,14 +6684,14 @@
         "ref": "R5",
         "compId": "c_s0001w",
         "kind": "resistor",
-        "value": "470",
+        "value": "10k",
         "footprint": "R_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C25117",
-        "mpn": "0402WGF4700TCE",
+        "lcsc": "C25744",
+        "mpn": "0402WGF1002TCE",
         "manufacturer": "",
-        "partId": "lcsc:C25117",
+        "partId": "lcsc:C25744",
         "dnp": false,
         "pins": [
           {
@@ -6747,14 +6720,14 @@
         "ref": "R6",
         "compId": "c_s0001x",
         "kind": "resistor",
-        "value": "470",
+        "value": "10k",
         "footprint": "R_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C25117",
-        "mpn": "0402WGF4700TCE",
+        "lcsc": "C25744",
+        "mpn": "0402WGF1002TCE",
         "manufacturer": "",
-        "partId": "lcsc:C25117",
+        "partId": "lcsc:C25744",
         "dnp": false,
         "pins": [
           {
@@ -8109,14 +8082,14 @@
         "ref": "U6",
         "compId": "c_s0000f",
         "kind": "ic",
-        "value": "TPA6132A2",
+        "value": "PAM8908",
         "footprint": "WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C69901",
-        "mpn": "TPA6132A2RTER",
-        "manufacturer": "Texas Instruments",
-        "partId": "lcsc:C69901",
+        "lcsc": "C33233",
+        "mpn": "PAM8908JER",
+        "manufacturer": "Diodes Incorporated",
+        "partId": "lcsc:C33233",
         "dnp": false,
         "pins": [
           {
@@ -8201,7 +8174,7 @@
           },
           {
             "num": "9",
-            "name": "CPN",
+            "name": "CAP-",
             "type": "bidirectional",
             "pads": [
               "9"
@@ -8221,7 +8194,7 @@
           },
           {
             "num": "11",
-            "name": "CPP",
+            "name": "CAP+",
             "type": "bidirectional",
             "pads": [
               "11"
@@ -8251,7 +8224,7 @@
           },
           {
             "num": "14",
-            "name": "VDD",
+            "name": "PVDD",
             "type": "bidirectional",
             "pads": [
               "14"
@@ -11726,8 +11699,8 @@
         "id": "f_s0009u",
         "compId": "c_s0001b",
         "ref": "C24",
-        "value": "2.2n",
-        "lcsc": "C1531",
+        "value": "100p",
+        "lcsc": "C1546",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -11783,8 +11756,8 @@
         "id": "f_s0009v",
         "compId": "c_s0001c",
         "ref": "C25",
-        "value": "2.2n",
-        "lcsc": "C1531",
+        "value": "100p",
+        "lcsc": "C1546",
         "dnp": false,
         "fpDef": {
           "id": "C_0402",
@@ -13594,8 +13567,8 @@
         "id": "f_s000an",
         "compId": "c_s0001w",
         "ref": "R5",
-        "value": "470",
-        "lcsc": "C25117",
+        "value": "10k",
+        "lcsc": "C25744",
         "dnp": false,
         "fpDef": {
           "id": "R_0402",
@@ -13651,8 +13624,8 @@
         "id": "f_s000ao",
         "compId": "c_s0001x",
         "ref": "R6",
-        "value": "470",
-        "lcsc": "C25117",
+        "value": "10k",
+        "lcsc": "C25744",
         "dnp": false,
         "fpDef": {
           "id": "R_0402",
@@ -15416,8 +15389,8 @@
         "id": "f_s000b5",
         "compId": "c_s0000f",
         "ref": "U6",
-        "value": "TPA6132A2",
-        "lcsc": "C69901",
+        "value": "PAM8908",
+        "lcsc": "C33233",
         "dnp": false,
         "fpDef": {
           "id": "WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
@@ -29800,7 +29773,7 @@
       "layers": 4,
       "angleMode": "45"
     },
-    "netlistHash": "1a54cdf3"
+    "netlistHash": "220851ee"
   },
   "board": {
     "fab": {
@@ -29843,7 +29816,7 @@
   "ai": {
     "spec": {
       "title": "USB-C DAC・ヘッドホン／2ch スピーカーアンプ",
-      "summary": "USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋TPA6132A2（ヘッドホン）／MAX98357A×2（8Ω スピーカー）",
+      "summary": "USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）",
       "requirements": [
         "入力: USB-C（バスパワー 5V）",
         "32bit の USB 音声をアナログに変換",
@@ -30189,27 +30162,27 @@
         {
           "ref": "U6",
           "kind": "ic",
-          "value": "TPA6132A2",
-          "package": "WQFN-16-EP(3x3)",
-          "lcsc": "C69901",
-          "mpn": "TPA6132A2RTER",
+          "value": "PAM8908",
+          "package": "QFN-16-EP(3x3)",
+          "lcsc": "C33233",
+          "mpn": "PAM8908JER",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C69901",
-            "name": "ヘッドホンアンプ TPA6132A2RTER",
+            "id": "lcsc:C33233",
+            "name": "ヘッドホンアンプ PAM8908JER（キャップレス）",
             "kind": "ic",
-            "manufacturer": "Texas Instruments",
-            "mpn": "TPA6132A2RTER",
-            "lcsc": "C69901",
+            "manufacturer": "Diodes Incorporated",
+            "mpn": "PAM8908JER",
+            "lcsc": "C33233",
             "description": "",
-            "package": "WQFN-16-EP(3x3)",
-            "value": "TPA6132A2",
+            "package": "QFN-16-EP(3x3)",
+            "value": "PAM8908",
             "specs": {},
             "symbol": {
               "kind": "ic",
               "pinCount": 17,
-              "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CPN,PGND,CPP,HPVDD,EN,VDD,SGND,OUTL,EP"
+              "pinNames": "INL-,INL+,INR+,INR-,OUTR,G0,G1,HPVSS,CAP-,PGND,CAP+,HPVDD,EN,PVDD,SGND,OUTL,EP"
             },
             "footprint": "WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm",
             "pinMap": null,
@@ -31375,22 +31348,22 @@
         {
           "ref": "C24",
           "kind": "capacitor",
-          "value": "2.2n",
+          "value": "100p",
           "package": "0402",
-          "lcsc": "C1531",
-          "mpn": "0402B222K500NT",
+          "lcsc": "C1546",
+          "mpn": "0402CG101J500NT",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C1531",
-            "name": "セラコン 2.2n 0402",
+            "id": "lcsc:C1546",
+            "name": "セラコン 100p 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "0402B222K500NT",
-            "lcsc": "C1531",
+            "mpn": "0402CG101J500NT",
+            "lcsc": "C1546",
             "description": "",
             "package": "0402",
-            "value": "2.2n",
+            "value": "100p",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -31412,22 +31385,22 @@
         {
           "ref": "C25",
           "kind": "capacitor",
-          "value": "2.2n",
+          "value": "100p",
           "package": "0402",
-          "lcsc": "C1531",
-          "mpn": "0402B222K500NT",
+          "lcsc": "C1546",
+          "mpn": "0402CG101J500NT",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C1531",
-            "name": "セラコン 2.2n 0402",
+            "id": "lcsc:C1546",
+            "name": "セラコン 100p 0402",
             "kind": "capacitor",
             "manufacturer": "",
-            "mpn": "0402B222K500NT",
-            "lcsc": "C1531",
+            "mpn": "0402CG101J500NT",
+            "lcsc": "C1546",
             "description": "",
             "package": "0402",
-            "value": "2.2n",
+            "value": "100p",
             "specs": {},
             "symbol": {
               "kind": "capacitor"
@@ -32152,22 +32125,22 @@
         {
           "ref": "R5",
           "kind": "resistor",
-          "value": "470",
+          "value": "10k",
           "package": "0402",
-          "lcsc": "C25117",
-          "mpn": "0402WGF4700TCE",
+          "lcsc": "C25744",
+          "mpn": "0402WGF1002TCE",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C25117",
-            "name": "抵抗 470 0402",
+            "id": "lcsc:C25744",
+            "name": "抵抗 10k 0402",
             "kind": "resistor",
             "manufacturer": "",
-            "mpn": "0402WGF4700TCE",
-            "lcsc": "C25117",
+            "mpn": "0402WGF1002TCE",
+            "lcsc": "C25744",
             "description": "",
             "package": "0402",
-            "value": "470",
+            "value": "10k",
             "specs": {},
             "symbol": {
               "kind": "resistor"
@@ -32189,22 +32162,22 @@
         {
           "ref": "R6",
           "kind": "resistor",
-          "value": "470",
+          "value": "10k",
           "package": "0402",
-          "lcsc": "C25117",
-          "mpn": "0402WGF4700TCE",
+          "lcsc": "C25744",
+          "mpn": "0402WGF1002TCE",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C25117",
-            "name": "抵抗 470 0402",
+            "id": "lcsc:C25744",
+            "name": "抵抗 10k 0402",
             "kind": "resistor",
             "manufacturer": "",
-            "mpn": "0402WGF4700TCE",
-            "lcsc": "C25117",
+            "mpn": "0402WGF1002TCE",
+            "lcsc": "C25744",
             "description": "",
             "package": "0402",
-            "value": "470",
+            "value": "10k",
             "specs": {},
             "symbol": {
               "kind": "resistor"
@@ -33351,12 +33324,5 @@
       "V(SYS_G)",
       "I(VBUS_IN)"
     ]
-  },
-  "lcscStock": {
-    "C69901": {
-      "stock": 0,
-      "at": "2026-11-30",
-      "src": "JLCPCB 注文画面の BOM 照合"
-    }
   }
 }

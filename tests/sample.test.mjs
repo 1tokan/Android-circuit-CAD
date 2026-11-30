@@ -137,10 +137,9 @@ test('部品番号の自動配置: パッドに重ねた番号を動かし、シ
 
 test('サンプル: 片面実装（エコノミー PCBA で注文できる）・実装データに警告・エラーなし', () => {
   const asm = M.asm.buildAssembly(prj, pcb, { boards: 5 });
-  // 残る誤りは JLCPCB の照合で在庫 0 だった U6 だけ（代わりの品番は LCSC で確かめてから替える）
-  const ng = asm.problems.filter((p) => p.level !== 'info');
-  assert.equal(ng.length, 1, ng.map((p) => p.message).join('\n'));
-  assert.match(ng[0].message, /在庫切れ.*U6.*C69901/);
+  assert.deepEqual(asm.problems.filter((p) => p.level !== 'info').map((p) => p.message), []);
+  // U6 は在庫切れの TPA6132A2RTER（C69901）から、ピン配置の同じ PAM8908JER（C33233）へ
+  assert.equal(asm.bom.find((r) => r.designators.includes('U6')).lcsc, 'C33233');
   assert.equal(asm.summary.service.type, 'economic', asm.summary.service.why.join('、'));
   assert.ok(asm.cpl.every((c) => c.layer === 'Top'), '実装する部品はすべて表');
   assert.ok(asm.bom.every((r) => r.jlcType !== 'unknown'), 'Basic/Extended はすべて確認済み');

@@ -73,7 +73,7 @@ export function pinRole(comp, pin) {
 }
 
 // ---------------- 部品ごとの決まり ----------------
-// 確かめた資料: PCM5102A / TPA6132A2 / MAX98357A のデータシート（TI・Analog Devices）
+// 確かめた資料: PCM5102A / TPA6132A2 / MAX98357A のデータシート（TI・Analog Devices）、PAM8908（Diodes DS36456）
 export const PART_KB = [
   {
     match: /^PCM510[12]A?/i, label: 'PCM5102A（I2S DAC）', fullScaleVrms: 2.1,
@@ -106,6 +106,21 @@ export const PART_KB = [
       if (!en) return [['error', 'EN が未接続']];
       if (isGndNet(en)) return [['error', 'EN が GND: 常に止まっています']];
       return [[isPowerRail(en) ? 'info' : 'info', isPowerRail(en) ? 'EN を電源に直結: 常に動作' : 'EN は信号で制御']];
+    },
+  },
+  {
+    // TPA6132A2 とピン配置・G0/G1 の利得と入力インピーダンスが同じ（データシートで照合）。最大出力は 16Ω/32Ω の値しか載っていない
+    match: /^PAM8908/i, label: 'PAM8908（ヘッドホンアンプ、キャップレス）', maxOutVrms: 0.89, maxOutNote: '1% 歪みで 25mW・32Ω ≈ 0.89Vrms（電源 3.6V。16Ω では 35mW ≈ 0.75Vrms。高いインピーダンスでの値は資料に無い）',
+    gain(get) {
+      const hi = (p) => { const n = get(p); return n && !isGndNet(n) && isPowerRail(n); };
+      const t = { '00': [-6, 26.4e3], '10': [0, 19.8e3], '01': [3, 16.5e3], '11': [6, 13.2e3] }[`${hi('G0') ? 1 : 0}${hi('G1') ? 1 : 0}`];
+      return { db: t[0], rin: t[1], inverting: true };
+    },
+    straps(get) {
+      const en = get('EN');
+      if (!en) return [['error', 'EN が未接続']];
+      if (isGndNet(en)) return [['error', 'EN が GND: 常に止まっています']];
+      return [['info', isPowerRail(en) ? 'EN を電源に直結: 常に動作' : 'EN は信号で制御']];
     },
   },
   {
@@ -377,12 +392,13 @@ export function runSignals(project, pcb = null) {
         const src = levelVrms.get(`${srcComp.ref}.${srcCh}`);
         let lvl = null;
         if (src && g) {
-          lvl = src * 10 ** (g.db / 20);
+          // 直列抵抗は入力インピーダンスと分圧する（入力が抵抗で受ける形のアンプ）
+          lvl = src * 10 ** (g.db / 20) * (g.rin ? g.rin / (g.rin + rSer) : 1);
           levelVrms.set(`${e.ref}.${e.role.ch}`, lvl);
           const mx = kb.maxOutVrms;
           if (mx) {
             const lv = lvl > mx ? 'error' : lvl > mx * 0.9 ? 'warning' : 'info'; notes.push(lv);
-            add(lv, 'audio_level', `${e.ref} の ${e.role.ch} 出力: ${srcComp.ref} のフルスケール ${src}Vrms × 利得 ${g.db}dB = ${lvl.toFixed(2)}Vrms。最大出力は ${kb.maxOutNote}${lvl > mx ? ' を超え、大きな音で歪みます' : lvl > mx * 0.9 ? 'で余裕が 1 割未満。電源が低いと最大音量付近で歪むことがあります（ファームウェアで最大音量を少し下げると確実）' : ''}`, [e.ref]);
+            add(lv, 'audio_level', `${e.ref} の ${e.role.ch} 出力: ${srcComp.ref} のフルスケール ${src}Vrms × 利得 ${g.db}dB${g.rin && rSer ? ` × 分圧 ${fmtR(g.rin)}/(${fmtR(g.rin)}＋直列 ${fmtR(rSer)})` : ''} = ${lvl.toFixed(2)}Vrms。最大出力は ${kb.maxOutNote}${lvl > mx ? ' を超え、大きな音で歪みます' : lvl > mx * 0.9 ? 'で余裕が 1 割未満。電源が低いと最大音量付近で歪むことがあります（ファームウェアで最大音量を少し下げると確実）' : ''}`, [e.ref]);
           }
         }
         if (depth < 3) followOut(e.comp, outPin, pinRole(e.comp, outPin), e.role.ch, [...path, `${e.ref}.${outPin.name}`], notes, depth + 1);

@@ -8,7 +8,7 @@
 //  - 60×34mm・4層（In1 = GND、In2 = 電源の分割）・片面実装（JLCPCB のエコノミー PCBA は片面だけ）・四隅に M3 の取付穴
 //  - 表の GND のベタ: IC・USB-C は直結、チップ部品はサーマル（スポーク 2 本以上の通り道を空けて置き、ふさいだ配線は引き直す）
 //  - USB-C → P-ch MOSFET でゆっくり入れる（突入電流の制限）→ LDO ×2（デジタル／アナログの 3.3V）・ロードスイッチ（スピーカー用 5V）
-//  - ESP32-S3 → I2S を GPIO マトリクスで 3 組に出す → PCM5102A＋TPA6132A2（ヘッドホン）／MAX98357A ×2（スピーカー）
+//  - ESP32-S3 → I2S を GPIO マトリクスで 3 組に出す → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A ×2（スピーカー）
 //  - 部品のフットプリントはすべてアプリ内蔵（KiCad 公式の寸法）
 import fs from 'node:fs';
 import { loadModules } from '../../tests/scenarios.js';
@@ -61,8 +61,9 @@ const P = {
     symbol: { kind: 'ic', pinCount: 4, pinNames: names(['XIN', 'GND', 'XOUT', 'GND']) } }),
   dac: part({ name: 'DAC PCM5102APWR（32bit/384kHz）', kind: 'ic', value: 'PCM5102A', manufacturer: 'Texas Instruments', mpn: 'PCM5102APWR', lcsc: 'C107671', verified: true, jlcType: 'extended', package: 'TSSOP-20', footprint: 'TSSOP-20',
     symbol: { kind: 'ic', pinCount: 20, pinNames: names(['CPVDD', 'CAPP', 'CPGND', 'CAPM', 'VNEG', 'OUTL', 'OUTR', 'AVDD', 'AGND', 'DEMP', 'FLT', 'SCK', 'BCK', 'DIN', 'LRCK', 'FMT', 'XSMT', 'LDOO', 'DGND', 'DVDD']) } }),
-  hp: part({ name: 'ヘッドホンアンプ TPA6132A2RTER', kind: 'ic', value: 'TPA6132A2', manufacturer: 'Texas Instruments', mpn: 'TPA6132A2RTER', lcsc: 'C69901', verified: true, jlcType: 'extended', package: 'WQFN-16-EP(3x3)', footprint: 'WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm',
-    symbol: { kind: 'ic', pinCount: 17, pinNames: names(['INL-', 'INL+', 'INR+', 'INR-', 'OUTR', 'G0', 'G1', 'HPVSS', 'CPN', 'PGND', 'CPP', 'HPVDD', 'EN', 'VDD', 'SGND', 'OUTL', 'EP']) } }),
+  // TPA6132A2RTER（C69901）は JLCPCB で在庫 0（2026-11-30）→ ピン配置が同じ PAM8908JER に。G0/G1 の利得・入力インピーダンスも同じ（Diodes DS36456 で照合）
+  hp: part({ name: 'ヘッドホンアンプ PAM8908JER（キャップレス）', kind: 'ic', value: 'PAM8908', manufacturer: 'Diodes Incorporated', mpn: 'PAM8908JER', lcsc: 'C33233', verified: true, jlcType: 'extended', package: 'QFN-16-EP(3x3)', footprint: 'WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm',
+    symbol: { kind: 'ic', pinCount: 17, pinNames: names(['INL-', 'INL+', 'INR+', 'INR-', 'OUTR', 'G0', 'G1', 'HPVSS', 'CAP-', 'PGND', 'CAP+', 'HPVDD', 'EN', 'PVDD', 'SGND', 'OUTL', 'EP']) } }),
   amp: part({ name: 'D 級アンプ MAX98357AETE+T（I2S 入力）', kind: 'ic', value: 'MAX98357A', manufacturer: 'Analog Devices / Maxim', mpn: 'MAX98357AETE+T', lcsc: 'C910544', verified: true, jlcType: 'extended', package: 'TQFN-16-EP(3x3)', footprint: 'TQFN-16-1EP_3x3mm_P0.5mm_EP1.6x1.6mm',
     symbol: { kind: 'ic', pinCount: 17, pinNames: names(['DIN', 'GAIN_SLOT', 'GND', 'SD_MODE', 'NC', 'NC', 'VDD', 'VDD', 'OUTP', 'OUTN', 'GND', 'NC', 'NC', 'LRCLK', 'GND', 'BCLK', 'EP']) },
     pinMap: { 5: [], 6: [], 12: [], 13: [] } }),
@@ -80,10 +81,10 @@ const P = {
 };
 // 受動部品（0402。LCSC 品番は確認できたものだけ入れる）
 const R = (v, lcsc = '', mpn = '', jlcType = 'basic') => part({ name: `抵抗 ${v} 0402`, kind: 'resistor', value: v, package: '0402', footprint: 'R_0402', lcsc, mpn, verified: !!lcsc, jlcType: lcsc ? jlcType : 'unknown' });
-const C = (v, lcsc = '', mpn = '', pkg = '0402') => part({ name: `セラコン ${v} ${pkg}`, kind: 'capacitor', value: v, package: pkg, footprint: `C_${pkg}`, lcsc, mpn, verified: !!lcsc, jlcType: ['C1525', 'C52923', 'C12530', 'C1523', 'C1531', 'C1554', 'C19702', 'C19666'].includes(lcsc) ? 'basic' : 'unknown' });
+const C = (v, lcsc = '', mpn = '', pkg = '0402') => part({ name: `セラコン ${v} ${pkg}`, kind: 'capacitor', value: v, package: pkg, footprint: `C_${pkg}`, lcsc, mpn, verified: !!lcsc, jlcType: ['C1525', 'C52923', 'C12530', 'C1523', 'C1531', 'C1554', 'C1546', 'C19702', 'C19666'].includes(lcsc) ? 'basic' : 'unknown' });
 const PV = {
   c100n: C('100n', 'C1525', 'CL05B104KO5NNNC'), c1u: C('1u', 'C52923', 'CL05A105KA5NQNC'), c10u: C('10u', 'C19702', 'CL10A106KP8NNNC', '0603'),
-  c2u2: C('2.2u', 'C12530', 'CL05A225MQ5NSNC'), c1n: C('1n', 'C1523', '0402B102K500NT'), c2n2: C('2.2n', 'C1531', '0402B222K500NT'), c20p: C('20p', 'C1554', '0402CG200J500NT'), c4u7: C('4.7u', 'C19666', 'CL10A475KO8NNNC', '0603'),
+  c2u2: C('2.2u', 'C12530', 'CL05A225MQ5NSNC'), c1n: C('1n', 'C1523', '0402B102K500NT'), c2n2: C('2.2n', 'C1531', '0402B222K500NT'), c20p: C('20p', 'C1554', '0402CG200J500NT'), c100p: C('100p', 'C1546', '0402CG101J500NT'), c4u7: C('4.7u', 'C19666', 'CL10A475KO8NNNC', '0603'),
   r5k1: R('5.1k', 'C25905', '0402WGF5101TCE'), r10k: R('10k', 'C25744', '0402WGF1002TCE'), r100k: R('100k', 'C25741', '0402WGF1003TCE'), r470: R('470', 'C25117', '0402WGF4700TCE'), r33: R('33', 'C25105', '0402WGF330JTCE'), r1k: R('1k', 'C11702', '0402WGF1001TCE'), r390k: R('390k', 'C25782', '0402WGF3903TCE', 'extended'),
   // 3.3V の GPIO から 1kΩ で点ける。緑（Vf 約 3.1V）では電流がほとんど流れないので赤（Vf 約 2V、約 1.3mA）
   led: part({ name: 'LED 赤 0603 KT-0603R', kind: 'led', value: 'Red', manufacturer: 'Hubei KENTO Elec', mpn: 'KT-0603R', lcsc: 'C2286', verified: true, jlcType: 'basic', package: '0603', footprint: 'LED_0603' }),
@@ -97,16 +98,18 @@ add('U5', P.dac); add('U6', P.hp); add('U7', P.amp); add('U8', P.amp); add('J2',
 const caps = {
   C1: PV.c1u, C2: PV.c10u, C3: PV.c1u, C4: PV.c10u, C5: PV.c1u, C6: PV.c10u, // 電源
   C7: PV.c100n, C8: PV.c100n, C9: PV.c100n, C10: PV.c100n, C11: PV.c1u, C12: PV.c10u, C13: PV.c1u, C14: PV.c20p, C15: PV.c20p, // ESP32
-  C16: PV.c100n, C17: PV.c10u, C18: PV.c100n, C19: PV.c10u, C20: PV.c100n, C21: PV.c2u2, C22: PV.c2u2, C23: PV.c100n, C24: PV.c2n2, C25: PV.c2n2, // DAC
+  C16: PV.c100n, C17: PV.c10u, C18: PV.c100n, C19: PV.c10u, C20: PV.c100n, C21: PV.c2u2, C22: PV.c2u2, C23: PV.c100n, C24: PV.c100p, C25: PV.c100p, // DAC
   C26: PV.c1u, C27: PV.c1u, C28: PV.c1u, C29: PV.c1u, C30: PV.c2u2, C31: PV.c2u2, C32: PV.c100n, // HP アンプ
   C33: PV.c10u, C34: PV.c100n, C35: PV.c10u, C36: PV.c100n, // スピーカーアンプ
 };
 caps.C37 = PV.c1n; caps.C38 = PV.c1u; caps.C39 = PV.c100n; caps.C40 = PV.c4u7;
 for (const [k, v] of Object.entries(caps)) add(k, v);
 const res = {
-  R1: PV.r5k1, R2: PV.r5k1, R3: PV.r10k, R4: PV.r10k, R5: PV.r470, R6: PV.r470, R7: PV.r100k, R8: PV.r100k, R9: PV.r10k,
+  R1: PV.r5k1, R2: PV.r5k1, R3: PV.r10k, R4: PV.r10k, R5: PV.r10k, R6: PV.r10k, R7: PV.r100k, R8: PV.r100k, R9: PV.r10k,
   R10: PV.r390k, R11: PV.r1k,
 };
+// R5/R6 10kΩ＋C24/C25 100pF: DAC の出力の RC（約 159kHz のローパス。データシートの 470Ω＋2.2nF と同じ周波数）。
+// 10kΩ は U6 の入力インピーダンス 26.4kΩ と分圧し、最大音量で 0.76Vrms に下げる（PAM8908 は 32Ω・1% 歪みで 25mW ≈ 0.89Vrms まで）
 res.R12 = PV.r100k; res.R13 = PV.r100k; res.R14 = PV.r100k; res.R15 = PV.r100k;
 for (const [k, v] of Object.entries(res)) add(k, v);
 add('D1', PV.led);
@@ -161,7 +164,7 @@ const nets = {
 };
 // C30 は HPVDD（2.2µF）、C29 は HPVSS、C31 は VDD（2.2µF）、C28 はフライング（1µF）
 const spec = {
-  title: 'USB-C DAC・ヘッドホン／2ch スピーカーアンプ', summary: 'USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋TPA6132A2（ヘッドホン）／MAX98357A×2（8Ω スピーカー）',
+  title: 'USB-C DAC・ヘッドホン／2ch スピーカーアンプ', summary: 'USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）',
   requirements: ['入力: USB-C（バスパワー 5V）', '32bit の USB 音声をアナログに変換', '3.5mm ジャック（ヘッドホン）と 2ch スピーカー 8Ω', 'ダンピングファクター 40 以上（出力インピーダンスを低く）', '大きさ: USB メモリ程度'],
   parts, nets: Object.entries(nets).map(([name, pins]) => ({ name, pins })), nc: [],
   notes: [],
@@ -399,8 +402,6 @@ prj.sim = {
   lib: '',
   probes: ['V(VBUS)', 'V(+5V_SYS)', 'V(SYS_G)', 'I(VBUS_IN)'],
 };
-// JLCPCB の部品照合（2026-11-30 の注文画面の BOM）で U6 TPA6132A2RTER が在庫 0。代わりは LCSC で確かめてから替える
-prj.lcscStock = { C69901: { stock: 0, at: '2026-11-30', src: 'JLCPCB 注文画面の BOM 照合' } };
 prj.updatedAt = FIXED_TIME;
 const text = M.project.serializeProject(prj);
 const by = (r) => r.issues.reduce((m, i) => ((m[`${i.level}:${i.rule}`] = (m[`${i.level}:${i.rule}`] || 0) + 1), m), {});
