@@ -569,3 +569,12 @@ button { font: inherit; color: inherit; }
 .wf-hint { margin-top: 2px; }
 .asm-table tr.row-ng td, tr.row-ng td { background: rgba(160,40,50,.18); }
 .alt-btn { padding: 2px 8px; min-height: 28px; font-size: 12px; margin-left: 6px; }
+/* 基板どうしの接続 */
+.ib-boards { list-style: none; padding: 0; margin: 8px 0; }
+.ib-boards li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ib-boards li small { flex: 1 1 100%; opacity: .8; }
+.ib-link { margin: 8px 0; }
+.ib-table td:first-child { width: 1.5em; text-align: center; }
+.ib-link-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 6px; }
+.ib-boards .btn { width: auto; flex: 0 0 auto; }
+.ib-table { width: 100%; }

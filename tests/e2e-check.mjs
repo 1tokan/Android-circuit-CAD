@@ -32,7 +32,7 @@ await step('検査タブ: 「未実装」表示なし・4ツール有効・未�
   assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   assert.ok(await page.locator('#check-view').isVisible());
   assert.equal(await page.locator('#toolbar .tool:not([disabled])').count(), 4);
-  assert.equal(await page.locator('#check-view .badge.planned').count(), 3, 'ERC/DRC/信号経路とも未実行');
+  assert.equal(await page.locator('#check-view .badge.planned').count(), 4, 'ERC/DRC/信号経路/基板どうしの接続とも未実行');
   assert.doesNotMatch(await page.locator('#check-view').textContent(), /エラーなし/, '未実行を検査済みと表示しない');
 });
 
@@ -169,7 +169,7 @@ await step('ログ: DRC の結果と操作が記録され、画面で見られ�
   await page.locator('#btn-menu').click();
   await page.locator('#menu [data-act="log"]').click();
   const t = await page.locator('#dialog .log-view').textContent();
-  assert.match(t, /起動 0\.14\.1/);
+  assert.match(t, /起動 0\.15\.0/);
   assert.match(t, /DRC: エラー/);
   assert.match(t, /エラーの種類: /);
   await page.screenshot({ path: `${OUT}/check-log.png` });

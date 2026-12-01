@@ -4,7 +4,7 @@
 // {
 //   id, name, kind(回路図シンボル種別), manufacturer, mpn, lcsc, description, package,
 //   specs: { 抵抗値: '10k', 許容差: '1%', ... }   … 電気的仕様（自由なキーと値）
-//   symbol: { kind, pinCount?, pinNames? }          … 回路図シンボル（symbols.js の種別）
+//   symbol: { kind, pinCount?, pinNames?, pinTypes? }          … 回路図シンボル（symbols.js の種別）
 //   footprint: 'R_0805' | {インライン定義}          … フットプリント（シンボルとは別データ）
 //   pinMap: { '<シンボルのピン番号>': ['<パッド番号>', ...] }  … 省略時は同じ番号どうし
 //   datasheet, jlc: { type: 'basic'|'preferred'|'extended'|'unknown', assembly: true|false|null },
@@ -61,7 +61,7 @@ export function normalizePart(raw) {
     package: String(raw.package || '').trim(),
     value: String(raw.value || '').trim(),
     specs: raw.specs && typeof raw.specs === 'object' ? Object.fromEntries(Object.entries(raw.specs).map(([k, v]) => [String(k), String(v)])) : {},
-    symbol: { kind, ...(raw.symbol?.pinCount ? { pinCount: Number(raw.symbol.pinCount) } : {}), ...(raw.symbol?.pinNames ? { pinNames: String(raw.symbol.pinNames) } : {}) },
+    symbol: { kind, ...(raw.symbol?.pinCount ? { pinCount: Number(raw.symbol.pinCount) } : {}), ...(raw.symbol?.pinNames ? { pinNames: String(raw.symbol.pinNames) } : {}), ...(raw.symbol?.pinTypes ? { pinTypes: String(raw.symbol.pinTypes) } : {}) },
     footprint: raw.footprint ?? '',
     pinMap: raw.pinMap && typeof raw.pinMap === 'object' ? Object.fromEntries(Object.entries(raw.pinMap).map(([k, v]) => [String(k), (Array.isArray(v) ? v : [v]).map(String)])) : null,
     datasheet: /^https?:\/\//.test(String(raw.datasheet || '')) ? String(raw.datasheet) : '',
@@ -82,7 +82,7 @@ export function normalizePart(raw) {
 
 /** 部品が使うシンボル（ICとコネクタはピン数・ピン名を反映） */
 export function partSymbol(part) {
-  return getSymbol({ kind: part.kind, props: { pinCount: part.symbol?.pinCount, pinNames: part.symbol?.pinNames } });
+  return getSymbol({ kind: part.kind, props: { pinCount: part.symbol?.pinCount, pinNames: part.symbol?.pinNames, pinTypes: part.symbol?.pinTypes } });
 }
 
 /**

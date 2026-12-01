@@ -4,6 +4,7 @@
 import { runErc, ercStatus } from './erc.js';
 import { runDrc, drcStatus } from './drc.js';
 import { runSignals, signalStatus } from './signal.js';
+import { runInterboard, interboardStatus, boardSnapshot } from './interboard.js';
 import { log as alog, projectSummary } from '../core/applog.js';
 import { drcRules, projectBaseRules, layerCount } from './rules.js';
 import { esc } from '../core/util.js';
@@ -32,24 +33,24 @@ export function createCheckView(ctx) {
 
   function status(kind) {
     const p = ctx.getProject();
-    return kind === 'erc' ? ercStatus(p) : kind === 'sig' ? signalStatus(p) : drcStatus(p, ctx.getPcb());
+    return kind === 'erc' ? ercStatus(p) : kind === 'sig' ? signalStatus(p) : kind === 'ib' ? interboardStatus(p) : drcStatus(p, ctx.getPcb());
   }
 
   function run(kind, { quiet = false } = {}) {
     const p = ctx.getProject();
-    const r = kind === 'erc' ? runErc(p) : kind === 'sig' ? runSignals(p, ctx.getPcb()) : runDrc(p, ctx.getPcb());
+    const r = kind === 'erc' ? runErc(p) : kind === 'sig' ? runSignals(p, ctx.getPcb()) : kind === 'ib' ? runInterboard(p) : runDrc(p, ctx.getPcb());
     ctx.mutate((q) => { q.checks = { ...(q.checks || {}), [kind]: r }; }, `check:${kind}`);
     {
       // 検査の結果をログへ（エラーは規則ごとの件数と、最初の数件の内容・位置）
       const errs = r.issues.filter((i) => i.level === 'error');
       const byRule = {};
       for (const i of errs) byRule[i.rule] = (byRule[i.rule] || 0) + 1;
-      alog('check', `${{ erc: 'ERC', drc: 'DRC', sig: '信号経路' }[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
+      alog('check', `${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続' }[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
         { ...projectSummary(p), errors: byRule, first: errs.slice(0, 8).map((i) => `${i.message}${i.at ? ` @(${(+i.at.x).toFixed(2)},${(+i.at.y).toFixed(2)})` : ''}`) });
     }
     st.tab = kind;
     render();
-    if (!quiet) ctx.toast(`${kind === 'sig' ? '信号経路' : kind.toUpperCase()}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
+    if (!quiet) ctx.toast(`${kind === 'sig' ? '信号経路' : kind === 'ib' ? '基板どうしの接続' : kind.toUpperCase()}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
     return r;
   }
 
@@ -126,7 +127,7 @@ export function createCheckView(ctx) {
     const meta = r ? `<small>${esc(ctx.fmtTime(r.ranAt))} 実行・エラー ${r.summary.errors}・警告 ${r.summary.warnings}${s === 'stale' ? '<br><b class="warn">実行後に変更されています。もう一度実行してください</b>' : ''}</small>` : `<small>${esc(desc)}</small>`;
     return `<div class="check-card${st.tab === kind ? ' on' : ''}" data-tab="${kind}">
       <div class="check-card-head"><b>${title}</b>${badge}</div>${meta}
-      <div class="check-card-actions"><button class="btn primary" data-run="${kind}">${r ? '再実行' : '実行'}</button>${kind === 'drc' ? '<button class="btn" data-rules>ルール</button><button class="btn" data-current>電流</button>' : ''}</div>
+      <div class="check-card-actions"><button class="btn primary" data-run="${kind}">${r ? '再実行' : '実行'}</button>${kind === 'drc' ? '<button class="btn" data-rules>ルール</button><button class="btn" data-current>電流</button>' : ''}${kind === 'ib' ? '<button class="btn" data-ib-add>基板を取り込む</button><button class="btn" data-ib-links>つなぎ方</button>' : ''}</div>
     </div>`;
   }
 
@@ -158,18 +159,127 @@ export function createCheckView(ctx) {
       <details open><summary>検査していない項目（${r.unchecked.length}）</summary><ul class="uncovered">${un}</ul></details>${rules}`;
   }
 
+  // ---------- 基板どうしの接続 ----------
+  const IB = (p) => p.interboard || { boards: [], links: [] };
+  const mutIB = (fn, reason) => ctx.mutate((q) => { q.interboard = { boards: [...(q.interboard?.boards || [])], links: [...(q.interboard?.links || [])] }; fn(q.interboard); }, reason);
+
+  function boardList() {
+    const ib = IB(ctx.getProject());
+    if (!ib.boards.length) return '<p class="note">つなぐ基板がまだありません。「基板を取り込む」で、保存してあるプロジェクトか KiCad のファイルから配線を取り込みます。</p>';
+    return `<ul class="ib-boards">${ib.boards.map((b) => `<li><b>${esc(b.name)}</b> <small>${b.source === 'kicad' ? 'KiCad' : 'プロジェクト'}・${esc(ctx.fmtTime(Date.parse(b.takenAt)))} 取り込み・コネクタ ${b.connectors.filter((c) => c.connector).length}</small>
+      ${b.source === 'project' && b.sourceId ? `<button class="btn small-btn" data-ib-refresh="${esc(b.id)}">取り込み直す</button>` : ''}<button class="btn small-btn" data-ib-remove="${esc(b.id)}">外す</button></li>`).join('')}</ul>`;
+  }
+
+  function linkTables(r) {
+    const mark = { ok: '<span class="ok">✓</span>', info: '<span>i</span>', warning: '<b class="warn">!</b>', error: '<b class="err">✕</b>' };
+    const net = (x) => (x.net ? esc(x.net) : '<small class="muted">未接続</small>');
+    return r.links.map((L) => `<details open class="ib-link"><summary>${esc(L.label)}（${{ straight: '1↔1', reverse: '1↔N（反転）', custom: '指定' }[L.map] || L.map}）</summary>
+      <table class="bom ib-table"><thead><tr><th></th><th>ピン</th><th>ネット</th><th>ピン</th><th>ネット</th></tr></thead><tbody>
+      ${L.rows.map((row) => `<tr class="${row.level === 'error' ? 'row-ng' : ''}" title="${esc(row.notes.join(' / '))}"><td>${mark[row.level] || ''}</td><td>${esc(row.a.num)}${row.a.name && row.a.name !== row.a.num ? ` <small>${esc(row.a.name)}</small>` : ''}</td><td>${net(row.a)}</td><td>${esc(row.b.num)}${row.b.name && row.b.name !== row.b.num ? ` <small>${esc(row.b.name)}</small>` : ''}</td><td>${net(row.b)}</td></tr>`).join('')}
+      </tbody></table></details>`).join('');
+  }
+
+  async function importBoard() {
+    const p = ctx.getProject();
+    const list = (await ctx.listProjects()).filter((x) => x.id !== p.id);
+    const opts = list.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    const r = await ctx.ask('つなぐ基板を取り込む', `<p class="note">ケーブル・コネクタでこの基板とつなぐ基板の配線（部品とネット）を取り込みます。取り込んだ後で元を直したら「取り込み直す」を押してください。</p>
+      ${list.length ? `<label class="field"><span>保存してあるプロジェクト</span><select data-ib-proj>${opts}</select></label>` : '<p class="note">ほかのプロジェクトがありません。</p>'}`,
+    [{ label: 'キャンセル', value: '' }, { label: 'KiCad のファイルから', value: 'kicad' }, ...(list.length ? [{ label: '取り込む', value: 'proj', cls: 'primary' }] : [])]);
+    let snap = null;
+    if (r === 'proj') {
+      const id = document.querySelector('#dialog-body [data-ib-proj]')?.value || list[0]?.id;
+      const src = await ctx.loadProject(id);
+      if (!src) throw new Error('プロジェクトを読み込めませんでした');
+      snap = boardSnapshot(src, { name: src.name, source: 'project', sourceId: src.id });
+    } else if (r === 'kicad') {
+      const files = await ctx.pickFiles();
+      if (!files.length) return;
+      const src = await ctx.importKicad(files);
+      snap = boardSnapshot(src, { name: src.name, source: 'kicad' });
+    } else return;
+    mutIB((ib) => { ib.boards.push(snap); }, '基板を取り込む');
+    st.tab = 'ib';
+    ctx.toast(`「${snap.name}」を取り込みました（コネクタ ${snap.connectors.filter((c) => c.connector).length}）。「つなぎ方」でコネクタどうしをつないでください`);
+    render();
+  }
+
+  async function refreshBoard(id) {
+    const b = IB(ctx.getProject()).boards.find((x) => x.id === id);
+    const src = b?.sourceId && await ctx.loadProject(b.sourceId);
+    if (!src) { ctx.toast('元のプロジェクトが見つかりません（削除された？）', true); return; }
+    const snap = { ...boardSnapshot(src, { name: src.name, source: 'project', sourceId: src.id }), id: b.id };
+    mutIB((ib) => { ib.boards = ib.boards.map((x) => (x.id === id ? snap : x)); }, '基板を取り込み直す');
+    ctx.toast(`「${snap.name}」を取り込み直しました`);
+    render();
+  }
+
+  function removeBoard(id) {
+    mutIB((ib) => { ib.boards = ib.boards.filter((x) => x.id !== id); ib.links = ib.links.filter((L) => L.a.board !== id && L.b.board !== id); }, '取り込んだ基板を外す');
+    render();
+  }
+
+  async function editLinks() {
+    const p = ctx.getProject();
+    const ib = IB(p);
+    if (!ib.boards.length) { ctx.toast('先に「基板を取り込む」でつなぐ基板を取り込んでください', true); return; }
+    const self = boardSnapshot(p, { name: `${p.name}（この基板）` });
+    const boards = [['self', self], ...ib.boards.map((b) => [b.id, b])];
+    const boardOpts = (sel) => boards.map(([id, b]) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(b.name)}</option>`).join('');
+    const connOpts = (bid) => { const b = boards.find(([id]) => id === bid)?.[1]; const cs = [...(b?.connectors || [])].sort((x, y) => Number(y.connector) - Number(x.connector) || x.ref.localeCompare(y.ref, 'en', { numeric: true })); return cs.map((c) => `<option value="${esc(c.ref)}">${esc(c.ref)} ${esc(c.value)}（${c.pins.length} ピン）${c.connector ? '' : '・部品'}</option>`).join(''); };
+    const name = (bid) => boards.find(([id]) => id === bid)?.[1].name || '（無い基板）';
+    const existing = ib.links.map((L) => `<li>${esc(name(L.a.board))} ${esc(L.a.ref)} ⇔ ${esc(name(L.b.board))} ${esc(L.b.ref)}（${{ straight: '1↔1', reverse: '反転', custom: esc(L.custom || '') }[L.map]}） <button class="btn small-btn" data-del-link="${esc(L.id)}">削除</button></li>`).join('');
+    const pr = ctx.ask('コネクタどうしのつなぎ方', `<ul class="ib-boards">${existing || '<li class="note">まだありません</li>'}</ul>
+      <p class="note">追加: どの基板のどのコネクタと、どの基板のどのコネクタを、どうつなぐか。ストレートのケーブルは 1↔1、フラットケーブルを裏返す・向かい合わせのコネクタは反転（1↔N）、それ以外は「1:2, 2:1」のように書きます。</p>
+      <div class="ib-link-form">
+        <label class="field"><span>基板 A</span><select data-a-board>${boardOpts('self')}</select></label>
+        <label class="field"><span>コネクタ A</span><select data-a-ref>${connOpts('self')}</select></label>
+        <label class="field"><span>基板 B</span><select data-b-board>${boardOpts(ib.boards[0].id)}</select></label>
+        <label class="field"><span>コネクタ B</span><select data-b-ref>${connOpts(ib.boards[0].id)}</select></label>
+        <label class="field"><span>ピンの対応</span><select data-map><option value="straight">1↔1（ストレート）</option><option value="reverse">1↔N（反転）</option><option value="custom">指定する</option></select></label>
+        <label class="field" data-custom-row hidden><span>指定（A:B）</span><input data-custom placeholder="1:2, 2:1, 3:3"></label>
+      </div>`, [{ label: '閉じる', value: '' }, { label: '追加', value: 'add', cls: 'primary' }]);
+    const body = document.querySelector('#dialog-body');
+    const q = (k) => body.querySelector(k);
+    q('[data-a-board]').onchange = (e) => { q('[data-a-ref]').innerHTML = connOpts(e.target.value); };
+    q('[data-b-board]').onchange = (e) => { q('[data-b-ref]').innerHTML = connOpts(e.target.value); };
+    q('[data-map]').onchange = (e) => { q('[data-custom-row]').hidden = e.target.value !== 'custom'; };
+    let del = null;
+    body.querySelectorAll('[data-del-link]').forEach((b) => { b.onclick = () => { del = b.dataset.delLink; document.querySelector('#dialog-actions button[value=""]')?.click(); }; });
+    const vals = () => ({ a: { board: q('[data-a-board]').value, ref: q('[data-a-ref]').value }, b: { board: q('[data-b-board]').value, ref: q('[data-b-ref]').value }, map: q('[data-map]').value, custom: q('[data-custom]').value.trim() });
+    let v = null;
+    const form = body.querySelector('.ib-link-form');
+    form.addEventListener('change', () => { v = vals(); });
+    v = vals();
+    const r = await pr;
+    if (del) { mutIB((x) => { x.links = x.links.filter((L) => L.id !== del); }, 'つなぎ方を削除'); render(); return editLinks(); }
+    if (r !== 'add') { render(); return; }
+    if (!v.a.ref || !v.b.ref) { ctx.toast('コネクタを選んでください', true); return; }
+    if (v.a.board === v.b.board && v.a.ref === v.b.ref) { ctx.toast('同じコネクタどうしはつなげません', true); return; }
+    if (v.map === 'custom' && !/\d/.test(v.custom)) { ctx.toast('ピンの対応を「1:2, 2:1」のように書いてください', true); return; }
+    mutIB((x) => { x.links.push({ id: `l_${Date.now().toString(36)}`, ...v }); }, 'つなぎ方を追加');
+    st.tab = 'ib';
+    run('ib', { quiet: true });
+    return editLinks();
+  }
+
   function render() {
     const p = ctx.getProject();
     if (!p) { ctx.root.innerHTML = ''; return; }
     const r = p.checks?.[st.tab];
     ctx.root.innerHTML = `<div class="check-wrap">
-      <div class="check-cards">${summaryCard('erc', 'ERC 電気的ルール', '回路図の未接続ピン・電源・出力の衝突などを検査します')}${summaryCard('drc', 'DRC 基板設計ルール', 'PCB の間隔・配線幅・穴・未配線・シルクなどを検査します')}${summaryCard('sig', '信号経路（USB・I2S・アナログ音声）', '信号が種類ごとに正しく受け渡され、目的の出力まで届くか（左右・極性・設定ピン・フィルター・レベル）を検査します')}</div>
-      <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路' }[st.tab]} の結果</h3>
-      ${r ? (st.tab === 'sig' ? chainList(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。上の「実行」を押してください。</p>`}
+      <div class="check-cards">${summaryCard('erc', 'ERC 電気的ルール', '回路図の未接続ピン・電源・出力の衝突などを検査します')}${summaryCard('drc', 'DRC 基板設計ルール', 'PCB の間隔・配線幅・穴・未配線・シルクなどを検査します')}${summaryCard('sig', '信号経路（USB・I2S・アナログ音声）', '信号が種類ごとに正しく受け渡され、目的の出力まで届くか（左右・極性・設定ピン・フィルター・レベル）を検査します')}${summaryCard('ib', '基板どうしの接続', 'ケーブル・コネクタでつなぐほかの基板の配線を取り込み、つないだピンどうしの電源・GND・信号を検査します')}</div>
+      ${st.tab === 'ib' ? boardList() : ''}
+      <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続' }[st.tab]} の結果</h3>
+      ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。上の「実行」を押してください。</p>`}
     </div>`;
     ctx.root.querySelectorAll('[data-run]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); run(b.dataset.run); }; });
     ctx.root.querySelector('[data-rules]')?.addEventListener('click', (e) => { e.stopPropagation(); editRules(); });
     ctx.root.querySelector('[data-current]')?.addEventListener('click', (e) => { e.stopPropagation(); editCurrent(); });
+    ctx.root.querySelector('[data-ib-add]')?.addEventListener('click', (e) => { e.stopPropagation(); importBoard().catch((er) => ctx.toast(er.message || String(er), true)); });
+    ctx.root.querySelector('[data-ib-links]')?.addEventListener('click', (e) => { e.stopPropagation(); editLinks(); });
+    ctx.root.querySelectorAll('[data-ib-refresh]').forEach((b) => { b.onclick = () => refreshBoard(b.dataset.ibRefresh).catch((er) => ctx.toast(er.message || String(er), true)); });
+    ctx.root.querySelectorAll('[data-ib-remove]').forEach((b) => { b.onclick = () => removeBoard(b.dataset.ibRemove); });
     ctx.root.querySelectorAll('[data-tab]').forEach((c) => { c.onclick = () => { st.tab = c.dataset.tab; st.filter = 'all'; render(); }; });
     ctx.root.querySelectorAll('[data-filter]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.filter; render(); }; });
     ctx.root.querySelectorAll('[data-jump]').forEach((b) => {
@@ -182,6 +292,8 @@ export function createCheckView(ctx) {
     run,
     editRules,
     editCurrent,
+    importBoard,
+    editLinks,
     setTab(t) { st.tab = t; st.filter = 'all'; render(); },
     get tab() { return st.tab; },
   };

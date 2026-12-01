@@ -172,6 +172,8 @@ function resolvePart(sp, library) {
     const pins = [...sp.pins].sort((a, b) => Number(a.num) - Number(b.num));
     const n = Math.max(pins.length, fp ? icPinCount(fp, sp.package) : 0);
     raw.symbol = { kind: sp.kind, pinCount: n, pinNames: Array.from({ length: n }, (_, i) => pins.find((p) => Number(p.num) === i + 1)?.name || '').join(',') };
+    // ピンの電気的な種類（書いてあれば。ERC と基板どうしの審査で、出力どうし・駆動の無い入力を見つける）
+    if (pins.some((p) => p.type)) raw.symbol.pinTypes = Array.from({ length: n }, (_, i) => pins.find((p) => Number(p.num) === i + 1)?.type || 'bidirectional').join(',');
   }
   return { part: normalizePart(raw), reused: false };
 }
@@ -200,7 +202,7 @@ export function applySpec(project, c, { library = [], now = Date.now() } = {}) {
     const props = {
       partId: part.id, value: sp.value || part.value, footprint: partFootprint(part)?.id || part.footprint || '',
       lcsc: part.lcsc || '', mpn: part.mpn || sp.mpn || '',
-      ...(part.symbol?.pinCount ? { pinCount: part.symbol.pinCount, pinNames: part.symbol.pinNames || '' } : {}),
+      ...(part.symbol?.pinCount ? { pinCount: part.symbol.pinCount, pinNames: part.symbol.pinNames || '', ...(part.symbol.pinTypes ? { pinTypes: part.symbol.pinTypes } : {}) } : {}),
     };
     const sym = getSymbol({ kind: part.kind, props });
     const w = sym.bbox.x1 - sym.bbox.x0 + 2 * GAP, h = sym.bbox.y1 - sym.bbox.y0 + 2 * GAP;

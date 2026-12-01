@@ -28,7 +28,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.15.0';
 
 const state = {
   project: null,
@@ -967,6 +967,21 @@ async function boot() {
     mutate: (fn, reason) => { mutateProject(fn, reason); renderNav(); },
     jump: jumpTo,
     ask, toast, fmtTime,
+    // 基板どうしの接続: 保存してあるプロジェクト・KiCad のファイルから、つなぐ基板を取り込む
+    listProjects: () => store.listProjects(),
+    loadProject: (id) => store.loadProject(id),
+    pickFiles: () => new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.multiple = true; inp.hidden = true;
+      inp.onchange = () => { resolve([...inp.files]); inp.remove(); };
+      inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
+      document.body.append(inp);
+      inp.click();
+    }),
+    importKicad: async (list) => {
+      const [{ importKicadProject, collectKicadFiles }, { unzip }] = await Promise.all([import('./io/kicad-import.js'), import('./io/unzip.js')]);
+      return importKicadProject(await collectKicadFiles(list, unzip)).project;
+    },
   });
   state.outputView = createOutputView({
     root: $('#output-view'),

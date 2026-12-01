@@ -544,7 +544,7 @@ export function createSchematicEditor(ctx) {
         const x = findItem(s, k);
         x.kind = part.kind;
         Object.assign(x.props, ctx.partProps(part));
-        if (!part.symbol?.pinCount) { delete x.props.pinCount; delete x.props.pinNames; }
+        if (!part.symbol?.pinCount) { delete x.props.pinCount; delete x.props.pinNames; delete x.props.pinTypes; }
       }
     }, 'LCSC 品番の割り当て');
     ctx.onPartUsed(part);

@@ -164,7 +164,10 @@ export function importKicadProject(files, { now = Date.now() } = {}) {
       pinMap = Object.fromEntries(pinList.map((k, i) => [String(i + 1), pads.includes(k) ? [k] : []]));
       const nm = (k) => String(kpins.get(k)?.name || '').replace(/[,~]/g, ' ').trim() || k;
       if (pinList.length > 2048) throw new Error(`${r}: ピンが ${pinList.length} 本あります（読めるのは 2048 本まで）`);
-      symbol = { kind, pinCount: pinList.length, pinNames: pinList.map(nm).join(',') };
+      // ピンの電気的な種類（KiCad → Pocket EDA）。ERC と基板どうしの審査で使う
+      const KT = { input: 'input', output: 'output', bidirectional: 'bidirectional', tri_state: 'bidirectional', passive: 'passive', power_in: 'power_in', power_out: 'power_out', open_collector: 'open_collector', open_emitter: 'open_collector', no_connect: 'nc', free: 'passive', unspecified: 'passive' };
+      const types = pinList.map((k) => KT[kpins.get(k)?.type] || (kpins.size ? 'passive' : 'bidirectional'));
+      symbol = { kind, pinCount: pinList.length, pinNames: pinList.map(nm).join(','), ...(kpins.size ? { pinTypes: types.join(',') } : {}) };
       pinList.forEach((k, i) => pinOf.set(`${r}.${k}`, `${ref}.${i + 1}`));
     } else {
       for (const k of new Set([...kpins.keys(), ...pads])) pinOf.set(`${r}.${k}`, `${ref}.${k}`);

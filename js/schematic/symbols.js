@@ -259,6 +259,12 @@ function pinNameList(comp) {
   return String(comp?.props?.pinNames || '').split(',').map((s) => s.trim());
 }
 
+// ピンの電気的な種類（汎用 IC。カンマ区切り、1 番から。KiCad の読み込み・Claude の仕様から）。無い・分からないものは bidirectional
+const PIN_TYPES = new Set(['passive', 'input', 'output', 'bidirectional', 'power_in', 'power_out', 'open_collector', 'nc']);
+function pinTypeList(comp) {
+  return String(comp?.props?.pinTypes || '').split(',').map((s) => s.trim()).map((t) => (PIN_TYPES.has(t) ? t : 'bidirectional'));
+}
+
 /**
  * 汎用IC: DIP/SOIC と同じ反時計回りの番号。
  * 左に 1..L（上から）、右に n..L+1（上から）。L = ceil(n/2)。奇数ピン（露出パッド付きQFNなど）にも対応
@@ -267,20 +273,21 @@ function boxIC(comp) {
   const n = clampPinCount(comp?.props?.pinCount ?? 8, 1, 2048); // 画面で選べるのは 256 まで。KiCad の大きな BGA などは読み込みで多くなる
   const left = Math.ceil(n / 2), right = n - left;
   const names = pinNameList(comp);
+  const types = pinTypeList(comp);
   const top = -(left - 1);
   const pins = [];
   const g = [];
   const width = 5 + Math.min(6, Math.ceil(Math.max(0, ...names.map((s) => s.length)) * 0.35));
   for (let i = 0; i < left; i++) {
     const y = top + i * 2;
-    pins.push(pin(i + 1, names[i] || '', -width - 2, y, 'bidirectional'));
+    pins.push(pin(i + 1, names[i] || '', -width - 2, y, types[i] || 'bidirectional'));
     g.push(L(-width - 2, y, -width, y));
     if (names[i]) g.push(T(-width + 0.4, y + 0.35, names[i], 0.9, 'start'));
   }
   for (let j = 0; j < right; j++) {
     const num = n - j;
     const y = top + j * 2;
-    pins.push(pin(num, names[num - 1] || '', width + 2, y, 'bidirectional'));
+    pins.push(pin(num, names[num - 1] || '', width + 2, y, types[num - 1] || 'bidirectional'));
     g.push(L(width, y, width + 2, y));
     if (names[num - 1]) g.push(T(width - 0.4, y + 0.35, names[num - 1], 0.9, 'end'));
   }
