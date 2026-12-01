@@ -54,6 +54,6 @@ export function textStrokes(text, { x, y, size, rot = 0, mirror = false, align =
   return out;
 }
 
-// JLCPCB の最小線幅 0.153mm を下回らないよう 0.16mm 以上にする
+// JLCPCB の最小線幅 0.15mm を下回らないよう 0.16mm 以上にする
 export const SILK_LINE_MM = 0.16;
 export const strokeWidthFor = (size) => Math.max(SILK_LINE_MM, Math.round(size * 0.15 * 1000) / 1000);

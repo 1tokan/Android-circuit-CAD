@@ -236,14 +236,16 @@ test('DRC: 細い配線・小さいビア・間隔不足・短絡・基板端', 
   const { prj, pcb } = boardA();
   const P = routeA(pcb);
   // 細い配線
-  addTrackPath(pcb, [{ x: 2, y: 2 }, { x: 4, y: 2 }], 'F.Cu', toNm(0.1), P.j1.net);
-  // 小さいビア（外径0.45/穴0.3）
-  const v = addVia(pcb, 27, 3, P.j2.net); v.diameter = toNm(0.45);
-  // R1 パッド2（D1-2 ネット）の 0.1mm 横を GND の配線
+  addTrackPath(pcb, [{ x: 2, y: 2 }, { x: 4, y: 2 }], 'F.Cu', toNm(0.08), P.j1.net);
+  // 小さいビア（外径0.35/穴0.3 → ランド 0.025mm。JLC は穴より 0.1mm 以上大きく）
+  const v = addVia(pcb, 27, 3, P.j2.net); v.diameter = toNm(0.35);
+  // 追加料金のかかるビア（穴 0.2・外径 0.4。JLC: 穴 0.3 未満かつ外径 0.45 未満）
+  const vc = addVia(pcb, 27, 8, P.j2.net); vc.diameter = toNm(0.4); vc.drill = toNm(0.2);
+  // R1 パッド2（D1-2 ネット）の 0.05mm 横を GND の配線（JLC のパッド-配線 0.1mm 未満）
   const r2 = P.r2;
   const hw = r2.pad.w / 2;
-  addTrackPath(pcb, [{ x: r2.x + hw + 0.1 + 0.15, y: r2.y - 3 }, { x: r2.x + hw + 0.1 + 0.15, y: r2.y + 3 }], 'B.Cu', toNm(0.3), P.j2.net);
-  addTrackPath(pcb, [{ x: r2.x + hw + 0.1 + 0.15, y: r2.y - 3 }, { x: r2.x + hw + 0.1 + 0.15, y: r2.y + 3 }], 'F.Cu', toNm(0.3), P.j2.net);
+  addTrackPath(pcb, [{ x: r2.x + hw + 0.05 + 0.15, y: r2.y - 3 }, { x: r2.x + hw + 0.05 + 0.15, y: r2.y + 3 }], 'B.Cu', toNm(0.3), P.j2.net);
+  addTrackPath(pcb, [{ x: r2.x + hw + 0.05 + 0.15, y: r2.y - 3 }, { x: r2.x + hw + 0.05 + 0.15, y: r2.y + 3 }], 'F.Cu', toNm(0.3), P.j2.net);
   // 短絡: J1-1 ネットの配線を D1-1(GND) パッドに重ねる
   addTrackPath(pcb, [{ x: P.d1.x, y: P.d1.y }, { x: P.d1.x + 0.1, y: P.d1.y - 2 }], 'F.Cu', toNm(0.3), P.j1.net);
   // 基板端すれすれの配線
@@ -252,6 +254,7 @@ test('DRC: 細い配線・小さいビア・間隔不足・短絡・基板端', 
   const errs = rulesOf(r, 'error');
   assert.ok(errs.includes('track_width'));
   assert.ok(errs.includes('via_size'));
+  assert.ok(rulesOf(r, 'warning').includes('via_cost'));
   const clr = r.issues.filter((i) => i.rule === 'clearance');
   assert.equal(clr.length, 1, '同じ層の F.Cu だけが対象（B.Cu の配線は SMD パッドと干渉しない）' + JSON.stringify(clr));
   assert.ok(errs.includes('short'));

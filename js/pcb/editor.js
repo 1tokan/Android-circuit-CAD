@@ -162,7 +162,7 @@ export function createPcbEditor(ctx) {
         break;
       }
       case 'viamerge': {
-        // 同じネットで穴の縁が 0.254mm 未満のビア（製造できない）を 1 つにまとめ、配線をつなぎ直す
+        // 穴の縁どうしが近すぎる同じネットのビア（製造できない）を 1 つにまとめ、配線をつなぎ直す
         let r;
         edit((p) => { r = mergeCloseVias(p, drcRules(ctx.getProject())); }, '近すぎるビアをまとめる');
         ctx.ui.toast(r.kept.length ? `${r.merged} 組をまとめました。${r.kept.length} 組は周りが狭くまとめられません（DRC の位置を確認して手で直してください）` : `近すぎるビアを ${r.merged} 組まとめました`, !!r.kept.length);

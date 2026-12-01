@@ -52,7 +52,9 @@ test('サンプル: .kicad_pcb の中身の数がプロジェクトと一致す�
   assert.equal(pro.board.design_settings.rules.min_track_width, R.minTrackWidthMm);
   assert.equal(pro.board.design_settings.rules.min_hole_to_hole, R.minSameNetHoleMm);
   assert.ok(balanced(byExt('.kicad_dru').content));
-  assert.match(byExt('.kicad_dru').content, /constraint clearance \(min 0\.2mm\)/);
+  assert.match(byExt('.kicad_dru').content, /"PocketEDA パッド-配線" \(constraint clearance \(min 0\.1mm\)\)/);
+  assert.match(byExt('.kicad_dru').content, /"PocketEDA パッド-パッド" \(constraint clearance \(min 0\.15mm\)\)/);
+  assert.match(byExt('.kicad_dru').content, /"PocketEDA 穴どうし" \(constraint hole_to_hole \(min 0\.45mm\)\)/);
   assert.match(byExt('.kicad_dru').content, /\(constraint min_resolved_spokes 2\)/, 'KiCad 7 はスポークの本数を数だけで書く（(min 2) は読めない）');
   // 同じ設計からは同じファイル（tstamp が決まった値）
   assert.equal(K.kicadFiles(prj, { version: 't' }).find((f) => f.name.endsWith('.kicad_pcb')).content, t);
@@ -108,7 +110,7 @@ test('同じネットで近すぎるビア: DRC が見つけ、まとめると�
   pcb.vias.push(v1);
   M.zonefill.fillAllZones(pcb, rules);
   const d1 = M.drc.runDrc(prj, pcb);
-  assert.ok(d1.issues.some((i) => i.rule === 'hole_to_hole' && /同じネット/.test(i.message)), '同じネットの穴の間隔を DRC が見つける');
+  assert.ok(d1.issues.some((i) => i.rule === 'hole_to_hole' && /ビアどうし/.test(i.message)), 'ビアの穴どうしの間隔を DRC が見つける');
   const r = V.mergeCloseVias(pcb, rules);
   assert.equal(r.merged, 1);
   assert.ok(pcb.vias.includes(v0) && !pcb.vias.includes(v1), '配線のある方を残す');

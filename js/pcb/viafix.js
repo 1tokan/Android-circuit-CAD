@@ -1,5 +1,5 @@
 // 同じネットで近すぎるビアを 1 つにまとめる
-// JLCPCB は同じネットのビアどうしも穴の縁を 0.254mm 以上離す必要がある（近すぎるとドリルが折れる・穴がつながる）。
+// JLCPCB はビアの穴どうしを（同じネットでも）縁から 0.2mm 以上離す必要がある（近すぎるとドリルが折れる・穴がつながる）。
 // 自動配線は同じネットのビアを近くに置くことがあるので、配線のあとにまとめる。
 // まとめ方: 残すビア A と消すビア B。B につながっていた配線は、その層で B→A の短い配線を足してつなぎ直す。
 // 足す配線が他のネットの配線・ビア・パッドに近すぎるときは、逆（A を消して B を残す）を試し、だめならそのまま残す（DRC に出る）。
@@ -12,7 +12,7 @@ const key = (x, y) => `${x},${y}`;
 
 /** 同じネットで穴の縁どうしが近すぎるビアの組 */
 export function closeViaPairs(pcb, rules = {}) {
-  const need = rules.minSameNetHoleMm ?? 0.254;
+  const need = rules.minSameNetHoleMm ?? 0.2;
   const out = [];
   const v = pcb.vias;
   for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) {
@@ -29,7 +29,7 @@ export function closeViaPairs(pcb, rules = {}) {
  * @returns { merged: 数, kept: まとめられなかった組 [{net,x,y}] }
  */
 export function mergeCloseVias(pcb, rules = {}) {
-  const clr = rules.minClearanceMm ?? 0.127;
+  const clr = rules.minClearanceMm ?? 0.1;
   const padClr = rules.minPadClearanceMm ?? 0.2;
   let merged = 0;
   const kept = [];

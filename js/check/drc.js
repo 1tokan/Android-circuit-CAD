@@ -2,7 +2,7 @@
 // 結果の各項目: { level:'error'|'warning', rule, message, refs, at:{x,y} 基板座標mm | null }
 // 「検査した項目」と「検査していない項目」を結果に必ず含める（未実装の検査を検査済みと表示しないため）。
 //
-// 既定値は JLCPCB の 1〜2 層標準品の製造能力（2026年11月確認）に合わせる。プロジェクトの board.rules で上書きできる。
+// 既定値は JLCPCB の製造能力（2026-12-02 確認。rules.js）。プロジェクトの board.rules で上書きできる。
 
 import { allPads, toMm, boardRect, fpBox, pointInPad, distToSeg, copperLayers, padHole, fpToBoard, boardHoles, holeClearRadiusMm } from '../pcb/model.js';
 import { computePcbConnectivity } from '../pcb/connectivity.js';
@@ -20,11 +20,12 @@ export const DRC_RULES = [
   { id: 'layer_missing', label: '層数より外の層（減らした内層）に残った配線・ベタ' },
   { id: 'track_width', label: '配線幅の最小値' },
   { id: 'via_size', label: 'ビアの外径・穴径・ランド幅' },
+  { id: 'via_cost', label: 'ビアの大きさの追加料金（JLCPCB: 穴 0.3mm 未満かつ外径 0.45mm 未満）' },
   { id: 'pad_drill', label: 'スルーホールパッドの穴径・ランド幅' },
   { id: 'short', label: '異なるネットの銅の接触（短絡）' },
-  { id: 'clearance', label: '異なるネットの銅の間隔（配線・パッド・ビア、同じ層）' },
+  { id: 'clearance', label: '異なるネットの銅の間隔（配線・パッド・ビア、同じ層。パッドどうしは別の値）' },
   { id: 'edge_clearance', label: '銅と基板外形の間隔・基板外の銅' },
-  { id: 'hole_to_hole', label: '穴どうしの間隔（異なるネット・同じネット）' },
+  { id: 'hole_to_hole', label: '穴どうしの間隔（ビアどうし・パッドや取付穴の穴）' },
   { id: 'npth_clearance', label: '取付穴（非メッキ）と銅の間隔' },
   { id: 'hole_keepout', label: '取付穴のネジの頭の範囲（keepout）にかかる銅・部品' },
   { id: 'unrouted', label: '未配線の接続（ラッツネスト）' },
@@ -113,13 +114,16 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
     const w = toMm(t.width);
     if (w + 1e-9 < R.minTrackWidthMm) add('error', 'track_width', `配線幅 ${fmt(w)}mm が最小 ${R.minTrackWidthMm}mm 未満です（${t.net || 'ネットなし'}）`, [], mid(t));
   }
+  const viaCost = [];
   for (const v of pcb.vias) {
     const d = toMm(v.diameter), dr = toMm(v.drill), at = { x: toMm(v.x), y: toMm(v.y) };
     if (dr + 1e-9 < R.minViaDrillMm) add('error', 'via_size', `ビアの穴径 ${fmt(dr)}mm が最小 ${R.minViaDrillMm}mm 未満です`, [], at);
     if (d + 1e-9 < R.minViaDiameterMm) add('error', 'via_size', `ビアの外径 ${fmt(d)}mm が最小 ${R.minViaDiameterMm}mm 未満です`, [], at);
     if ((d - dr) / 2 + 1e-9 < R.minViaAnnularMm) add('error', 'via_size', `ビアのランド幅 ${fmt((d - dr) / 2)}mm が最小 ${R.minViaAnnularMm}mm 未満です（外径${fmt(d)}/穴${fmt(dr)}）`, [], at);
     if (dr > R.maxDrillMm) add('error', 'via_size', `ビアの穴径 ${fmt(dr)}mm が最大 ${R.maxDrillMm}mm を超えています`, [], at);
+    else if (dr + 1e-9 >= R.minViaDrillMm && dr + 1e-9 < R.stdViaDrillMm && d + 1e-9 < R.stdViaDiameterMm) viaCost.push(at);
   }
+  if (viaCost.length) add('warning', 'via_cost', `ビア ${viaCost.length} 個が追加料金のかかる大きさです（JLCPCB: 穴 ${R.stdViaDrillMm}mm 未満で外径 ${R.stdViaDiameterMm}mm 未満）。注文時はビアの大きさの選択肢を合わせてください`, [], viaCost[0]);
   for (const p of pads) {
     if (p.pad.type !== 'tht') continue;
     const dr = p.pad.drill, at = { x: p.x, y: p.y };
@@ -129,7 +133,7 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
   }
 
   // ---- 銅どうしの間隔・短絡（同じ層、異なるネット） ----
-  const maxClr = Math.max(R.minClearanceMm, R.minPadClearanceMm);
+  const maxClr = Math.max(R.minClearanceMm, R.minPadClearanceMm, R.minPadToPadMm || 0);
   const sorted = [...items].sort((a, b) => a.box.x0 - b.box.x0);
   const shortPairs = new Set();
   for (let i = 0; i < sorted.length; i++) {
@@ -140,7 +144,7 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
       if (A.net === B.net) continue;
       if (!A.layers.some((l) => B.layers.includes(l))) continue;
       if (!boxesNear(A.box, B.box, maxClr)) continue;
-      const need = (A.kind === 'pad') !== (B.kind === 'pad') ? R.minPadClearanceMm : R.minClearanceMm;
+      const need = A.kind === 'pad' && B.kind === 'pad' ? Math.max(R.minClearanceMm, R.minPadToPadMm || 0) : (A.kind === 'pad') !== (B.kind === 'pad') ? R.minPadClearanceMm : R.minClearanceMm;
       const gap = shapeDist(A.shape, B.shape);
       if (gap >= need - 1e-6) continue;
       const at = nearestPoint(A.shape, B.shape);
@@ -175,17 +179,18 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
   const c0 = (h) => ({ x: toMm(h.x), y: toMm(h.y) });
   const drills = [];
   for (const p of pads) if (p.pad.type === 'tht') { const h = padHole(p.inst, p.pad); drills.push({ c: { x: p.x, y: p.y }, a: h.a, b: h.b, r: h.d / 2, net: p.net || `~${p.inst.id}:${p.pad.num}`, label: `${p.ref}-${p.pad.num}${h.slot ? '（長穴）' : ''}`, ref: p.ref }); }
-  for (const v of pcb.vias) drills.push({ c: { x: toMm(v.x), y: toMm(v.y) }, r: toMm(v.drill) / 2, net: v.net || `~v:${v.id}`, label: `ビア（${v.net || 'ネットなし'}）` });
+  for (const v of pcb.vias) drills.push({ c: { x: toMm(v.x), y: toMm(v.y) }, r: toMm(v.drill) / 2, net: v.net || `~v:${v.id}`, label: `ビア（${v.net || 'ネットなし'}）`, via: true });
   const holes = boardHoles(pcb);
   for (const h of holes) drills.push({ c: { x: toMm(h.x), y: toMm(h.y) }, r: toMm(h.drill) / 2, net: `~h:${h.id}`, label: h.ref ? `${h.ref} の位置決めの穴 φ${fmt(toMm(h.drill))}` : `取付穴 φ${fmt(toMm(h.drill))}`, npth: true, ref: h.ref }); 
   for (let i = 0; i < drills.length; i++) for (let j = i + 1; j < drills.length; j++) {
     const a = drills[i], b = drills[j];
     const same = a.net === b.net;
     if (a.ref && a.ref === b.ref) continue; // 同じ部品の穴どうし（部品の設計どおり）
-    const need = same ? R.minSameNetHoleMm : R.minHoleToHoleMm;
+    // JLC: ビアの穴どうし 0.2mm、パッドの穴どうし 0.45mm（ネットによらない）
+    const need = a.via && b.via ? R.minSameNetHoleMm : R.minHoleToHoleMm;
     if (!need) continue;
     const gap = segSegDist(a.a || a.c, a.b || a.c, b.a || b.c, b.b || b.c) - a.r - b.r;
-    if (gap < need - 1e-6) add('error', 'hole_to_hole', `穴の間隔不足${same ? '（同じネット）' : ''}: ${a.label} と ${b.label}（縁どうし ${fmt(Math.max(0, gap))}mm、最小 ${need}mm）`, [a.ref, b.ref].filter(Boolean), midPt(a.c, b.c));
+    if (gap < need - 1e-6) add('error', 'hole_to_hole', `穴の間隔不足${a.via && b.via ? '（ビアどうし）' : ''}: ${a.label} と ${b.label}（縁どうし ${fmt(Math.max(0, gap))}mm、最小 ${need}mm）`, [a.ref, b.ref].filter(Boolean), midPt(a.c, b.c));
   }
   for (const h of holes) {
     const hs = circleShape(h.x, h.y, h.drill);

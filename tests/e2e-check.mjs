@@ -116,7 +116,7 @@ await step('DRC: 配置・配線後はエラー0、間隔不足を作ると検�
   await tool('drc');
   let d = (await checks()).drc;
   assert.equal(d.summary.errors, 0, JSON.stringify(d.issues.map((i) => i.message)));
-  // GND 配線を R1 パッド1のすぐ横に通す
+  // GND 配線を R1 パッド1のすぐ横（0.05mm）に通す
   await page.evaluate(async () => {
     const pm = await import('./js/pcb/model.js');
     const app = window.pocketEDA;
@@ -124,7 +124,7 @@ await step('DRC: 配置・配線後はエラー0、間隔不足を作ると検�
       const b = app.state.project.pcb;
       const r1 = pm.allPads(b).find((p) => p.ref === 'R1' && p.pad.num === '1');
       const gnd = pm.allPads(b).find((p) => p.ref === 'D1' && p.pad.num === '1').net;
-      const x = r1.x - r1.pad.w / 2 - 0.1 - 0.15;
+      const x = r1.x - r1.pad.w / 2 - 0.05 - 0.15; // パッドから 0.05mm（JLCPCB のパッド-配線 0.1mm 未満）
       pm.addTrackPath(b, [{ x, y: r1.y + 3 }, { x, y: r1.y - 3 }], 'F.Cu', pm.toNm(0.3), gnd);
     }, 'bad');
   });
@@ -169,7 +169,7 @@ await step('ログ: DRC の結果と操作が記録され、画面で見られ�
   await page.locator('#btn-menu').click();
   await page.locator('#menu [data-act="log"]').click();
   const t = await page.locator('#dialog .log-view').textContent();
-  assert.match(t, /起動 0\.14\.0/);
+  assert.match(t, /起動 0\.14\.1/);
   assert.match(t, /DRC: エラー/);
   assert.match(t, /エラーの種類: /);
   await page.screenshot({ path: `${OUT}/check-log.png` });

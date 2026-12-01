@@ -5,7 +5,7 @@ import { runErc, ercStatus } from './erc.js';
 import { runDrc, drcStatus } from './drc.js';
 import { runSignals, signalStatus } from './signal.js';
 import { log as alog, projectSummary } from '../core/applog.js';
-import { drcRules, baseRules, layerCount } from './rules.js';
+import { drcRules, projectBaseRules, layerCount } from './rules.js';
 import { esc } from '../core/util.js';
 import { currentSettings, requiredWidthMm, viaCapacityA, layerOz, DEFAULT_TEMP_RISE } from './current.js';
 import { isPowerNet } from '../ai/spec.js';
@@ -13,10 +13,10 @@ import { copperLayers } from '../pcb/model.js';
 
 
 const RULE_LABELS = {
-  minTrackWidthMm: '最小配線幅', minClearanceMm: '最小間隔（銅どうし）', minPadClearanceMm: '最小間隔（パッド-配線/ビア）',
+  minTrackWidthMm: '最小配線幅', minClearanceMm: '最小間隔（銅どうし）', minPadClearanceMm: '最小間隔（パッド-配線/ビア）', minPadToPadMm: '最小間隔（パッド-パッド）',
   boardEdgeClearanceMm: '基板外形と銅', minViaDrillMm: 'ビア最小穴径', minViaDiameterMm: 'ビア最小外径', minViaAnnularMm: 'ビア最小ランド幅',
   minAnnularRingMm: 'スルーホールパッド最小ランド幅', minPthDrillMm: 'スルーホール最小穴径', maxDrillMm: '最大穴径',
-  minHoleToHoleMm: '穴どうし（異なるネット）', minSameNetHoleMm: '穴どうし（同じネット）', minThermalSpokes: 'サーマルのスポーク（本）', minNpthToCopperMm: '取付穴と銅', minSilkToPadMm: 'シルクとパッド',
+  minHoleToHoleMm: '穴どうし（パッド・取付穴）', minSameNetHoleMm: '穴どうし（ビア）', stdViaDrillMm: 'ビア: 追加料金なしの穴径', stdViaDiameterMm: 'ビア: 追加料金なしの外径', minThermalSpokes: 'サーマルのスポーク（本）', minNpthToCopperMm: '取付穴と銅', minSilkToPadMm: 'シルクとパッド',
   innerEdgeClearanceMm: '基板外形と銅（内層）', minMaskBridgeMm: 'レジストの最小ブリッジ幅',
   minSilkWidthMm: 'シルク最小線幅', minSilkTextHeightMm: 'シルク文字の最小高さ', maskExpansionMm: 'レジスト開口の広げ幅',
 };
@@ -56,9 +56,9 @@ export function createCheckView(ctx) {
   async function editRules() {
     const p = ctx.getProject();
     const n = layerCount(p);
-    const base = baseRules(n), R = drcRules(p);
+    const base = projectBaseRules(p), R = drcRules(p);
     const rows = Object.keys(base).map((k) => `<label class="rule-row${R[k] !== base[k] ? ' changed' : ''}"><span>${esc(RULE_LABELS[k] || k)}</span><input type="number" step="${ruleUnit(k) ? '0.001' : '1'}" min="0" inputmode="decimal" data-rule="${k}" value="${R[k]}"><small>${ruleUnit(k) || '本'}</small></label>`).join('');
-    const pr = ctx.ask(`DRCルール（${n}層・mm）`, `<p class="note">既定値は JLCPCB ${n >= 4 ? '4・6層' : '1・2層'}標準品の製造能力です。層数を変えると既定値も変わります。変えた値だけを保存します（色付きの行）。</p><div class="rules">${rows}</div>`,
+    const pr = ctx.ask(`DRCルール（${n}層・mm）`, `<p class="note">既定値は JLCPCB の製造能力（${n >= 4 ? '4・6層' : '1・2層'}・外層 ${p.board?.fab?.outerCopperOz || 1}oz・レジスト ${p.board?.fab?.maskColor || 'green'}）です。層数・銅厚・レジストの色を変えると既定値も変わります。ビアは穴 ${R.stdViaDrillMm}mm 以上か外径 ${R.stdViaDiameterMm}mm 以上なら追加料金なし。変えた値だけを保存します（色付きの行）。</p><div class="rules">${rows}</div>`,
       [{ label: 'キャンセル', value: '' }, { label: '既定に戻す', value: 'reset' }, { label: '保存', value: 'ok', cls: 'primary' }]);
     const inputs = [...document.querySelectorAll('#dialog-body [data-rule]')];
     const r = await pr;

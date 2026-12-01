@@ -31,11 +31,19 @@ test('層の一覧・反転・層数ごとの既定ルール', () => {
   const pcb = { settings: { layers: 4 } };
   assert.equal(mirrorLayer('In1.Cu', pcb), 'In2.Cu');
   assert.equal(mirrorLayer('F.Cu', pcb), 'B.Cu');
-  assert.equal(baseRules(2).minTrackWidthMm, 0.127);
+  // JLCPCB の製造能力（2026-12-02 確認）: 1-2 層 0.10mm、多層 0.09mm、ビアの穴 0.15mm
+  assert.equal(baseRules(2).minTrackWidthMm, 0.1);
   assert.equal(baseRules(4).minTrackWidthMm, 0.09);
-  assert.equal(baseRules(6).minViaDrillMm, 0.2);
+  assert.equal(baseRules(6).minViaDrillMm, 0.15);
+  assert.equal(baseRules(2).minAnnularRingMm, 0.18);
+  assert.equal(baseRules(4).minAnnularRingMm, 0.15);
   const { prj } = board4();
   assert.equal(drcRules(prj).minClearanceMm, 0.09, 'PCB の層数から既定が決まる');
+  // 外層 2oz: 多層の配線・間隔 0.15mm、ランド 0.254mm、レジストのブリッジ 0.2mm。黒・白のレジストはブリッジ 0.13mm
+  prj.board.fab = { ...prj.board.fab, outerCopperOz: 2 };
+  assert.deepEqual([drcRules(prj).minClearanceMm, drcRules(prj).minAnnularRingMm, drcRules(prj).minMaskBridgeMm], [0.15, 0.254, 0.2]);
+  prj.board.fab = { ...prj.board.fab, outerCopperOz: 1, maskColor: 'black' };
+  assert.equal(drcRules(prj).minMaskBridgeMm, 0.13);
   prj.board.rules.minClearanceMm = 0.1;
   assert.equal(drcRules(prj).minClearanceMm, 0.1, '利用者が変えた値が優先');
 });
@@ -54,10 +62,10 @@ test('4層: 内層の GND ベタにビアでつなぎ、未配線0・DRCエラ�
   assert.equal(c.unrouted, 0, JSON.stringify(c.ratsnest));
   const r = runDrc(prj, pcb);
   assert.equal(r.summary.errors, 0, JSON.stringify(r.issues.filter((i) => i.level === 'error').map((i) => i.message)));
-  // ビア 0.45/0.2 は 4層では OK、2層では NG
+  // ビア 0.45/0.2 は JLCPCB では 2 層でも 4 層でも追加料金なし（穴 0.3 未満でも外径 0.45 以上）
+  assert.ok(!r.issues.some((i) => i.rule === 'via_cost'));
   pcb.settings.layers = 2;
   const r2 = runDrc(prj, pcb);
-  assert.ok(r2.issues.some((i) => i.rule === 'via_size'));
   assert.ok(r2.issues.some((i) => i.rule === 'layer_missing'), '2層に減らすと内層のベタはエラー');
 });
 
@@ -87,19 +95,19 @@ test('ビアの処理: テンティングならレジスト開口なし、開口
   assert.equal(count(), 1);
 });
 
-test('レジストのブリッジ: 0.4mm ピッチ・幅0.25mm のパッドはレジストが残らないと注意、TSSOP(0.65mm)は問題なし', () => {
+test('レジストのブリッジ: 0.35mm ピッチ・幅0.27mm のパッドはレジストが残らないと注意、TSSOP(0.65mm)は問題なし', () => {
   const prj = createProject('MB');
   const pcb = ensurePcb(prj);
   setOutlineRect(pcb, 20, 20);
   const nets = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [String(i + 1), `N${i + 1}`]));
   pcb.footprints.push({ id: 'u', ref: 'U1', value: '', fpDef: JSON.parse(JSON.stringify(getFootprint('TSSOP-8'))), x: toNm(10), y: toNm(10), rot: 0, side: 'top', padNets: nets });
-  const fine = { id: 'X', name: 'X', pads: Array.from({ length: 4 }, (_, i) => ({ num: String(i + 1), x: i * 0.4, y: 0, w: 0.25, h: 1, shape: 'rect', type: 'smd' })), body: { w: 2, h: 1.2 }, courtyard: { x0: -0.5, y0: -1, x1: 1.8, y1: 1 } };
+  const fine = { id: 'X', name: 'X', pads: Array.from({ length: 4 }, (_, i) => ({ num: String(i + 1), x: i * 0.35, y: 0, w: 0.27, h: 1, shape: 'rect', type: 'smd' })), body: { w: 2, h: 1.2 }, courtyard: { x0: -0.5, y0: -1, x1: 1.8, y1: 1 } };
   pcb.footprints.push({ id: 'x', ref: 'U2', value: '', fpDef: fine, x: toNm(4), y: toNm(4), rot: 0, side: 'top', padNets: { 1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4' } });
   pcb.footprints.push({ id: 'r', ref: 'R1', value: '', fpDef: JSON.parse(JSON.stringify(getFootprint('R_0805'))), x: toNm(10), y: toNm(16), rot: 0, side: 'top', padNets: { 1: 'A', 2: 'B' } });
   const r = runDrc(prj, pcb);
   const mb = r.issues.filter((i) => i.rule === 'mask_bridge');
   assert.equal(mb.length, 1, JSON.stringify(mb));
-  assert.deepEqual(mb[0].refs, ['U2'], 'TSSOP(0.25mm の隙間 − 開口 0.05mm×2 = 0.15mm)と 0805 は残る');
+  assert.deepEqual(mb[0].refs, ['U2'], '隙間 0.08mm は JLC のブリッジ 0.10mm 未満。TSSOP（開口はパッドと 1:1）と 0805 は残る');
   assert.match(mb[0].message, /3 か所/);
 });
 

@@ -8,6 +8,7 @@
 import { toMm, toNm, boardRect, allPads, padHole, pointInPad, boardHoles, holeClearRadiusMm } from './model.js';
 import { newId } from '../core/project.js';
 import { fillAllZones, pointInPolyWithHoles } from './zonefill.js';
+import { routeRules } from '../check/rules.js';
 
 const distSeg = (p, a, b) => {
   const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
@@ -24,10 +25,11 @@ const distSeg = (p, a, b) => {
  * @returns {{ added: [{x,y}], nearHit: number, nearMiss: number }}
  */
 export function addStitchVias(pcb, rules, { net = 'GND', pitchMm = 3, near = [], nearRadiusMm = 1.2, dryRun = false, fills = null } = {}) {
+  rules = routeRules(rules, pcb.settings?.layers || 2); // 検査の最小値より広めに打つ
   const dia = toMm(pcb.settings.viaDiameter), drill = toMm(pcb.settings.viaDrill), r = dia / 2;
-  const clr = Math.max(rules.minClearanceMm ?? 0.127, 0.2);          // 配線・ビアの銅との間隔
-  const padClr = Math.max(rules.minPadClearanceMm ?? 0.2, 0.25);     // パッドとの間隔（ビアをパッドに入れない）
-  const hole = (rules.minHoleToHoleMm ?? 0.5) + drill;                 // 穴の中心どうし
+  const clr = Math.max(rules.minClearanceMm ?? 0.1, 0.2);          // 配線・ビアの銅との間隔
+  const padClr = Math.max(rules.minPadClearanceMm ?? 0.1, 0.25);     // パッドとの間隔（ビアをパッドに入れない）
+  const hole = (rules.minHoleToHoleMm ?? 0.45) + drill;                 // 穴の中心どうし
   const edge = Math.max(rules.boardEdgeClearanceMm ?? 0.3, rules.innerEdgeClearanceMm ?? 0.3) + r + 0.2;
   const br = boardRect(pcb);
   const tracks = pcb.tracks.map((t) => ({ a: { x: toMm(t.a.x), y: toMm(t.a.y) }, b: { x: toMm(t.b.x), y: toMm(t.b.y) }, w: toMm(t.width), net: t.net }));
@@ -52,7 +54,7 @@ export function addStitchVias(pcb, rules, { net = 'GND', pitchMm = 3, near = [],
     }
     for (const h of holes) {
       // 穴の縁どうし（最小 minHoleToHole）と、取付穴（NPTH）の縁からビアの銅まで、の両方
-      const need = Math.max(h.d / 2 + drill / 2 + (rules.minHoleToHoleMm ?? 0.5), h.npth ? Math.max(h.d / 2 + Math.max(rules.minNpthToCopperMm ?? 0.254, 0.3), h.keep || 0) + r : 0); // ネジの頭の範囲（keepout）も避ける
+      const need = Math.max(h.d / 2 + drill / 2 + (rules.minHoleToHoleMm ?? 0.45), h.npth ? Math.max(h.d / 2 + Math.max(rules.minNpthToCopperMm ?? 0.2, 0.3), h.keep || 0) + r : 0); // ネジの頭の範囲（keepout）も避ける
       if (distSeg(p, h.a, h.b) < need + 0.01) return false;
     }
     // 表と裏の両方で、このネットのベタの塗られた所（ベタの無い面は問わない）
