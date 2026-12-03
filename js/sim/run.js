@@ -72,15 +72,7 @@ export function analysisFromLine(line, base) {
 export function readDirectives(s) {
   const d = { paramLines: [], funcs: new Map(), analysis: null, steps: [], meas: [], fours: [], temp: 27, notes: [], deck: null };
   let lines = [];
-  if (s.useDeck) {
-    d.deck = wrap(() => parseSpice(s.deck));
-    lines = [...d.deck.analyses, ...d.deck.directives];
-    // .param は parseSpice が評価済み。.step で変えるときに評価し直せるよう、元の行も取る
-    d.paramLines = deckParamLines(s.deck);
-    for (const [k, f] of d.deck.funcs) d.funcs.set(k, f);
-    if (d.deck.includes.length) d.notes.push(`${d.deck.includes.join('・')}: ファイルは読めないので、使うモデルはライブラリに貼ってください`);
-  }
-  // 指令の欄（行の続き + と注釈 ; も扱う）
+  // 指令の欄（行の続き + と注釈 ; も扱う）。.param・.func はネットリストより先に読む（ネットリストの {式} で使える）
   const own = String(s.directives || '').replace(/\r/g, '').split('\n').reduce((acc, raw) => {
     const l = raw.replace(/;.*$/, '').trimEnd();
     if (!l.trim() || /^\s*\*/.test(l)) return acc;
@@ -93,6 +85,14 @@ export function readDirectives(s) {
     else if (low.startsWith('.func')) wrap(() => { const f = parseFunc(l); d.funcs.set(f.name, f); });
     else if (!low.startsWith('.')) throw new SimError(`SPICE 指令の欄には「.」で始まる文だけを書きます: ${l}（部品は回路図に置くか、ネットリストを読み込んでください）`);
     else lines.push(l);
+  }
+  if (s.useDeck) {
+    d.deck = wrap(() => parseSpice(s.deck, { params: paramValues(d.paramLines, new Map(), d.funcs), funcs: d.funcs }));
+    lines = [...d.deck.analyses, ...d.deck.directives, ...lines];
+    // .param は parseSpice が評価済み。.step で変えるときに評価し直せるよう、元の行も取る（後に書いた方が勝つ）
+    d.paramLines = [...d.paramLines, ...deckParamLines(s.deck)];
+    for (const [k, f] of d.deck.funcs) d.funcs.set(k, f);
+    if (d.deck.includes.length) d.notes.push(`${d.deck.includes.join('・')}: ファイルは読めないので、使うモデルはライブラリに貼ってください`);
   }
   for (const l of lines) {
     const low = l.toLowerCase();

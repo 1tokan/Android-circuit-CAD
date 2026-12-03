@@ -299,3 +299,18 @@ test('回路図の {式}・.step（部品名）・雑音の画面と同じ実行
   const raw = writeRaw(r2);
   assert.match(raw, /^Plotname: AC Analysis$/m); assert.match(raw, /^Flags: complex$/m);
 });
+
+test('見直しの指摘: ネット名・{} の式・指令の .param とネットリスト・TRIG/TARG の範囲・DERIV の範囲外・temp', async () => {
+  assert.deepEqual(compileExpr('V(5VSYS)+V(3.3VA,/~{RESET})').deps.map((d) => d.a), ['5VSYS', '3.3VA']);
+  assert.equal(compileExpr('{g}*2', { params: new Map([['g', 3]]) }).eval({}), 6);
+  const s = deck('t\nV1 in 0 1\nX1 in out AMP\n.subckt AMP a b params: g=2\nB1 b 0 V=limit(V(a)*{g},-5,5)\n.ends\nR1 out 0 1k\n.end').op();
+  near(s.values[sig(s, 'V(out)')], 2, 1e-6, '{g} の B 素子');
+  const r = await runSim2({ name: 't', sim: { deck: 't\nV1 in 0 1\nR1 in out {R}\nR2 out 0 1k\n.op\n.end', useDeck: true, directives: '.param R=3k' } });
+  near(r.op.values[r.names.indexOf('V(out)')], 0.25, 1e-9, '指令の .param をネットリストで使う');
+  const ramp = await runSim2({ name: 't', sim: { deck: 't\nV1 a 0 PWL(0 0 1 1)\nR1 a 0 1k\n.tran 1m 1\n.meas tran av AVG V(a) TRIG V(a) VAL=0.2 TARG V(a) VAL=0.4\n.meas tran dv DERIV V(a) WHEN V(a)=5\n.end', useDeck: true } });
+  const m = Object.fromEntries(ramp.meas.map((x) => [x.name, x.value]));
+  near(m.av, 0.3, 1e-3, 'TRIG/TARG の範囲の平均'); assert.ok(Number.isNaN(m.dv), '横切らなければ NaN');
+  const t = await runSim2({ name: 't', sim: { deck: 't\nB1 o 0 V=temp\nR1 o 0 1k\n.temp 85\n.op\n.end', useDeck: true } });
+  near(t.op.values[t.names.indexOf('V(o)')], 85, 1e-9, 'temp');
+  assert.throws(() => deck('t\nB1 o 0 V=gainx*2\nR1 o 0 1k\n.end'), /gainx/);
+});

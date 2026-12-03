@@ -217,7 +217,8 @@ export class Simulator {
    * @param opt { temp: ℃（既定 27）, gmin }
    */
   constructor(circuit, opt = {}) {
-    this.vt = VT0 * ((opt.temp ?? 27) + 273.15) / 300.15;
+    this.temp = opt.temp ?? 27;
+    this.vt = VT0 * (this.temp + 273.15) / 300.15;
     this.nodeNames = circuit.nodes.slice();
     this.nodeIndex = new Map(this.nodeNames.map((n, i) => [n, i]));
     this.elements = circuit.elements.map((e) => ({ ...e }));
@@ -322,8 +323,10 @@ export class Simulator {
           else throw new SimError(`${e.name}: 式の I(${d.name}) は電圧源・インダクタ・抵抗などの電流だけ使えます`);
         }
       }
-      e.fn = (x, t) => c.eval({ v: (a, b) => getters.get(`v:${a}:${b}`)(x), i: (n) => getters.get(`i:${n}`)(x), time: t });
+      e.fn = (x, t) => c.eval({ v: (a, b) => getters.get(`v:${a}:${b}`)(x), i: (n) => getters.get(`i:${n}`)(x), time: t, temp: this.temp });
       e.vars = [...vars];
+      // 定義されていない名前などは、計算を始める前に知らせる
+      try { e.fn(new Float64Array(this.size), 0); } catch (err) { throw new SimError(`${e.name}: 式 ${e.expr}: ${err.message}`); }
     }
     // 結合（K）: 名前でインダクタを探し、相互インダクタンス M = k√(L1 L2)
     this.couplings = [];

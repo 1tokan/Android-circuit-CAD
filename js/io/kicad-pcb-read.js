@@ -310,6 +310,7 @@ export function readKicadPcb(text) {
     for (const layer of ls) {
       const zz = { id: `z_k${++seq}`, layer, net, polygon: pts.map((p) => ({ ...p })), clearance, minWidth, filled: false };
       if (mode === 'yes') zz.padConnection = 'solid';
+      else if (mode === 'no') zz.padConnection = 'none';
       if (thermalGap) zz.thermalGap = thermalGap;
       if (spokeWidth) zz.spokeWidth = spokeWidth;
       if (priority) zz.priority = priority;

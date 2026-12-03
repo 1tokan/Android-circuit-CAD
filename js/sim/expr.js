@@ -25,9 +25,21 @@ function tokenize(src) {
       out.push({ t: 'num', v, at: i }); i += mNum[0].length; continue;
     }
     const mId = s.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$.]*/);
+    // V(…)・I(…) の中は名前のまま 1 つの字句にする（5VSYS・/~{RESET}・3.3VA のようなネット名を数や記号として読まない）
+    const sig = mId && /^[vi]$/i.test(mId[0]) && s.slice(i + 1).match(/^\s*\(/);
+    if (sig) {
+      const open = i + 1 + sig[0].length - 1;
+      let depth = 0, close = -1;
+      for (let j = open; j < s.length; j++) { if (s[j] === '(') depth++; else if (s[j] === ')' && --depth === 0) { close = j; break; } }
+      if (close < 0) throw new ExprError(`「)」が要ります: ${s}`);
+      out.push({ t: 'sig', k: mId[0].toLowerCase(), raw: s.slice(open + 1, close).split(',').map((x) => x.trim()), at: i });
+      i = close + 1; continue;
+    }
     if (mId) { out.push({ t: 'id', v: mId[0], at: i }); i += mId[0].length; continue; }
     const two = s.slice(i, i + 2);
     if (['**', '<=', '>=', '==', '!=', '&&', '||'].includes(two)) { out.push({ t: 'op', v: two, at: i }); i += 2; continue; }
+    // LTspice の式の中の {…} は括弧と同じ
+    if (c === '{' || c === '}') { out.push({ t: 'op', v: c === '{' ? '(' : ')', at: i }); i++; continue; }
     if ('+-*/^()<>,!?:&|%'.includes(c)) { out.push({ t: 'op', v: c === '&' ? '&&' : c === '|' ? '||' : c, at: i }); i++; continue; }
     if (c === '=') { out.push({ t: 'op', v: '==', at: i }); i++; continue; }
     throw new ExprError(`式の中の文字「${c}」を読めません`);
@@ -72,24 +84,16 @@ function parse(src) {
     const t = next();
     if (!t) throw new ExprError(`式が途中で終わっています: ${src}`);
     if (t.t === 'num') return { k: 'num', v: t.v };
+    if (t.t === 'sig') {
+      if (!t.raw[0]) throw new ExprError(`${t.k.toUpperCase()}() の中が空です`);
+      return t.k === 'v' ? { k: 'v', a: t.raw[0], b: t.raw[1] || '0' } : { k: 'i', name: t.raw[0] };
+    }
     if (t.t === 'op' && t.v === '(') { const e = ternary(); expect(')'); return e; }
     if (t.t === 'id') {
       const name = t.v;
       if (isOp('(')) {
         p++;
         const low = name.toLowerCase();
-        // V(a) / V(a,b) / I(素子) は名前を元の文字のまま受け取る（+5V_SYS のようなネット名も）
-        if (low === 'v' || low === 'i') {
-          const open = tk[p - 1].at;
-          let depth = 0, close = -1;
-          for (let j = open; j < src.length; j++) { if (src[j] === '(') depth++; else if (src[j] === ')' && --depth === 0) { close = j; break; } }
-          if (close < 0) throw new ExprError(`「)」が要ります: ${src}`);
-          const raw = src.slice(open + 1, close).split(',').map((x) => x.trim());
-          while (p < tk.length && tk[p].at <= close) p++;
-          if (!raw[0]) throw new ExprError(`${name}() の中が空です`);
-          if (low === 'v') return { k: 'v', a: raw[0], b: raw[1] || '0' };
-          return { k: 'i', name: raw[0] };
-        }
         const args = [];
         if (!isOp(')')) { args.push(ternary()); while (isOp(',')) { p++; args.push(ternary()); } }
         expect(')');
@@ -148,7 +152,7 @@ export const FUNCTIONS = Object.keys(FN);
  *   env: { v(a, b), i(name), time }
  */
 export function compileExpr(src, scope = {}) {
-  const text = String(src).trim().replace(/^\{([\s\S]*)\}$/, '$1');
+  const text = String(src).trim(); // { } は括弧として読む
   const ast = parse(text);
   const params = scope.params || new Map(), funcs = scope.funcs || new Map();
   const deps = [], seen = new Set();
@@ -281,7 +285,7 @@ export function parseFunc(line) {
  * @param opt { params, funcs, mapV(a, b) → [a, b], mapI(name) → name, dialect: 'ngspice'|'ltspice' }
  */
 export function printExpr(src, opt = {}) {
-  const text = String(src).trim().replace(/^\{([\s\S]*)\}$/, '$1');
+  const text = String(src).trim(); // { } は括弧として読む
   const params = opt.params || new Map(), funcs = opt.funcs || new Map();
   const lt = opt.dialect === 'ltspice';
   const mapV = opt.mapV || ((a, b) => [a, b]), mapI = opt.mapI || ((x) => x);

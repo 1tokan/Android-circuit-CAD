@@ -111,8 +111,8 @@ export function createCheckView(ctx) {
     });
     const r = await pr;
     body.removeEventListener('input', refresh); // #dialog-body は全ダイアログで共用。残すと次のダイアログで null を読む
-    const trise = dT();
     if (r !== 'ok') return;
+    const trise = dT();
     const netsOut = {};
     body.querySelectorAll('[data-net]').forEach((el) => { const v = Number(el.value); if (el.value !== '' && v > 0) netsOut[el.dataset.net] = v; });
     ctx.mutate((q) => { q.board.current = { tempRiseC: trise, nets: netsOut }; }, 'current');

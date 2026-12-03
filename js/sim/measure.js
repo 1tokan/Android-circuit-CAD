@@ -242,6 +242,7 @@ export function evalMeas(meas, ds, scope = {}) {
     case 'deriv': {
       const y = S(meas.expr);
       const x = meas.at != null ? meas.at : condX(meas.when);
+      if (!Number.isFinite(x) || x < xs[0] || x > xs[xs.length - 1]) return { name: meas.name, value: NaN, x };
       let k = xs.findIndex((t) => t >= x); if (k < 1) k = 1;
       return { name: meas.name, value: (y[k] - y[k - 1]) / (xs[k] - xs[k - 1]), x };
     }
@@ -252,8 +253,14 @@ export function evalMeas(meas, ds, scope = {}) {
       if (!meas.expr) return { name: meas.name, value: b - a };
       meas = { ...meas, from: a, to: b };
     }
-    // fallthrough（AVG などの範囲を TRIG/TARG で決めた）
+    // fallthrough
     default: {
+      // AVG などの範囲を TRIG/TARG で決める
+      if (meas.trig && meas.targ && meas.kind !== 'trigtarg') {
+        const one = (t) => (t.at != null ? t.at : condX(t));
+        meas = { ...meas, from: one(meas.trig), to: one(meas.targ) };
+        if (!Number.isFinite(meas.from) || !Number.isFinite(meas.to)) return { name: meas.name, value: NaN };
+      }
       const y = S(meas.expr);
       const { X, Y } = windowed(xs, y, meas.from, meas.to);
       if (!X.length) return { name: meas.name, value: NaN };

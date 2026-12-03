@@ -68,8 +68,9 @@ function parseSource(tokens) {
 /** {式} を数に置き換える（B 素子の式は置き換えない） */
 function substBraces(line, scope) {
   if (!line.includes('{')) return line;
-  return line.replace(/\{([^{}]*)\}/g, (all, ex) => {
-    try { return spiceNum(evalConst(ex, scope)); } catch (e) { throw new SpiceError(`${line.split(/\s+/)[0]}: {${ex}} を計算できません（${e.message}）`); }
+  // 字句の頭の {…} だけ（KiCad のネット名 /~{RESET} の中の波括弧は式ではない）
+  return line.replace(/(^|[\s=,(])\{([^{}]*)\}/g, (all, pre, ex) => {
+    try { return pre + spiceNum(evalConst(ex, scope)); } catch (e) { throw new SpiceError(`${line.split(/\s+/)[0]}: {${ex}} を計算できません（${e.message}）`); }
   });
 }
 

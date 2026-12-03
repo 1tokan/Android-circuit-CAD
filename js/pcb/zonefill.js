@@ -160,6 +160,7 @@ export function fillZone(pcb, z, rules = {}) {
   for (const p of pads) {
     if (z.net && p.net === z.net) {
       anchors.push({ x: p.x, y: p.y });
+      if (P.padConnection === 'none') { anchors.pop(); obstacles.push([padPoly(p.inst, p.pad, P.clearance)]); continue; } // パッドにつながないベタ（KiCad の connect_pads no）
       if (P.padConnection === 'solid' || p.inst.zoneConnect === 'solid') continue; // 直結（部品ごとの設定もある）
       gaps.push([padPoly(p.inst, p.pad, P.thermalGap)]);
       // スポークの向きは、まずパッドの縦横（部品の回転に合わせる）。足りなければ後で 45°（片面のパッドだけ。KiCad のパッドの「スポークの角度」）
@@ -291,8 +292,9 @@ export function fillHash(pcb, rules = {}) {
  */
 export function kicadFillKey(pcb) {
   return hash(JSON.stringify({
-    o: pcb.outline, f: pcb.footprints.map((f) => [f.id, f.x, f.y, f.rot, f.side, f.padNets]),
-    t: pcb.tracks, v: pcb.vias, h: pcb.holes, z: pcb.zones.map((z) => [z.id, z.layer, z.net, z.polygon]),
+    o: pcb.outline, f: pcb.footprints.map((f) => [f.id, f.x, f.y, f.rot, f.side, f.padNets, f.fpDef?.pads, f.zoneConnect || '']),
+    t: pcb.tracks, v: pcb.vias, h: pcb.holes,
+    z: pcb.zones.map((z) => [z.id, z.layer, z.net, z.polygon, z.clearance, z.minWidth, z.thermalGap, z.spokeWidth, z.padConnection, z.priority]),
   }));
 }
 
