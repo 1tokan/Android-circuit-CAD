@@ -1,12 +1,14 @@
 // 回路図（ネットリスト）＋ シミュレーションの設定 → シミュレータの回路
 //
 // project.sim（無ければ既定値）
-//   analysis: { type: 'op'|'dc'|'ac'|'tran', dc: { src, start, stop, step, src2, start2, stop2, step2 },
+//   analysis: { type: 'op'|'dc'|'ac'|'tran'|'noise'|'tf', noise: { out, ref, src, scale, points, fstart, fstop }, tf: { out, ref, src }, dc: { src, start, stop, step, src2, start2, stop2, step2 },
 //               ac: { scale: 'dec'|'oct'|'lin', points, fstart, fstop }, tran: { tstep, tstop, tstart, tmax, uic } }
 //   sources:  [{ id, name, type: 'V'|'I', pos, neg, dc, acMag, acPh, wave: { type: 'none'|'sin'|'pulse'|'pwl'|'exp', p: [文字列] } }]
 //             回路図に描かずに、ネットとネットの間に置く信号源（KiCad の VSOURCE・ISOURCE 記号と同じ役目）
 //   models:   { 部品のid: { mode: 'auto'|'off'|'builtin'|'spice', key, spice, pins, params: { pos, ic, rs, rint, state } } }
 //   lib:      SPICE の文（.model・.subckt）。メーカーのモデルを貼る
+//   directives: SPICE 指令（LTspice の回路図に書く .param・.step・.meas・.four・.func・.temp と、解析の文 .tran など）
+//   deck:     読み込んだネットリスト（LTspice の .net・ngspice の .cir）。useDeck なら回路図の代わりにこれで計算する
 //   probes:   グラフに出す信号の名前
 // GND という名前のネットが 0V の基準（SPICE のノード 0）
 
@@ -14,6 +16,7 @@ import { generateNetlist } from '../netlist/netlist.js';
 import { parseValue, spiceNum } from './units.js';
 import { builtinFor, lookup, DIODES, BJTS, MOSFETS, OPAMPS } from './models.js';
 import { parseSpice, flatten, writeSpice, SpiceError, parseElementLine } from './spice.js';
+import { evalConst } from './expr.js';
 import { freqList, sweepList, SimError } from './engine.js';
 
 export const SIM_KINDS = ['resistor', 'pot', 'capacitor', 'electrolytic', 'inductor', 'diode', 'led', 'zener', 'npn', 'pnp', 'nmos', 'pmos', 'opamp', 'switch', 'battery', 'schottky', 'tvs', 'bridge', 'transformer', 'fuse', 'ferrite', 'thermistor', 'speaker', 'buzzer', 'regulator', 'relay', 'optocoupler', 'crystal', 'vac', 'vdc', 'isrc'];
@@ -26,10 +29,16 @@ export function defaultSim() {
       dc: { src: '', start: '0', stop: '5', step: '0.05', src2: '', start2: '', stop2: '', step2: '' },
       ac: { scale: 'dec', points: '20', fstart: '10', fstop: '1Meg' },
       tran: { tstep: '10u', tstop: '10m', tstart: '0', tmax: '', uic: false },
+      noise: { out: '', ref: '', src: '', scale: 'dec', points: '10', fstart: '10', fstop: '100k' },
+      tf: { out: '', ref: '', src: '' },
     },
     sources: [],
     models: {},
     lib: '',
+    directives: '',
+    deck: '',
+    deckName: '',
+    useDeck: false,
     probes: [],
   };
 }
@@ -39,18 +48,37 @@ export function simSettings(project) {
   const d = defaultSim(), s = project.sim || {};
   return {
     ...d, ...s,
-    analysis: { ...d.analysis, ...(s.analysis || {}), dc: { ...d.analysis.dc, ...(s.analysis?.dc || {}) }, ac: { ...d.analysis.ac, ...(s.analysis?.ac || {}) }, tran: { ...d.analysis.tran, ...(s.analysis?.tran || {}) } },
+    analysis: { ...d.analysis, ...(s.analysis || {}), dc: { ...d.analysis.dc, ...(s.analysis?.dc || {}) }, ac: { ...d.analysis.ac, ...(s.analysis?.ac || {}) }, tran: { ...d.analysis.tran, ...(s.analysis?.tran || {}) }, noise: { ...d.analysis.noise, ...(s.analysis?.noise || {}) }, tf: { ...d.analysis.tf, ...(s.analysis?.tf || {}) } },
     sources: Array.isArray(s.sources) ? s.sources : [],
     models: s.models && typeof s.models === 'object' ? s.models : {},
     lib: typeof s.lib === 'string' ? s.lib : '',
+    directives: typeof s.directives === 'string' ? s.directives : '',
+    deck: typeof s.deck === 'string' ? s.deck : '',
+    deckName: typeof s.deckName === 'string' ? s.deckName : '',
+    useDeck: !!s.useDeck && typeof s.deck === 'string' && !!s.deck.trim(),
     probes: Array.isArray(s.probes) ? s.probes : [],
   };
 }
 
+// 今組み立てている回路の .param（{式} と名前を値にする。buildCircuit の間だけ）
+let SCOPE = null;
 const val = (t, what, ref) => {
+  const tt = String(t ?? '').trim();
+  if (SCOPE && (/^\{[\s\S]*\}$/.test(tt) || SCOPE.params.has(tt.toLowerCase()))) {
+    try { return evalConst(tt, SCOPE); } catch (e) { throw new SimError(`${ref}: ${what}「${t}」: ${e.message}`); }
+  }
+  if (/^\{[\s\S]*\}$/.test(tt)) throw new SimError(`${ref}: ${what}「${t}」は式です。SPICE 指令に .param を書いてください`);
   const v = parseValue(t);
   if (!Number.isFinite(v)) throw new SimError(`${ref}: ${what}「${t}」を数として読めません（例: 10k・4.7u・100n）`);
   return v;
+};
+
+/** 値が {式}・.param の名前なら、書き出しで式のまま残す（LTspice・ngspice の .step で変えられるように） */
+const exprOf = (t) => {
+  const tt = String(t ?? '').trim();
+  if (/^\{[\s\S]*\}$/.test(tt)) return { valueExpr: tt.slice(1, -1).trim() };
+  if (SCOPE?.params.has(tt.toLowerCase())) return { valueExpr: tt };
+  return {};
 };
 
 /** ネット名 → ノード名（GND は 0） */
@@ -72,12 +100,17 @@ export function defaultPins(kind, comp) {
  * @returns { circuit, rows: [{ ref, kind, value, model, status, note }], warnings: [], lib }
  */
 export function buildCircuit(project, opt = {}) {
+  SCOPE = opt.scope || null;
+  try { return buildCircuitInner(project, opt); } finally { SCOPE = null; }
+}
+
+function buildCircuitInner(project, opt) {
   const s = simSettings(project);
   const nl = opt.netlist || generateNetlist(project);
   const warnings = [];
   const rows = [];
   let lib;
-  try { lib = parseSpice(s.lib || '', { title: false }); } catch (e) { throw new SimError(`ライブラリ（SPICE の文）: ${e.message}`); }
+  try { lib = parseSpice(s.lib || '', { title: false, params: SCOPE?.params, funcs: SCOPE?.funcs }); } catch (e) { throw new SimError(`ライブラリ（SPICE の文）: ${e.message}`); }
   const elements = [];
   const usedNets = new Set();
   for (const c of nl.components) {
@@ -107,17 +140,20 @@ export function buildCircuit(project, opt = {}) {
         }
         const m = lib.models.get(name.toLowerCase());
         if (!m) throw new SimError(`ライブラリに ${name} がありません（.model か .subckt を貼ってください）`);
-        const p = { type: m.type, ...m.params };
-        if (m.type === 'd') elements.push({ type: 'D', name: c.ref, n: [nodes[0], nodes[1]], model: p });
-        else if (m.type === 'npn' || m.type === 'pnp') elements.push({ type: 'Q', name: c.ref, n: nodes.slice(0, 3), model: p });
-        else elements.push({ type: 'M', name: c.ref, n: [nodes[0], nodes[1], nodes[2], nodes[2]], model: p, W: 1, L: 1 });
+        // 展開は spice.js と同じ（VDMOS の直列抵抗なども付く）
+        const one = m.type === 'd' ? { type: 'D', name: c.ref, n: [nodes[0], nodes[1]], modelName: name, area: 1 }
+          : m.type === 'npn' || m.type === 'pnp' ? { type: 'Q', name: c.ref, n: nodes.slice(0, 3), modelName: name }
+            : ['nmos', 'pmos', 'vdmos'].includes(m.type) ? { type: 'M', name: c.ref, n: [nodes[0], nodes[1], nodes[2], nodes[2]], modelName: name, W: 1, L: 1 }
+              : null;
+        if (!one) throw new SimError(`.model ${name}（${m.type.toUpperCase()}）は部品に割り当てられません（D・NPN・PNP・NMOS・PMOS・VDMOS）`);
+        elements.push(...flatten({ elements: [one], models: new Map(lib.models), subckts: new Map(lib.subckts) }));
         row.model = `.model ${name}（${m.type.toUpperCase()}）`;
         continue;
       }
       const v = set.value ? String(set.value) : String(c.value || '');
       switch (c.kind) {
         case 'resistor': {
-          elements.push({ type: 'R', name: c.ref, n: [node(1), node(2)], value: val(v, '抵抗値', c.ref) });
+          elements.push({ type: 'R', name: c.ref, n: [node(1), node(2)], value: val(v, '抵抗値', c.ref), ...exprOf(v) });
           row.model = `R ${v}`;
           break;
         }
@@ -130,7 +166,7 @@ export function buildCircuit(project, opt = {}) {
           break;
         }
         case 'capacitor': case 'electrolytic': {
-          const e = { type: 'C', name: c.ref, n: [node(1), node(2)], value: val(v, '容量', c.ref) };
+          const e = { type: 'C', name: c.ref, n: [node(1), node(2)], value: val(v, '容量', c.ref), ...exprOf(v) };
           if (prm.ic !== undefined && prm.ic !== '') e.ic = val(prm.ic, '初期電圧', c.ref);
           elements.push(e);
           row.model = `C ${v}${e.ic != null ? `・初期 ${prm.ic}V` : ''}`;
@@ -140,8 +176,8 @@ export function buildCircuit(project, opt = {}) {
           const L = val(v, 'インダクタンス', c.ref), rs = prm.rs ? val(prm.rs, '直列抵抗', c.ref) : 0;
           if (rs > 0) {
             const mid = `${c.ref}#m`;
-            elements.push({ type: 'L', name: c.ref, n: [node(1), mid], value: L }, { type: 'R', name: `${c.ref}_RS`, n: [mid, node(2)], value: rs });
-          } else elements.push({ type: 'L', name: c.ref, n: [node(1), node(2)], value: L });
+            elements.push({ type: 'L', name: c.ref, n: [node(1), mid], value: L, ...exprOf(v) }, { type: 'R', name: `${c.ref}_RS`, n: [mid, node(2)], value: rs });
+          } else elements.push({ type: 'L', name: c.ref, n: [node(1), node(2)], value: L, ...exprOf(v) });
           row.model = `L ${v}${rs ? `・直列 ${prm.rs}Ω` : ''}`;
           break;
         }
@@ -330,7 +366,7 @@ export function buildCircuit(project, opt = {}) {
       const nd = (num) => { const n = pn.get(num); if (n) { usedNets.add(n); return nodeOf(n); } return `${c.ref}#${num}`; };
       const type = c.kind === 'isrc' ? 'I' : 'V';
       let e;
-      try { e = parseElementLine(`${type}${c.ref} a b ${String(c.value || '').trim() || 'DC 0'}`); } catch (err) { throw new SimError(`値が読めません（SPICE の書き方: DC 5 / AC 1 / SIN(0 1 1k)）: ${err.message}`); }
+      try { e = parseElementLine(`${type}${c.ref} a b ${String(c.value || '').trim() || 'DC 0'}`, SCOPE || {}); } catch (err) { throw new SimError(`値が読めません（SPICE の書き方: DC 5 / AC 1 / SIN(0 1 1k)）: ${err.message}`); }
       if (!Number.isFinite(e.dc) || (e.wave && e.wave.p.some((x) => !Number.isFinite(x)))) throw new SimError(`値が読めません: ${c.value}`);
       elements.push({ ...e, name: c.ref, n: [nd('1'), nd('2')] });
       srcNames.add(c.ref.toUpperCase());
@@ -411,6 +447,8 @@ export function analysisLine(a) {
   if (a.type === 'op') return '.op';
   if (a.type === 'dc') return `.dc ${a.dc.src} ${a.dc.start} ${a.dc.stop} ${a.dc.step}${a.dc.src2 ? ` ${a.dc.src2} ${a.dc.start2} ${a.dc.stop2} ${a.dc.step2}` : ''}`;
   if (a.type === 'ac') return `.ac ${a.ac.scale} ${a.ac.points} ${a.ac.fstart} ${a.ac.fstop}`;
+  if (a.type === 'noise') return `.noise V(${a.noise.out}${a.noise.ref ? `,${a.noise.ref}` : ''}) ${a.noise.src} ${a.noise.scale} ${a.noise.points} ${a.noise.fstart} ${a.noise.fstop}`;
+  if (a.type === 'tf') return `.tf V(${a.tf.out}${a.tf.ref ? `,${a.tf.ref}` : ''}) ${a.tf.src}`;
   return `.tran ${a.tran.tstep} ${a.tran.tstop} ${a.tran.tstart || 0}${a.tran.tmax ? ` ${a.tran.tmax}` : ''}${a.tran.uic ? ' uic' : ''}`;
 }
 
@@ -435,11 +473,13 @@ export function analysisParams(a) {
   const n = (t, what) => { const v = parseValue(t); if (!Number.isFinite(v)) throw new SimError(`${what}「${t}」を数として読めません`); return v; };
   if (a.type === 'dc') {
     const values = sweepList(n(a.dc.start, '開始'), n(a.dc.stop, '終了'), n(a.dc.step, '刻み'));
+    if (a.dc.src2 && ![a.dc.start2, a.dc.stop2, a.dc.step2].every((x) => String(x ?? '').trim())) throw new SimError(`2 つ目の信号源 ${a.dc.src2} を選んだときは、2 つ目の開始・終了・刻みも入れてください（使わないなら 2 つ目を「（選ぶ）」に戻す）`);
     const values2 = a.dc.src2 ? sweepList(n(a.dc.start2, '2 つ目の開始'), n(a.dc.stop2, '2 つ目の終了'), n(a.dc.step2, '2 つ目の刻み')) : [null];
     if (values.length * values2.length > 200000) throw new SimError('点の数が多すぎます');
     return { values, values2 };
   }
   if (a.type === 'ac') return { freqs: freqList(a.ac.scale, n(a.ac.points, '点の数'), n(a.ac.fstart, '開始周波数'), n(a.ac.fstop, '終了周波数')) };
+  if (a.type === 'noise') return { freqs: freqList(a.noise.scale, n(a.noise.points, '点の数'), n(a.noise.fstart, '開始周波数'), n(a.noise.fstop, '終了周波数')) };
   if (a.type === 'tran') {
     const tstep = n(a.tran.tstep, '刻み'), tstop = n(a.tran.tstop, '終了時刻');
     if (tstop / tstep > 1e6) throw new SimError('終了時刻 ÷ 刻み が 100 万を超えています');

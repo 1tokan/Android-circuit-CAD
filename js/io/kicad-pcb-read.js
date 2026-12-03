@@ -295,7 +295,27 @@ export function readKicadPcb(text) {
     const cp = child(z, 'connect_pads');
     const clearance = Number(val(cp || [], 'clearance', 0.3)) || 0.3;
     const minWidth = Number(val(z, 'min_thickness', 0.25)) || 0.25;
-    for (const layer of ls) zones.push({ id: `z_k${++seq}`, layer, net, polygon: pts.map((p) => ({ ...p })), clearance, minWidth, filled: false });
+    // パッドのつなぎ方（connect_pads yes = 直結）・サーマルの隙間と幅・優先度
+    const mode = cp && typeof cp[1] === 'string' ? cp[1] : '';
+    const fillS = child(z, 'fill') || [];
+    const thermalGap = Number(val(fillS, 'thermal_gap', 0)) || 0, spokeWidth = Number(val(fillS, 'thermal_bridge_width', 0)) || 0;
+    const priority = Number(val(z, 'priority', 0)) || 0;
+    // KiCad が塗った結果（filled_polygon、層ごと。KiCad は穴を切れ目でつないだ 1 本の輪で書く）
+    const filled = new Map();
+    for (const fp of children(z, 'filled_polygon')) {
+      const fl = layerName(String(val(fp, 'layer', zl[0] || '')));
+      const ring = (child(fp, 'pts') || []).filter(Array.isArray).flatMap((q) => (q[0] === 'xy' ? [xy(q)] : q[0] === 'arc' ? arcPoints(pt(q, 'start'), pt(q, 'mid'), pt(q, 'end'), 0.02) : []));
+      if (ring.length >= 3) (filled.get(fl) || filled.set(fl, []).get(fl)).push(ring);
+    }
+    for (const layer of ls) {
+      const zz = { id: `z_k${++seq}`, layer, net, polygon: pts.map((p) => ({ ...p })), clearance, minWidth, filled: false };
+      if (mode === 'yes') zz.padConnection = 'solid';
+      if (thermalGap) zz.thermalGap = thermalGap;
+      if (spokeWidth) zz.spokeWidth = spokeWidth;
+      if (priority) zz.priority = priority;
+      if (filled.has(layer)) zz.kicadFill = filled.get(layer);
+      zones.push(zz);
+    }
   }
 
   // ---------- 文字（シルク） ----------
@@ -327,7 +347,7 @@ export function readKicadPcb(text) {
     footprints: footprints.map((f) => ({ ...f, x: N(f.x - ox), y: N(f.y - oy) })),
     tracks: tracks.map((t) => ({ ...t, width: N(t.width), a: P(t.a), b: P(t.b) })),
     vias: vias.map((v) => ({ ...v, x: N(v.x - ox), y: N(v.y - oy), diameter: N(v.diameter), drill: N(v.drill) })),
-    zones: zones.map((z) => ({ ...z, polygon: z.polygon.map(P), clearance: N(z.clearance), minWidth: N(z.minWidth) })),
+    zones: zones.map((z) => ({ ...z, polygon: z.polygon.map(P), clearance: N(z.clearance), minWidth: N(z.minWidth), ...(z.thermalGap ? { thermalGap: N(z.thermalGap) } : {}), ...(z.spokeWidth ? { spokeWidth: N(z.spokeWidth) } : {}), ...(z.kicadFill ? { kicadFill: z.kicadFill.map((r) => r.map(P)) } : {}) })),
     texts: texts.map((t) => ({ ...t, x: N(t.x - ox), y: N(t.y - oy), size: N(t.size) })),
     holes: holes.map((h) => ({ ...h, x: N(h.x - ox), y: N(h.y - oy), drill: N(h.drill) })),
     settings: {

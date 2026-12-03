@@ -284,10 +284,33 @@ export function fillHash(pcb, rules = {}) {
   return hash(JSON.stringify(geo));
 }
 
+/**
+ * KiCad から読んだベタの塗り（filled_polygon）を使ってよいかの鍵: 塗りに効く形（外形・部品・配線・ビア・穴・ベタの輪郭）。
+ * 読み込んだときの鍵（z.kicadKey）と同じ間は KiCad の塗りをそのまま使う（長方形でない外形・優先度・部品ごとの設定まで KiCad と同じ）。
+ * 形を変えたら Pocket EDA が塗り直す
+ */
+export function kicadFillKey(pcb) {
+  return hash(JSON.stringify({
+    o: pcb.outline, f: pcb.footprints.map((f) => [f.id, f.x, f.y, f.rot, f.side, f.padNets]),
+    t: pcb.tracks, v: pcb.vias, h: pcb.holes, z: pcb.zones.map((z) => [z.id, z.layer, z.net, z.polygon]),
+  }));
+}
+
+/** KiCad の塗り（nm の点の輪）→ 塗りつぶしの結果と同じ形（mm、輪ごとに 1 つの多角形） */
+function fromKicadFill(z, rules) {
+  const polygons = z.kicadFill.map((ring) => {
+    const r = ring.map((q) => [Math.round(toMm(q.x) * 1e5) / 1e5, Math.round(toMm(q.y) * 1e5) / 1e5]);
+    if (r[0][0] !== r.at(-1)[0] || r[0][1] !== r.at(-1)[1]) r.push([r[0][0], r[0][1]]);
+    return [r];
+  });
+  return { polygons, islandsRemoved: 0, spokeCount: [], params: zoneParams(z, withDefaults(rules)), kicad: true };
+}
+
 /** 全ベタを塗る → Map(zoneId → 結果) */
 export function fillAllZones(pcb, rules = {}) {
   const out = new Map();
-  for (const z of pcb.zones) out.set(z.id, fillZone(pcb, z, rules));
+  const key = pcb.zones.some((z) => z.kicadFill) ? kicadFillKey(pcb) : null;
+  for (const z of pcb.zones) out.set(z.id, key && z.kicadFill && z.kicadKey === key ? fromKicadFill(z, rules) : fillZone(pcb, z, rules));
   return out;
 }
 

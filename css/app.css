@@ -531,7 +531,8 @@ button { font: inherit; color: inherit; }
 .sim-table th, .sim-table td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
 .sim-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sim-table .muted, .sim .muted { color: var(--fg2); }
-.sim-lib { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; background: var(--bg2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.sim-lib, .sim-dir { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; background: var(--bg2); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.warn-note { color: var(--warn, #c80); }
 .sim-plotwrap { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
 .sim-panel + .sim-panel { border-top: 1px solid var(--line); margin-top: 2px; }
 .sim-panel-h { font-size: 12px; font-weight: 600; color: var(--fg2); padding: 2px 4px 0; }

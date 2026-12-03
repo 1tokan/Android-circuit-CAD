@@ -114,7 +114,7 @@ test('SPICE の読み書き: 書いたネットリストを読み直すと同じ
   const text = writeSpice(toCircuit(els));
   const r2 = new Simulator(toCircuit(flatten(parseSpice(text)))).op();
   near(r2.values[sig(r2, 'V(out)')], 0.75, 1e-9, '読み直し');
-  assert.throws(() => parseSpice('t\nB1 a 0 V=1\n.end'), /扱えません/);
+  assert.throws(() => parseSpice('t\nJ1 a b 0 JMOD\n.end'), /扱えません/);
 });
 
 test('測定と FFT: 正弦波の振幅・実効値・周波数', () => {
@@ -189,4 +189,113 @@ test('グラフ: データの x と画面の x は行き来でき（対数軸も
     assert.match(r.svg, /data-cur="b"[^>]*style="display:none"/);
     assert.match(r.svg, new RegExp(`clipPath id="pc-t${xLog}"`));
   }
+});
+
+// ---------------- LTspice 互換（0.16.0）。基準値は ngspice 42 で同じネットリストを計算した値 ----------------
+import { compileExpr, paramTable, printExpr } from '../js/sim/expr.js';
+import { parseMeas, fourier, parseStep } from '../js/sim/measure.js';
+import { runSimulation as runSim2, exportNetlist, analysisFromLine } from '../js/sim/run.js';
+import { writeRaw } from '../js/sim/raw.js';
+
+test('式: .param・.func・V()・I()・LTspice の関数', () => {
+  const t = paramTable(['.param r=10k c={1/(2*pi*r*1u)}', '.param x=2**3 y={max(1,r)/1k}']);
+  assert.equal(t.get('x'), 8); assert.equal(t.get('y'), 10);
+  const c = compileExpr('V(+5V_SYS,n1)*2+I(V1)');
+  assert.deepEqual(c.deps, [{ k: 'v', a: '+5V_SYS', b: 'n1' }, { k: 'i', name: 'V1' }]);
+  assert.equal(c.eval({ v: () => 3, i: () => 1 }), 7);
+  assert.equal(compileExpr('if(1>2, 5, limit(7, 0, 6))').eval({}), 6);
+  // LTspice の ^ は XOR なので pow で書く
+  assert.match(printExpr('2**x', { params: new Map([['x', 3]]), dialect: 'ltspice' }), /pow\(2,3\)/);
+});
+
+test('B・E value=・F・H と .param（ngspice と同じ動作点）', () => {
+  const s = deck(`t
+.param rv=2k g={2*1.5}
+V1 in 0 2
+R1 in a {rv}
+R2 a 0 2k
+B1 b 0 V=V(a)*V(a)+1
+Rb b 0 1k
+F1 0 c V1 2
+Rc c 0 100
+H1 d 0 V1 1k
+Rd d 0 1k
+E1 e 0 value={g*V(a)}
+Re e 0 1k
+.end`);
+  const r = s.op();
+  // ngspice: v(a)=1 v(b)=2 v(c)=-0.1 v(d)=-0.5 v(e)=3 i(v1)=-5e-4
+  near(r.values[sig(r, 'V(b)')], 2, 1e-6, 'B'); near(r.values[sig(r, 'V(c)')], -0.1, 1e-6, 'F');
+  near(r.values[sig(r, 'V(d)')], -0.5, 1e-6, 'H'); near(r.values[sig(r, 'V(e)')], 3, 1e-6, 'E value=');
+});
+
+test('サブ回路の params:・LTspice の Rser・VDMOS・スイッチのヒステリシス', async () => {
+  const s = deck('t\nV1 in 0 10\nX1 in out DIV r2=3k\n.subckt DIV a b params: r1=1k r2=1k\nR1 a b {r1}\nR2 b 0 {r2}\n.ends\nC1 out 0 1u Rser=1 Rpar=1Meg\n.end');
+  const r = s.op();
+  near(r.values[sig(r, 'V(out)')], 10 * (3e3 * 1e6 / (3e3 + 1e6)) / (1e3 + 3e3 * 1e6 / (3e3 + 1e6)), 1e-6, 'params: と Rpar');
+  const m = deck('t\nV1 d 0 5\nV2 g 0 4\nM1 d g 0 MN\n.model MN VDMOS(Vto=2 Kp=1 Rd=0.1)\n.end').op();
+  assert.ok(m.values[sig(m, 'I(V1)')] < -1, 'VDMOS が導通');
+  const sw = deck('t\nV1 c 0 PULSE(0 2 1m 1u 1u 1m 2m)\nV2 in 0 5\nR1 in o 1k\nS1 o 0 c 0 SW1\n.model SW1 SW(Ron=1 Roff=1Meg Vt=1 Vh=0.2)\n.end');
+  const tr = await sw.tran(10e-6, 4e-3);
+  const io = sig(tr, 'V(o)'), at = (t) => tr.y[io][tr.t.findIndex((x) => x >= t)];
+  near(at(0.5e-3), 5 * 1e6 / (1e6 + 1e3), 1e-6, '開'); near(at(1.5e-3), 5 / 1001, 1e-6, '閉');
+});
+
+test('雑音・伝達関数（ngspice と同じ）', () => {
+  const s = deck('t\nV1 in 0 DC 0 AC 1\nR1 in a 10k\nR2 a 0 10k\nC1 a 0 1n\n.end');
+  const n = s.noise({ a: 'a', b: '0' }, 'V1', freqList('dec', 10, 10, 1e6));
+  near(n.totalOut, 2.012489e-6, 1e-5, 'onoise_total（ngspice 2.012489e-06）');
+  near(n.onoise[0], Math.sqrt(4 * 1.380649e-23 * 300.15 * 5e3), 1e-5, '10Hz の密度 = √(4kT·R1∥R2)');
+  const tf = s.tf({ a: 'a', b: '0' }, 'V1');
+  near(tf.gain, 0.5, 1e-6, 'transfer_function'); near(tf.rin, 2e4, 1e-6, 'input_impedance'); near(tf.rout, 5e3, 1e-6, 'output_impedance');
+});
+
+test('LTspice のネットリストを読み込んで .step・.meas・.four（ngspice の .meas・.four と同じ値）', async () => {
+  const net = `* LTspice
+V1 in 0 SIN(0 1 1k) AC 1
+R1 in out {R}
+C1 out 0 1u
+.param R=1k
+.step param R list 1k 2k
+.tran 0 5m 0 1u
+.meas TRAN vmax MAX V(out)
+.meas TRAN vrms RMS V(out) FROM=1m TO=5m
+.meas TRAN tc WHEN V(out)=0.1 RISE=2
+.meas TRAN vf FIND V(out) AT=2.5m
+.meas TRAN half PARAM vmax/2
+.four 1k V(out)
+.backanno
+.end`;
+  const r = await runSim2({ name: 't', sim: { deck: net, useDeck: true } });
+  assert.equal(r.stepRuns.length, 2);
+  const m = Object.fromEntries(r.meas.filter((x) => x.step === 'R=1k').map((x) => [x.name, x.value]));
+  near(m.vmax, 2.544820e-1, 1e-3, 'vmax'); near(m.vrms, 1.12959e-1, 1e-3, 'vrms'); near(m.tc, 1.28396e-3, 1e-3, 'WHEN'); near(m.vf, 1.679637e-1, 1e-3, 'FIND AT');
+  near(m.half, m.vmax / 2, 1e-12, 'PARAM');
+  const f = r.four.find((x) => x.step === 'R=1k');
+  near(f.harm[0].mag, 0.157168, 1e-3, '基本波'); near(f.harm[0].phase, -80.751, 1e-3, '位相'); near(f.thd, 0.267723, 0.02, 'THD');
+  assert.notEqual(r.stepRuns[1].meas[0].value, r.stepRuns[0].meas[0].value, '.step で値が変わる');
+  // 解析の文・.meas の書き方
+  assert.equal(analysisFromLine('.tran 10m', { tran: {} }).tran.tstop, '0.01');
+  assert.equal(parseMeas('.meas AC bw TRIG mag(V(o))=0.7 RISE=1 TARG mag(V(o))=0.7 FALL=1').kind, 'trigtarg');
+  assert.deepEqual(parseStep('.step dec param f 1 100 2').values.map((v) => +v.toPrecision(6)), [1, 3.16228, 10, 31.6228, 100]);
+  near(fourier(Array.from({ length: 1001 }, (_, i) => i / 1000), Array.from({ length: 1001 }, (_, i) => Math.sin(2 * Math.PI * i / 1000)), 1).harm[0].mag, 1, 1e-4, 'fourier');
+});
+
+test('回路図の {式}・.step（部品名）・雑音の画面と同じ実行、LTspice の書き出し、raw', async () => {
+  const p = JSON.parse(fs.readFileSync(new URL('../samples/usb-dac-amp.json', import.meta.url), 'utf8'));
+  p.sim.analysis = { ...p.sim.analysis, type: 'noise', noise: { out: 'HP_INL', ref: '', src: 'VDAC', scale: 'dec', points: '5', fstart: '20', fstop: '20k' } };
+  const r = await runSim2(p);
+  assert.ok(r.noise.totalOut > 0 && r.noise.contrib[0].rms > 0, '雑音がある');
+  p.sim.analysis.type = 'ac';
+  p.sim.directives = '.step VBUS_IN list 4.5 5.5\n.meas AC g1k FIND db(V(HP_INL)) AT=1k';
+  const r2 = await runSim2(p);
+  near(r2.meas[0].value, -9.028038e-3, 1e-3, '1kHz の利得 dB（ngspice -9.028038e-03）');
+  const lt = exportNetlist(p, { dialect: 'ltspice' });
+  assert.match(lt, /^\.step VBUS_IN list 4\.5 5\.5$/m); assert.match(lt, /^\.backanno$/m); assert.doesNotMatch(lt, /rshunt/);
+  assert.match(exportNetlist(p, { dialect: 'ngspice' }), /FIND vdb\(HP_INL\)/, 'ngspice の .meas は vdb()');
+  // 書いた LTspice のネットリストを読み直して同じ結果
+  const r3 = await runSim2({ name: 'x', sim: { deck: lt, useDeck: true } });
+  near(r3.meas[0].value, r2.meas[0].value, 1e-6, '読み直し');
+  const raw = writeRaw(r2);
+  assert.match(raw, /^Plotname: AC Analysis$/m); assert.match(raw, /^Flags: complex$/m);
 });

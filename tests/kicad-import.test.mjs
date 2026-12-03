@@ -159,3 +159,29 @@ test('壊れた zip はわけを出して止める', async () => {
   await assert.rejects(() => unzip(zip.slice(0, 60)), /ZIP/);
   await assert.rejects(() => unzip(new Uint8Array(10)), /ZIP ファイルではありません/);
 });
+
+test('KiCad のベタの塗り（filled_polygon）・優先度・直結を読み、形を変えるまでその塗りを使う', async () => {
+  const { readKicadPcb } = await import('../js/io/kicad-pcb-read.js');
+  const { fillAllZones } = await import('../js/pcb/zonefill.js');
+  const pcbText = kicadFiles(sample).find((f) => f.name.endsWith('.kicad_pcb')).content;
+  const text = typeof pcbText === 'string' ? pcbText : new TextDecoder().decode(pcbText);
+  // 1 つ目のベタに KiCad の塗り（三角形）と優先度・直結を足す
+  const i = text.search(/\(zone \(net [1-9]/);
+  assert.ok(i > 0, 'サンプルにベタがある');
+  const j = text.indexOf('(polygon', i);
+  const layer = text.slice(i, j).match(/\(layers? "([^"]+)"/)[1];
+  const withFill = `${text.slice(0, j)}(priority 3) (filled_polygon (layer "${layer}") (pts (xy 1 1) (xy 20 1) (xy 1 20))) ${text.slice(j)}`;
+  const P = readKicadPcb(withFill).pcb;
+  const z = P.zones.find((x) => x.kicadFill);
+  assert.ok(z, 'filled_polygon を読む');
+  assert.equal(z.priority, 3);
+  assert.equal(z.kicadFill[0].length, 3);
+  // 読み込み全体: 鍵が付き、塗りは KiCad のもの。配線を動かすと塗り直す
+  const files2 = kicadFiles(sample).filter((f) => /\.kicad_(pro|sch|pcb)$/.test(f.name)).map((f) => ({ name: f.name, text: f.name.endsWith('.kicad_pcb') ? withFill : (typeof f.content === 'string' ? f.content : new TextDecoder().decode(f.content)) }));
+  const { project } = importKicadProject(files2, { now: 0 });
+  const zz = project.pcb.zones.find((x) => x.kicadFill);
+  assert.ok(zz?.kicadKey, '鍵');
+  assert.equal(fillAllZones(project.pcb).get(zz.id).kicad, true, 'KiCad の塗りを使う');
+  project.pcb.tracks[0] = { ...project.pcb.tracks[0], a: { x: project.pcb.tracks[0].a.x + 1000, y: project.pcb.tracks[0].a.y } };
+  assert.notEqual(fillAllZones(project.pcb).get(zz.id).kicad, true, '形を変えたら塗り直す');
+});

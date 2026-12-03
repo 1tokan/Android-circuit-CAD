@@ -143,8 +143,15 @@ await step('DRC: 配置・配線後はエラー0、間隔不足を作ると検�
   await page.screenshot({ path: `${OUT}/check-drc-jump.png` });
 });
 
-await step('DRCルール: 最小配線幅を 0.4mm にすると配線幅エラー', async () => {
+await step('DRCルール: 最小配線幅を 0.4mm にすると配線幅エラー（電流のダイアログの後でも入力で例外が出ない）', async () => {
   await ws('check');
+  // 0.13.1 のログ: 電流と配線幅のダイアログの入力の処理が残り、次のダイアログで null を読んでいた
+  const cur = page.locator('#check-view [data-current]');
+  if (await cur.count()) {
+    await cur.first().click();
+    await page.waitForSelector('#dialog[open]');
+    await page.locator('#dialog-actions button', { hasText: 'キャンセル' }).click();
+  }
   await tool('rules');
   await page.locator('#dialog [data-rule="minTrackWidthMm"]').fill('0.4');
   await page.locator('#dialog button[value="ok"]').click();
@@ -169,7 +176,7 @@ await step('ログ: DRC の結果と操作が記録され、画面で見られ�
   await page.locator('#btn-menu').click();
   await page.locator('#menu [data-act="log"]').click();
   const t = await page.locator('#dialog .log-view').textContent();
-  assert.match(t, /起動 0\.15\.0/);
+  assert.match(t, /起動 0\.16\.0/);
   assert.match(t, /DRC: エラー/);
   assert.match(t, /エラーの種類: /);
   await page.screenshot({ path: `${OUT}/check-log.png` });

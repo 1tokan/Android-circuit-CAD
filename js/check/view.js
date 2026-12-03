@@ -99,6 +99,7 @@ export function createCheckView(ctx) {
     const body = document.querySelector('#dialog-body');
     const dT = () => Number(body.querySelector('[data-trise]').value) || DEFAULT_TEMP_RISE;
     const refresh = () => {
+      if (!body.querySelector('[data-trise]')) return; // 別のダイアログに替わった後
       body.querySelectorAll('[data-net]').forEach((el) => { const w = body.querySelector(`[data-w="${CSS.escape(el.dataset.net)}"]`); if (w) w.textContent = widths(Number(el.value), dT()); });
       body.querySelector('[data-via]').textContent = fmt(viaCapacityA(via, { tempRiseC: dT() }));
     };
@@ -109,10 +110,12 @@ export function createCheckView(ctx) {
       e.target.querySelector(`option[value="${CSS.escape(n)}"]`)?.remove(); e.target.value = '';
     });
     const r = await pr;
+    body.removeEventListener('input', refresh); // #dialog-body は全ダイアログで共用。残すと次のダイアログで null を読む
+    const trise = dT();
     if (r !== 'ok') return;
     const netsOut = {};
     body.querySelectorAll('[data-net]').forEach((el) => { const v = Number(el.value); if (el.value !== '' && v > 0) netsOut[el.dataset.net] = v; });
-    ctx.mutate((q) => { q.board.current = { tempRiseC: dT(), nets: netsOut }; }, 'current');
+    ctx.mutate((q) => { q.board.current = { tempRiseC: trise, nets: netsOut }; }, 'current');
     ctx.toast(`電流を ${Object.keys(netsOut).length} ネットに設定しました。DRC を実行すると配線幅を検査します`);
     render();
   }

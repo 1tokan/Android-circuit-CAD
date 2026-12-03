@@ -28,7 +28,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.16.0';
 
 const state = {
   project: null,
@@ -1017,6 +1017,15 @@ async function boot() {
     version: APP_VERSION,
     log: (kind, msg, data) => alog(kind, msg, data),
     ask, toast, download,
+    // LTspice・ngspice のネットリスト（.net・.cir）を読む
+    pickFile: (accept) => new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.hidden = true; if (accept) inp.accept = accept;
+      inp.onchange = () => { resolve(inp.files[0] || null); inp.remove(); };
+      inp.addEventListener('cancel', () => { resolve(null); inp.remove(); });
+      document.body.append(inp);
+      inp.click();
+    }),
   });
   state.aiView = createAiView({
     root: $('#ai-view'),

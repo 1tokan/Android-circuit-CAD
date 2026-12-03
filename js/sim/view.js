@@ -3,14 +3,17 @@
 //  信号源（ネットとネットの間）・部品ごとのモデル・SPICE ライブラリ・チューニング（値を動かして再計算）・SPICE ネットリストの書き出し
 
 import { esc } from '../core/util.js';
-import { simSettings, buildCircuit, exportSpice, SIM_KINDS, GROUND, defaultPins } from './circuit.js';
-import { runSimulation } from './run.js';
+import { simSettings, buildCircuit, SIM_KINDS, GROUND, defaultPins } from './circuit.js';
+import { runSimulation, exportNetlist, readDirectives } from './run.js';
+import { writeRaw } from './raw.js';
+import { parseSpice } from './spice.js';
 import { builtinChoices } from './models.js';
 import { formatValue, parseValue } from './units.js';
 import { sourceFormHtml, bindSourceForm, readSourceForm, sourceFromSpice, sourceToSpice, sourceSummary } from './waveform.js';
 import { plotSvg, plotXAt, plotPxAt, moveCursor, valueAt, measure, fft, COLORS } from './plot.js';
 
-const TYPES = [['op', '動作点'], ['dc', '直流スイープ'], ['ac', 'AC（周波数特性）'], ['tran', '過渡（時間波形）']];
+const TYPES = [['op', '動作点'], ['dc', '直流スイープ'], ['ac', 'AC（周波数特性）'], ['tran', '過渡（時間波形）'], ['noise', '雑音'], ['tf', '伝達関数']];
+const TYPE_LABEL = { op: '動作点', dc: '直流スイープ', ac: 'AC', tran: '過渡', noise: '雑音', tf: '伝達関数' };
 const unitOf = (name) => (name.startsWith('V(') ? 'V' : 'A');
 const inner = (name) => name.replace(/^[VI]\((.*)\)$/, '$1');
 // グラフの段（量ごとに分ける。上から この順）
@@ -18,6 +21,7 @@ const PANELS = {
   V: { title: '電圧', unit: 'V' }, I: { title: '電流', unit: 'A' },
   VdB: { title: '電圧の大きさ', unit: 'dB' }, IdB: { title: '電流の大きさ', unit: 'dB' },
   Vmag: { title: '電圧の大きさ（倍）', unit: '' }, Imag: { title: '電流の大きさ（倍）', unit: '' },
+  noise: { title: '雑音の密度', unit: 'V/√Hz' },
   ph: { title: '位相', unit: '°' }, Vfft: { title: 'FFT 電圧', unit: 'dB' }, Ifft: { title: 'FFT 電流', unit: 'dB' },
 };
 
@@ -61,6 +65,14 @@ export function createSimView(ctx) {
   function analysisForm(s) {
     const a = s.analysis, f = (k, sub, label, ph = '') => `<label class="field small"><span>${label}</span><input type="text" data-an="${k}.${sub}" value="${esc(a[k][sub] ?? '')}" placeholder="${ph}"></label>`;
     const srcOpts = (sel) => `<option value="">（選ぶ）</option>${[...schSources().map((x) => x.ref), ...s.sources.map((x) => x.name)].map((n) => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
+    const netOpts = (sel, blank = '（選ぶ）') => `<option value="">${blank}</option>${netNames().map((n) => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('')}`;
+    const scaleSel = (k) => `<label class="field small"><span>目盛り</span><select data-an="${k}.scale">${['dec', 'oct', 'lin'].map((x) => `<option value="${x}" ${a[k].scale === x ? 'selected' : ''}>${{ dec: '10 倍ごと', oct: '2 倍ごと', lin: '等間隔' }[x]}</option>`).join('')}</select></label>`;
+    if (s.useDeck) return `<p class="note">読み込んだネットリスト「${esc(s.deckName || '')}」の解析の文で計算します（下の「ネットリスト」で回路図に戻せます）。</p>`;
+    if (a.type === 'noise') return `<div class="form-row"><label class="field small"><span>出力のネット</span><select data-an="noise.out">${netOpts(a.noise.out)}</select></label><label class="field small"><span>基準（空 = GND）</span><select data-an="noise.ref">${netOpts(a.noise.ref, 'GND')}</select></label><label class="field small"><span>入力の信号源</span><select data-an="noise.src">${srcOpts(a.noise.src)}</select></label></div>
+      <div class="form-row">${scaleSel('noise')}${f('noise', 'points', '点の数（1 区間）', '10')}${f('noise', 'fstart', '開始 Hz', '10')}${f('noise', 'fstop', '終了 Hz', '100k')}</div>
+      <p class="note">抵抗の熱雑音・ダイオードとトランジスタのショット雑音・MOSFET のチャネルの熱雑音から、出力の雑音（V/√Hz）と入力換算の雑音を求めます（LTspice の .noise と同じ）。1/f 雑音は含みません。</p>`;
+    if (a.type === 'tf') return `<div class="form-row"><label class="field small"><span>出力のネット</span><select data-an="tf.out">${netOpts(a.tf.out)}</select></label><label class="field small"><span>基準（空 = GND）</span><select data-an="tf.ref">${netOpts(a.tf.ref, 'GND')}</select></label><label class="field small"><span>入力の信号源</span><select data-an="tf.src">${srcOpts(a.tf.src)}</select></label></div>
+      <p class="note">動作点での直流の小信号の利得・入力抵抗・出力抵抗を求めます（LTspice の .tf と同じ）。</p>`;
     if (a.type === 'op') return '<p class="note">直流の動作点（各ネットの電圧・部品の電流と消費電力）を求めます。コンデンサは開放、インダクタは短絡として計算します。</p>';
     if (a.type === 'dc') return `<div class="form-row"><label class="field small"><span>信号源</span><select data-an="dc.src">${srcOpts(a.dc.src)}</select></label>${f('dc', 'start', '開始', '0')}${f('dc', 'stop', '終了', '5')}${f('dc', 'step', '刻み', '0.05')}</div>
       <div class="form-row"><label class="field small"><span>2 つ目（任意）</span><select data-an="dc.src2">${srcOpts(a.dc.src2)}</select></label>${f('dc', 'start2', '開始')}${f('dc', 'stop2', '終了')}${f('dc', 'step2', '刻み')}</div>`;
@@ -93,30 +105,42 @@ export function createSimView(ctx) {
   const colorOf = (name) => { const k = S().probes.indexOf(name); return k < 0 ? null : COLORS[k % COLORS.length]; };
 
   function seriesOf(r) {
-    // 選んだ信号 → [{ name, x, y, color, panel, unit, dash }]。panel は量（電圧・電流・位相…）で分ける
+    // 選んだ信号 → [{ name, x, y, color, panel, unit, dash }]。panel は量（電圧・電流・位相…）で分ける。
+    // .step の結果は同じ色で、組ごとに名前の後ろに値（線は交互に点線）
     const probes = S().probes.filter((p) => r.names.includes(p));
     const out = [];
-    for (const name of probes) {
-      const i = r.names.indexOf(name), color = colorOf(name), q = name.startsWith('I(') ? 'I' : 'V';
-      if (r.dc) {
-        for (const [g, grp] of r.dc.groups.entries()) {
-          const end = r.dc.groups[g + 1]?.start ?? r.dc.x.length;
-          out.push({ name: grp.value == null ? name : `${name} @${formatValue(grp.value)}`, x: r.dc.x.slice(grp.start, end), y: r.dc.y[i].slice(grp.start, end), color, dash: g % 2 === 1, panel: q, unit: unitOf(name) });
+    const runs = r.stepRuns || [r];
+    for (const [g, run] of runs.entries()) {
+      const tag = runs.length > 1 ? ` [${run.label}]` : '';
+      const dash = runs.length > 1 && g % 2 === 1;
+      if (run.noise) {
+        if (probes.includes('V(onoise)')) out.push({ name: `出力の雑音${tag}`, x: run.noise.f, y: run.noise.onoise, color: colorOf('V(onoise)'), panel: 'noise', unit: 'V/√Hz', dash });
+        if (probes.includes('V(inoise)')) out.push({ name: `入力換算${tag}`, x: run.noise.f, y: run.noise.inoise, color: colorOf('V(inoise)'), panel: 'noise', unit: 'V/√Hz', dash });
+        continue;
+      }
+      for (const name of probes) {
+        const i = run.names.indexOf(name), color = colorOf(name), q = name.startsWith('I(') ? 'I' : 'V';
+        if (i < 0) continue;
+        if (run.dc) {
+          for (const [k, grp] of run.dc.groups.entries()) {
+            const end = run.dc.groups[k + 1]?.start ?? run.dc.x.length;
+            out.push({ name: `${grp.value == null ? name : `${name} @${formatValue(grp.value)}`}${tag}`, x: run.dc.x.slice(grp.start, end), y: run.dc.y[i].slice(grp.start, end), color, dash: (k + g) % 2 === 1, panel: q, unit: unitOf(name) });
+          }
+        } else if (run.ac) {
+          const re = run.ac.re[i], im = run.ac.im[i];
+          const mag = re.map((x, j) => Math.hypot(x, im[j]));
+          if (st.acView === 'db' || st.acView === 'both') out.push({ name: `${name} dB${tag}`, x: run.ac.f, y: mag.map((m) => 20 * Math.log10(Math.max(m, 1e-30))), color, panel: `${q}dB`, unit: 'dB', dash });
+          if (st.acView === 'mag') out.push({ name: `|${name}|${tag}`, x: run.ac.f, y: mag, color, panel: `${q}mag`, unit: '', dash });
+          if (st.acView === 'phase' || st.acView === 'both') {
+            // 位相は ±180° を越えてつなぐ
+            let prev = null;
+            const ph = re.map((x, j) => { let p = (Math.atan2(im[j], x) * 180) / Math.PI; if (prev != null) { while (p - prev > 180) p -= 360; while (p - prev < -180) p += 360; } prev = p; return p; });
+            out.push({ name: `${name} 位相${tag}`, x: run.ac.f, y: ph, color, panel: 'ph', unit: '°', dash });
+          }
+        } else if (run.tran) {
+          if (st.fft) { if (g === 0 && st.fft[name]) out.push({ name: `FFT ${name}`, x: st.fft[name].f.slice(1), y: st.fft[name].db.slice(1), color, panel: `${q}fft`, unit: 'dB' }); }
+          else out.push({ name: `${name}${tag}`, x: run.tran.t, y: run.tran.y[i], color, panel: q, unit: unitOf(name), dash });
         }
-      } else if (r.ac) {
-        const re = r.ac.re[i], im = r.ac.im[i];
-        const mag = re.map((x, j) => Math.hypot(x, im[j]));
-        if (st.acView === 'db' || st.acView === 'both') out.push({ name: `${name} dB`, x: r.ac.f, y: mag.map((m) => 20 * Math.log10(Math.max(m, 1e-30))), color, panel: `${q}dB`, unit: 'dB' });
-        if (st.acView === 'mag') out.push({ name: `|${name}|`, x: r.ac.f, y: mag, color, panel: `${q}mag`, unit: '' });
-        if (st.acView === 'phase' || st.acView === 'both') {
-          // 位相は ±180° を越えてつなぐ
-          let prev = null;
-          const ph = re.map((x, j) => { let p = (Math.atan2(im[j], x) * 180) / Math.PI; if (prev != null) { while (p - prev > 180) p -= 360; while (p - prev < -180) p += 360; } prev = p; return p; });
-          out.push({ name: `${name} 位相`, x: r.ac.f, y: ph, color, panel: 'ph', unit: '°' });
-        }
-      } else if (r.tran) {
-        if (st.fft) { if (st.fft[name]) out.push({ name: `FFT ${name}`, x: st.fft[name].f.slice(1), y: st.fft[name].db.slice(1), color, panel: `${q}fft`, unit: 'dB' }); }
-        else out.push({ name, x: r.tran.t, y: r.tran.y[i], color, panel: q, unit: unitOf(name) });
       }
     }
     return out;
@@ -126,13 +150,13 @@ export function createSimView(ctx) {
   function plotsHtml(r, series) {
     const keys = Object.keys(PANELS).filter((k) => series.some((t) => t.panel === k));
     if (!keys.length) { st.plotMaps = []; return '<p class="note">下の「表示する信号」で選んでください</p>'; }
-    const xUnit = r.dc ? r.dc.src : r.ac || st.fft ? 'Hz' : 's';
+    const xUnit = r.dc ? r.dc.src : r.ac || r.noise || st.fft ? 'Hz' : 's';
     const width = Math.min(900, Math.max(320, ctx.root.clientWidth - 24));
     const h = keys.length === 1 ? 240 : keys.length === 2 ? 180 : 150;
     st.plotMaps = [];
     return keys.map((k, n) => {
       const last = n === keys.length - 1;
-      const pl = plotSvg({ traces: series.filter((t) => t.panel === k), xLog: !!r.ac || !!st.fft, xUnit, yUnit: '', xRange: st.xRange, cursor: st.cursor, cursor2: st.cursor2, width, height: last ? h + 20 : h, id: k, showX: last });
+      const pl = plotSvg({ traces: series.filter((t) => t.panel === k), xLog: !!r.ac || !!r.noise || !!st.fft, xUnit, yUnit: '', xRange: st.xRange, cursor: st.cursor, cursor2: st.cursor2, width, height: last ? h + 20 : h, id: k, showX: last });
       st.plotMaps.push(pl.map);
       return `<div class="sim-panel" data-panel="${k}"><div class="sim-panel-h">${PANELS[k].title}${PANELS[k].unit ? `（${PANELS[k].unit}）` : ''}</div>${pl.svg}</div>`;
     }).join('');
@@ -141,7 +165,7 @@ export function createSimView(ctx) {
   /** カーソルの値の表（ドラッグ中はこれだけ書き換える） */
   function cursorHtml(r, series) {
     if (st.cursor == null || !series.length) return '';
-    const xu = r.ac || st.fft ? 'Hz' : r.tran ? 's' : '';
+    const xu = r.ac || r.noise || st.fft ? 'Hz' : r.tran ? 's' : '';
     const c2 = st.cursor2;
     return `<div class="sim-scroll"><table class="sim-table"><tr><th>信号</th><th><span class="cur-key a">A</span> ${formatValue(st.cursor, xu)}</th>${c2 != null ? `<th><span class="cur-key b">B</span> ${formatValue(c2, xu)}</th><th>B−A</th>` : ''}</tr>${c2 != null ? `<tr class="muted"><td>${r.tran ? '時間差' : '差'}</td><td></td><td></td><td class="num">${formatValue(c2 - st.cursor, xu, 4)}${r.tran && c2 !== st.cursor ? `（${formatValue(1 / Math.abs(c2 - st.cursor), 'Hz', 3)}）` : ''}</td></tr>` : ''}${series.map((t) => {
       const a = valueAt(t.x, t.y, st.cursor), b = c2 != null ? valueAt(t.x, t.y, c2) : null;
@@ -170,14 +194,20 @@ export function createSimView(ctx) {
     if (st.error) return `<p class="err">${esc(st.error)}</p>`;
     if (!r) return '<p class="note">「実行」で計算します。</p>';
     const warn = r.warnings.length ? `<details class="sim-warn"><summary>注意 ${r.warnings.length} 件</summary><ul>${r.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '';
-    const head = `<p class="note">${{ op: '動作点', dc: '直流スイープ', ac: 'AC', tran: '過渡' }[r.type]}・${r.ms}ms${r.tran ? `・${r.tran.t.length} 点` : ''}${r.op?.method && r.op.method !== 'newton' ? `・収束の補助: ${r.op.method === 'gmin' ? 'GMIN ステップ' : '電源ステップ'}` : ''}</p>`;
+    const head = `<p class="note">${TYPE_LABEL[r.type]}・${r.ms}ms${r.tran ? `・${r.tran.t.length} 点` : ''}${r.stepRuns ? `・.step ${r.stepRuns.length} 通り` : ''}${r.op?.method && r.op.method !== 'newton' ? `・収束の補助: ${r.op.method === 'gmin' ? 'GMIN ステップ' : '電源ステップ'}` : ''}${r.analysisFrom ? `・解析は指令の ${esc(r.analysisFrom.split(/\s+/)[0])}` : ''}${r.deck ? '・ネットリストで計算' : ''}</p>`;
+    const extra = measHtml(r) + fourHtml(r);
+    if (r.tf) {
+      const runs = r.stepRuns || [r];
+      const isI = r.tf.out.startsWith('I(');
+      return head + warn + `<h4>伝達関数 ${esc(r.tf.out)} / ${esc(r.tf.src)}</h4><div class="sim-scroll"><table class="sim-table"><tr>${runs.length > 1 ? '<th>.step</th>' : ''}<th>利得</th><th>入力抵抗（${esc(r.tf.src)}）</th><th>出力抵抗</th></tr>${runs.map((x) => `<tr>${runs.length > 1 ? `<td>${esc(x.label)}</td>` : ''}<td class="num">${Number(x.tf.gain.toPrecision(6))}${isI ? ' A/単位' : ''}</td><td class="num">${formatValue(x.tf.rin, 'Ω', 4)}</td><td class="num">${Number.isFinite(x.tf.rout) ? formatValue(x.tf.rout, 'Ω', 4) : '—'}</td></tr>`).join('')}</table></div>` + extra;
+    }
     if (r.op) {
       const nodes = r.names.map((n, i) => [n, r.op.values[i]]).filter(([n]) => n.startsWith('V('));
       const devs = r.op.devices.filter((d) => d.type !== 'V' || true);
       const fmtDev = (d) => (d.type === 'R' ? `I ${formatValue(d.i, 'A')}・P ${formatValue(d.p, 'W')}` : d.type === 'D' ? `Vd ${formatValue(d.vd, 'V')}・I ${formatValue(d.i, 'A')}・P ${formatValue(d.p, 'W')}`
         : d.type === 'Q' ? `Vbe ${formatValue(d.vbe, 'V')}・Vce ${formatValue(d.vce, 'V')}・Ic ${formatValue(d.ic, 'A')}・Ib ${formatValue(d.ib, 'A')}・P ${formatValue(d.p, 'W')}`
           : d.type === 'M' ? `Vgs ${formatValue(d.vgs, 'V')}・Vds ${formatValue(d.vds, 'V')}・Id ${formatValue(d.id, 'A')}・P ${formatValue(d.p, 'W')}` : `I ${formatValue(d.i, 'A')}・供給 ${formatValue(d.p, 'W')}`);
-      return head + warn + `<h4>ネットの電圧</h4><div class="sim-scroll"><table class="sim-table">${nodes.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="num">${formatValue(v, 'V', 5)}</td></tr>`).join('')}</table></div>
+      return head + warn + extra + `<h4>ネットの電圧</h4><div class="sim-scroll"><table class="sim-table">${nodes.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="num">${formatValue(v, 'V', 5)}</td></tr>`).join('')}</table></div>
         <h4>部品</h4><div class="sim-scroll"><table class="sim-table">${devs.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(fmtDev(d))}</td></tr>`).join('')}</table></div>`;
     }
     const series = seriesOf(r);
@@ -202,6 +232,13 @@ export function createSimView(ctx) {
         return `<tr><td><i class="dot" style="background:${colorOf(name)}"></i>${esc(name)}</td><td class="num">${mag[k].toFixed(2)}dB</td><td class="num">${formatValue(r.ac.f[k], 'Hz')}</td><td class="num">${[lo, hi].filter(Number.isFinite).map((f) => formatValue(f, 'Hz')).join(' / ') || '—'}</td></tr>`;
       }).join('')}</table></div>`;
     }
+    if (r.noise) {
+      const runs = r.stepRuns || [r];
+      const n0 = r.noise;
+      meas = `<h4>雑音の合計（${formatValue(n0.f[0], 'Hz')}〜${formatValue(n0.f[n0.f.length - 1], 'Hz')}）</h4><div class="sim-scroll"><table class="sim-table"><tr>${runs.length > 1 ? '<th>.step</th>' : ''}<th>出力 V(${esc(n0.out)}${n0.ref ? `,${esc(n0.ref)}` : ''})</th><th>入力換算（${esc(n0.src)}）</th></tr>${runs.map((x) => `<tr>${runs.length > 1 ? `<td>${esc(x.label)}</td>` : ''}<td class="num">${formatValue(x.noise.totalOut, 'Vrms', 4)}</td><td class="num">${formatValue(x.noise.totalIn, 'rms', 4)}</td></tr>`).join('')}</table></div>
+        <h4>雑音の内訳（出力、多い順）</h4><div class="sim-scroll"><table class="sim-table"><tr><th>部品</th><th>種類</th><th>出力の実効値</th><th>割合</th></tr>${n0.contrib.slice(0, 20).map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.kind)}</td><td class="num">${formatValue(c.rms, 'V', 4)}</td><td class="num">${n0.totalOut > 0 ? ((c.rms * c.rms) / (n0.totalOut * n0.totalOut) * 100).toFixed(1) : '—'}%</td></tr>`).join('')}</table></div>`;
+    }
+    meas += extra;
     const viewChips = r.ac ? ['db', 'phase', 'both', 'mag'].map((v) => `<button type="button" class="chip${st.acView === v ? ' on' : ''}" data-acview="${v}">${{ db: '大きさ dB', phase: '位相', both: 'dB＋位相', mag: '大きさ（倍）' }[v]}</button>`).join('') : r.tran ? `<button type="button" class="chip${st.fft ? ' on' : ''}" data-act="fft">FFT</button>` : '';
     const curChips = `<button type="button" class="chip" data-act="zoomin"${st.cursor2 == null ? ' disabled' : ''}>A〜B を拡大</button><button type="button" class="chip" data-act="zoomall"${st.xRange ? '' : ' disabled'}>全体</button><button type="button" class="chip" data-act="curclear"${st.cursor == null ? ' disabled' : ''}>カーソルを消す</button><button type="button" class="chip" data-act="csv">CSV 書出</button>`;
     return head + warn + `<div class="sim-plotwrap" data-plot>${plots}</div>
@@ -209,6 +246,20 @@ export function createSimView(ctx) {
       <div class="chips">${viewChips}${curChips}</div><div class="sim-curtab">${cursorHtml(r, series)}</div>${meas}
       ${signalsHtml(r)}
       ${tuneHtml()}`;
+  }
+
+  /** .meas の結果 */
+  function measHtml(r) {
+    if (!r.meas?.length) return '';
+    const steps = !!r.stepRuns;
+    return `<h4>.meas</h4><div class="sim-scroll"><table class="sim-table"><tr><th>名前</th>${steps ? '<th>.step</th>' : ''}<th>値</th><th>位置</th></tr>${r.meas.map((m) => `<tr><td>${esc(m.name)}</td>${steps ? `<td>${esc(m.step)}</td>` : ''}<td class="num">${m.error ? `<span class="err">${esc(m.error)}</span>` : Number.isFinite(m.value) ? esc(Number(m.value.toPrecision(6)).toString()) : '<span class="muted">見つからない</span>'}</td><td class="num">${Number.isFinite(m.x) ? formatValue(m.x, r.ac || r.noise ? 'Hz' : r.tran ? 's' : '', 4) : ''}</td></tr>`).join('')}</table></div>`;
+  }
+
+  /** .four の結果（高調波・THD） */
+  function fourHtml(r) {
+    if (!r.four?.length) return '';
+    return r.four.map((f) => (f.error ? `<p class="err">.four ${esc(f.signal)}: ${esc(f.error)}</p>` : `<h4>.four ${esc(f.signal)}${r.stepRuns ? ` [${esc(f.step)}]` : ''}・基本波 ${formatValue(f.freq, 'Hz')}・THD ${f.thd.toPrecision(4)}%</h4>
+      <div class="sim-scroll"><table class="sim-table"><tr><th>次数</th><th>周波数</th><th>大きさ</th><th>位相</th><th>基本波との比</th></tr><tr><td>0</td><td class="num">0</td><td class="num">${formatValue(f.dc, '', 4)}</td><td></td><td></td></tr>${f.harm.map((h) => `<tr><td>${h.n}</td><td class="num">${formatValue(h.f, 'Hz')}</td><td class="num">${formatValue(h.mag, '', 4)}</td><td class="num">${h.phase.toFixed(2)}°</td><td class="num">${h.norm.toExponential(3)}</td></tr>`).join('')}</table></div>`)).join('');
   }
 
   function tuneHtml() {
@@ -232,12 +283,16 @@ export function createSimView(ctx) {
     const s = S();
     root.innerHTML = `<div class="sim">
       <div class="seg">${TYPES.map(([k, l]) => `<button type="button" class="chip${s.analysis.type === k ? ' on' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
-      <div class="sim-an">${analysisForm(s)}</div>
-      <div class="sim-actions"><button type="button" class="btn primary" data-act="run">${st.running ? '中止' : '▶ 実行'}</button><button type="button" class="btn" data-act="addsrc">＋ 信号源</button><button type="button" class="btn" data-act="spice">SPICE 書出</button></div>
+      <div class="sim-an">${!s.useDeck && /^\s*\.(op|dc|ac|tran|noise|tf)\b/im.test(s.directives) ? `<p class="note warn-note">SPICE 指令の ${esc(s.directives.match(/^\s*(\.(?:op|dc|ac|tran|noise|tf))\b/im)[1])} で計算します（下の設定は使いません）</p>` : ''}${analysisForm(s)}</div>
+      <div class="sim-actions"><button type="button" class="btn primary" data-act="run">${st.running ? '中止' : '▶ 実行'}</button><button type="button" class="btn" data-act="addsrc"${s.useDeck ? ' disabled' : ''}>＋ 信号源</button><button type="button" class="btn" data-act="spice">SPICE 書出</button></div>
       <div class="sim-result">${resultHtml()}</div>
       <details class="sim-sec"${s.sources.length || schSources().length ? '' : ' open'}><summary>信号源（${s.sources.length + schSources().length}）${s.sources.length + schSources().length ? `<span class="muted sum-note">${esc([...schSources().map((x) => x.ref), ...s.sources.map((x) => x.name)].join('・'))}</span>` : ''}</summary>${sourcesHtml(s)}</details>
       <details class="sim-sec"><summary>部品のモデル</summary><p class="note">回路図の部品を値・型番からモデルにします。部品をタップすると、内蔵モデルの選択・SPICE モデルの割り当て・計算から外す、を選べます。IC・コネクタはモデルを割り当てたときだけ計算に入ります。</p>${modelsHtml()}</details>
       <details class="sim-sec"><summary>ライブラリ（SPICE の .model・.subckt）</summary><p class="note">メーカーの SPICE モデルを貼ります（ダイオード・バイポーラ・MOSFET レベル 1 の .model と、R C L V I E G D Q M X だけでできた .subckt）。部品のモデルで「SPICE」を選び、名前を入れると使えます。</p><textarea class="sim-lib" rows="6" spellcheck="false" placeholder=".model D1N4148 D(IS=2.52n N=1.752 RS=0.568)">${esc(s.lib)}</textarea><button type="button" class="btn small" data-act="savelib">ライブラリを保存</button></details>
+      <details class="sim-sec"${s.directives.trim() ? ' open' : ''}><summary>SPICE 指令（LTspice と同じ書き方）${s.directives.trim() ? `<span class="muted sum-note">${esc(s.directives.trim().split(/\n/).length)} 行</span>` : ''}</summary><p class="note">LTspice の回路図に書く指令をそのまま使えます: .param・.func（部品の値を {R} のように書く）、.step（param・電源・温度。Pocket EDA では部品名も可）、.meas、.four、.temp。.tran・.ac などの解析の文を書くと、上の設定より優先します。</p><textarea class="sim-dir" rows="5" spellcheck="false" placeholder=".param R=10k&#10;.step param R list 1k 10k 100k&#10;.meas TRAN vmax MAX V(OUT)&#10;.four 1k V(OUT)">${esc(s.directives)}</textarea><button type="button" class="btn small" data-act="savedir">指令を保存</button></details>
+      <details class="sim-sec"${s.deck ? ' open' : ''}><summary>ネットリスト（LTspice の .net・ngspice の .cir）${s.useDeck ? '<span class="muted sum-note">これで計算中</span>' : ''}</summary><p class="note">LTspice の「View → SPICE Netlist」を保存したファイル（.net）や ngspice の .cir を読み込むと、回路図の代わりにそれで計算します。.lib・.include のファイルは読めないので、中身を上のライブラリに貼ってください。</p>
+        ${s.deck ? `<p class="note"><b>${esc(s.deckName || 'ネットリスト')}</b>（${s.deck.split(/\n/).length} 行）</p><label class="field check"><input type="checkbox" data-deck="use" ${s.useDeck ? 'checked' : ''}> このネットリストで計算する（外すと回路図で計算）</label>` : ''}
+        <div class="chips"><button type="button" class="btn small" data-act="deckload">ネットリストを読み込む</button>${s.deck ? '<button type="button" class="btn small" data-act="deckclear">消す</button>' : ''}</div></details>
       <p class="note">計算は端末の中だけで行います（SPICE と同じ修正節点解析・ニュートン法・台形則）。モデルは近似なので、実機・データシートで確かめてください。</p>
     </div>`;
     if (st.filter) applyFilter();
@@ -344,11 +399,11 @@ export function createSimView(ctx) {
 
   function exportCsv() {
     const r = st.result;
-    if (!r || r.op) return;
+    if (!r || r.op || r.tf) return;
     const series = seriesOf(r);
     if (!series.length) return;
     const xs = series[0].x;
-    const head = [r.ac || st.fft ? 'freq_Hz' : r.dc ? r.dc.src : 'time_s', ...series.map((t) => t.name)];
+    const head = [r.ac || r.noise || st.fft ? 'freq_Hz' : r.dc ? r.dc.src : 'time_s', ...series.map((t) => t.name)];
     const lines = [head.join(',')];
     for (let i = 0; i < xs.length; i++) lines.push([xs[i], ...series.map((t) => valueAt(t.x, t.y, xs[i]))].map((v) => (typeof v === 'number' ? v.toPrecision(8) : v)).join(','));
     ctx.download(`${P().name}-sim-${r.type}.csv`, lines.join('\n') + '\n', 'text/csv');
@@ -368,9 +423,39 @@ export function createSimView(ctx) {
       case 'run': await run(); break;
       case 'addsrc': await editSource(null); break;
       case 'spice': {
-        try { ctx.download(`${P().name}.cir`, exportSpice(P(), { version: ctx.version }), 'text/plain'); ctx.toast('SPICE ネットリストを書き出しました（ngspice・KiCad の回路シミュレータで読めます）'); } catch (e) { ctx.toast(e.message, true); }
+        const hasRaw = st.result && !st.result.tf;
+        const kind = await ctx.ask('SPICE 書出', `<p class="note">ngspice（KiCad の回路シミュレータ）と LTspice のネットリスト、計算した波形（raw）を書き出せます。</p>`,
+          [{ label: 'キャンセル', value: '' }, { label: 'ngspice（.cir）', value: 'ngspice' }, { label: 'LTspice（.net）', value: 'ltspice' }, ...(hasRaw ? [{ label: '波形（.raw）', value: 'raw' }] : [])]);
+        if (!kind) break;
+        try {
+          if (kind === 'raw') {
+            ctx.download(`${P().name}-${st.result.type}.raw`, writeRaw(st.result, { title: `Pocket EDA ${ctx.version}: ${P().name}` }), 'text/plain');
+            ctx.toast(`波形を raw（ASCII）で書き出しました${st.result.stepRuns ? '（.step は 1 つ目の組だけ）' : ''}`);
+          } else {
+            ctx.download(`${P().name}.${kind === 'ltspice' ? 'net' : 'cir'}`, exportNetlist(P(), { version: ctx.version, dialect: kind, netlist: ctx.getNetlist() }), 'text/plain');
+            ctx.toast(kind === 'ltspice' ? 'LTspice のネットリストを書き出しました（LTspice の「File → Open」で .net を開いて実行できます）' : 'SPICE ネットリストを書き出しました（ngspice・KiCad の回路シミュレータで読めます）');
+          }
+        } catch (e) { ctx.toast(e.message, true); }
         break;
       }
+      case 'savedir': {
+        const txt = ctx.root.querySelector('.sim-dir').value;
+        try { readDirectives({ ...S(), directives: txt, useDeck: false }); save((sim) => { sim.directives = txt; }, 'sim:directives'); ctx.toast('SPICE 指令を保存しました'); } catch (e) { ctx.toast(e.message, true); }
+        render();
+        break;
+      }
+      case 'deckload': {
+        const file = await ctx.pickFile?.('.net,.cir,.sp,.spi,.spice,.ckt,.txt');
+        if (!file) break;
+        const text = await file.text();
+        try { parseSpice(text); } catch (e) { ctx.toast(`読み込めません: ${e.message}`, true); break; }
+        save((sim) => { sim.deck = text; sim.deckName = file.name; sim.useDeck = true; }, 'sim:deck');
+        st.result = null;
+        ctx.toast(`${file.name} を読み込みました。このネットリストで計算します`);
+        render();
+        break;
+      }
+      case 'deckclear': save((sim) => { sim.deck = ''; sim.deckName = ''; sim.useDeck = false; }, 'sim:deck'); st.result = null; render(); break;
       case 'savelib': {
         const txt = ctx.root.querySelector('.sim-lib').value;
         try { buildCircuit({ ...P(), sim: { ...S(), lib: txt } }, { netlist: ctx.getNetlist() }); save((sim) => { sim.lib = txt; }); ctx.toast('ライブラリを保存しました'); } catch (e) { ctx.toast(e.message, true); }
@@ -496,6 +581,7 @@ export function createSimView(ctx) {
 
   function onInput(ev) {
     const t = ev.target;
+    if (t.dataset.deck === 'use') { save((sim) => { sim.useDeck = t.checked; }, 'sim:deck'); st.result = null; render(); return; }
     if (t.dataset.an) {
       const [k, sub] = t.dataset.an.split('.');
       const v = t.type === 'checkbox' ? t.checked : t.value;

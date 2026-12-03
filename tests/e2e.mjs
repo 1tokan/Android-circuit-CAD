@@ -35,10 +35,10 @@ await step('全段階の機能が有効（未実装の段階なし。シミュ�
   assert.equal(await page.locator('#ws-nav button[aria-current="page"]').getAttribute('data-ws'), 'output');
   assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   for (const id of ['gerber', 'bom', 'cpl']) assert.ok(await page.locator(`#toolbar .tool[data-tool="${id}"]`).isEnabled(), id);
-  // 未実装の段階は無い。回路シミュレーションだけ「一部実装」（未実装の解析・素子を説明に書く）
+  // 未実装の段階は無い。回路シミュレーションと KiCad 読み込みが「一部実装」（未実装の所を説明に書く）
   assert.equal(await page.locator('#module-status .badge.planned').count(), 0);
-  assert.equal(await page.locator('#module-status .badge.partial').count(), 1);
-  assert.match(await page.locator('#module-status').textContent(), /回路シミュレーション.*未実装: 雑音解析/);
+  assert.equal(await page.locator('#module-status .badge.partial').count(), 2);
+  assert.match(await page.locator('#module-status').textContent(), /回路シミュレーション.*未実装: LTspice の \.asc/);
   assert.equal(await page.locator('#ws-nav .badge').count(), 1);
   assert.equal(await page.locator('#ws-nav button[data-ws="sim"] .badge.partial').count(), 1);
   await page.locator('#ws-nav button[data-ws="schematic"]').click();

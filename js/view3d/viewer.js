@@ -148,7 +148,25 @@ function buildPart(f, t) {
 /**
  * @param o { root, project, pcb, onClose }
  */
+let shared = null;
+/** 1 つの WebGLRenderer を使い回す（失われていたら作り直す。作れなければ null） */
+function sharedRenderer() {
+  if (shared && !shared.getContext().isContextLost()) return shared;
+  if (shared) { try { shared.dispose(); } catch { /* 失われたコンテキスト */ } shared = null; }
+  try {
+    shared = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  } catch {
+    shared = null;
+    return null;
+  }
+  // 失われたら既定の動き（復帰しない）を止めて、復帰を待つ
+  shared.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  return shared;
+}
+
 export async function openViewer3d({ root, project, pcb, onClose }) {
+  // 前の表示が閉じられずに残っていれば、描画を止めてから（同じ renderer を使うので）
+  if (root._viewer) { try { root._viewer.close(true); } catch { /* 済み */ } root._viewer = null; }
   const fab = project.board?.fab || {};
   const plot = buildPlot(project, pcb);
   const b = plot.board;
@@ -163,11 +181,9 @@ export async function openViewer3d({ root, project, pcb, onClose }) {
     </div>
     <p class="v3d-note note">1本指で回転・2本指で拡大と移動（「裏」は基板を上下に裏返した向き）。部品は寸法から作った簡易形状です（実物の3Dモデルではありません）。色はレジスト ${esc(fab.maskColor || 'green')}・表面処理 ${esc(fab.finish || '')}。</p>`;
   const host = root.querySelector('.v3d-canvas');
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  } catch (e) {
-    host.innerHTML = '<p class="err">この端末では 3D 表示（WebGL）が使えません。</p>';
+  const renderer = sharedRenderer();
+  if (!renderer) {
+    host.innerHTML = '<p class="err">3D 表示（WebGL）を始められませんでした。アプリを閉じて開き直すと使えることがあります（端末の WebView が、この画面での WebGL を止めています）。</p>';
     root.querySelector('[data-close]').onclick = () => onClose();
     return null;
   }
@@ -233,16 +249,21 @@ export async function openViewer3d({ root, project, pcb, onClose }) {
   resize();
   loop();
 
-  const close = () => {
+  const close = (silent = false) => {
+    if (close.done) return;
+    close.done = true;
     cancelAnimationFrame(frame);
     ro.disconnect();
     controls.dispose();
-    scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material?.map) o.material.map.dispose(); });
-    renderer.dispose();
-    renderer.forceContextLoss?.();
-    onClose();
+    scene.traverse((o) => { o.geometry?.dispose?.(); const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []; for (const m of ms) { m.map?.dispose?.(); m.dispose?.(); } });
+    renderer.renderLists?.dispose?.();
+    // 描画の器（WebGL のコンテキスト）は次に開くときに使い回す。毎回捨てる（forceContextLoss）と、
+    // Chrome・WebView が「ページがコンテキストを失わせた」と数えて WebGL を止める（0.15.0 のログ）
+    renderer.domElement.remove();
+    if (root._viewer === api) root._viewer = null;
+    if (!silent) onClose();
   };
-  root.querySelector('[data-close]').onclick = close;
+  root.querySelector('[data-close]').onclick = () => close();
   root.querySelectorAll('[data-view]').forEach((btn) => {
     btn.onclick = () => {
       current = btn.dataset.view; views[current]();

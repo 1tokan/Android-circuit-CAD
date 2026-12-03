@@ -129,7 +129,7 @@ await step('動作点: 表にネットの電圧と部品の電流が出る', asy
   assert.match(txt, /ネットの電圧/); assert.match(txt, /V\(\+5V_SYS\)/); assert.match(txt, /Q1.*Vgs/);
 });
 
-await step('AC: DAC の出力の RC（470Ω・2.2nF）の −3dB が約 154kHz', async () => {
+await step('AC: DAC の出力の RC（33kΩ・220pF）の −3dB が約 22kHz', async () => {
   await page.locator('#sim-view [data-type="ac"]').click();
   await page.locator('[data-an="ac.fstop"]').fill('10M'); await page.locator('[data-an="ac.fstop"]').dispatchEvent('change');
   await page.evaluate(() => window.pocketEDA.mutateProject((p) => { p.sim.probes = ['V(LINE_L)']; }, 'sim'));
@@ -140,9 +140,29 @@ await step('AC: DAC の出力の RC（470Ω・2.2nF）の −3dB が約 154kHz',
     const m = r.ac.re[i].map((x, k) => Math.hypot(x, r.ac.im[i][k]));
     return r.ac.f[m.findIndex((v) => v < Math.SQRT1_2)];
   });
-  const fc = 1 / (2 * Math.PI * 470 * 2.2e-9);
+  const fc = 1 / (2 * Math.PI * 33e3 * 220e-12);
   assert.ok(f3 > fc * 0.85 && f3 < fc * 1.3, `${f3} / ${fc}`);
   assert.match(await page.locator('#sim-view').textContent(), /−3dB の周波数/);
+});
+
+await step('LTspice 互換: 雑音解析・SPICE 指令（.step・.meas）・書き出しの選択', async () => {
+  await page.evaluate(() => window.pocketEDA.mutateProject((p) => {
+    p.sim.analysis.noise = { out: 'LINE_L', ref: '', src: 'VDAC', scale: 'dec', points: '5', fstart: '20', fstop: '20k' };
+    p.sim.directives = '.step VBUS_IN list 4.5 5\n.meas NOISE n1k FIND V(onoise) AT=1k';
+  }, 'sim'));
+  await page.locator('#sim-view [data-type="noise"]').click();
+  await tool('run');
+  await page.waitForSelector('#sim-view .sim-plot');
+  const txt = await page.locator('#sim-view').textContent();
+  assert.match(txt, /雑音の合計/); assert.match(txt, /雑音の内訳/); assert.match(txt, /\.step 2 通り/); assert.match(txt, /n1k/);
+  const n = await page.evaluate(() => window.pocketEDA.state.simView.result().meas[0].value);
+  assert.ok(n > 1e-9 && n < 1e-6, `1kHz の雑音密度 ${n}`);
+  await page.locator('#sim-view [data-act="spice"]').click();
+  await page.waitForSelector('#dialog[open]');
+  const btns = await page.locator('#dialog-actions button').allTextContents();
+  assert.ok(btns.some((b) => /LTspice/.test(b)) && btns.some((b) => /raw/.test(b)), btns.join(','));
+  await page.locator('#dialog-actions button', { hasText: 'キャンセル' }).click();
+  await page.evaluate(() => window.pocketEDA.mutateProject((p) => { p.sim.directives = ''; p.sim.analysis.type = 'ac'; }, 'sim'));
 });
 
 await step('部品のモデル: Q1 は AO3401A。計算から外すと表に「外す」', async () => {

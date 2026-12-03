@@ -141,9 +141,9 @@ test('Viewport: 倍率は上下限内', () => {
 test('未実装モジュールは ready と表示されない', () => {
   const ready = MODULES.filter((m) => m.status === 'ready').map((m) => m.id);
   assert.deepEqual(ready, ['project', 'schematic', 'library', 'lcsc', 'netlist', 'pcb', 'erc', 'drc', 'signal', 'gerber', 'bomcpl', 'interboard', 'kicad'], '第7段階までのモジュールと基板どうしの接続の審査が ready');
-  // 回路シミュレーションは一部実装（雑音解析・極零・B 素子などは未実装）
+  // 回路シミュレーションは一部実装（.asc の読み込み・極零・JFET などは未実装）
   assert.equal(MODULES.find((m) => m.id === 'sim').status, 'partial');
-  assert.match(MODULES.find((m) => m.id === 'sim').note, /未実装: 雑音解析/);
+  assert.match(MODULES.find((m) => m.id === 'sim').note, /未実装: LTspice の .asc/);
   const expect = { schematic: 'ready', parts: 'ready', pcb: 'ready', check: 'ready', output: 'ready', sim: 'partial' };
   for (const ws of WORKSPACES) assert.equal(workspaceStatus(ws), expect[ws.id], ws.id);
 });

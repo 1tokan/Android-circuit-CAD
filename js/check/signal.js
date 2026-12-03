@@ -242,7 +242,11 @@ export function runSignals(project, pcb = null) {
       const t = trace(nets[0], J.ref);
       const dev = t.ends.filter((e) => e.role?.sig === 'usb' && isIc(e.comp));
       const esd = (netPins.get(nets[0]) || []).filter((p) => kbOf(p.comp)?.passThrough || (p.comp.kind === 'diode'));
-      if (!dev.length) { notes.push('error'); add('error', 'usb_link', `USB の D${pol}（${nets[0]}）が USB の信号を受ける IC につながっていません`, [J.ref]); continue; }
+      if (!dev.length) {
+        const conn = t.ends.find((e) => e.comp.kind === 'connector' && e.ref !== J.ref) || (netPins.get(nets[0]) || []).find((q) => q.comp.kind === 'connector' && q.ref !== J.ref);
+        if (conn) { add('info', 'usb_link', `USB の D${pol}（${nets[0]}）はコネクタ ${conn.ref} から別の基板へ（「基板どうしの接続」で確かめます）`, [J.ref, conn.ref]); continue; }
+        notes.push('error'); add('error', 'usb_link', `USB の D${pol}（${nets[0]}）が USB の信号を受ける IC につながっていません`, [J.ref]); continue;
+      }
       for (const d of dev) {
         if (d.role.pol !== pol) { notes.push('error'); add('error', 'usb_swap', `USB の D+ と D− が入れ替わっています: ${J.ref} の D${pol} → ${d.ref} の ${d.name}`, [J.ref, d.ref]); }
         else { usbDevice = usbDevice || d.comp; }
@@ -293,7 +297,12 @@ export function runSignals(project, pcb = null) {
       for (const q of here) if (q.ref !== R.ref && q.role?.sig === 'i2s' && q.role.role !== role && rx.includes(q.comp)) { notes.push('error'); add('error', 'i2s_role', `${R.ref}.${p.name} と ${q.ref}.${q.name} が同じネット ${p.net}（役割が違う: ${role.toUpperCase()} と ${q.role.role.toUpperCase()}）`, [R.ref, q.ref]); }
       const t = trace(p.net, R.ref, { maxDepth: 2 });
       const dr = t.ends.filter((e) => isIc(e.comp) && !rx.includes(e.comp));
-      if (!dr.length) { notes.push('error'); add('error', 'i2s_driver', `${R.ref}.${p.name}（${p.net}）を駆動する IC がありません`, [R.ref]); continue; }
+      if (!dr.length) {
+        // 2 枚に分けた基板: 駆動する IC は別の基板にあり、コネクタから入ってくる（基板どうしの接続の審査で確かめる）
+        const conn = t.ends.find((e) => e.comp.kind === 'connector') || (netPins.get(p.net) || []).find((q) => q.comp.kind === 'connector');
+        if (conn) { add('info', 'i2s_driver', `${R.ref}.${p.name}（${p.net}）はコネクタ ${conn.ref} から入る（駆動する IC は別の基板。「基板どうしの接続」で確かめます）`, [R.ref, conn.ref]); continue; }
+        notes.push('error'); add('error', 'i2s_driver', `${R.ref}.${p.name}（${p.net}）を駆動する IC がありません`, [R.ref]); continue;
+      }
       if (dr.length > 1) { notes.push('warning'); add('warning', 'i2s_driver', `${R.ref}.${p.name}（${p.net}）を複数の IC（${dr.map((d) => d.ref).join('、')}）が駆動しています`, [R.ref]); }
       drivers[role] = dr[0];
       const k = `${dr[0].ref}.${dr[0].num}`;
