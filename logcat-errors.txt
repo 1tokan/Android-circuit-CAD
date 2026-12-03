@@ -1,0 +1,1 @@
+12-03 07:14:43.110  3994  3994 E chromium: [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/jp.tokan.pocketeda/cache/WebView/Crashpad: No such file or directory (2)
