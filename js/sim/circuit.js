@@ -28,7 +28,7 @@ export function defaultSim() {
       type: 'tran',
       dc: { src: '', start: '0', stop: '5', step: '0.05', src2: '', start2: '', stop2: '', step2: '' },
       ac: { scale: 'dec', points: '20', fstart: '10', fstop: '1Meg' },
-      tran: { tstep: '10u', tstop: '10m', tstart: '0', tmax: '', uic: false },
+      tran: { tstep: '10u', tstop: '10m', tstart: '0', tmax: '', uic: false, startup: false },
       noise: { out: '', ref: '', src: '', scale: 'dec', points: '10', fstart: '10', fstop: '100k' },
       tf: { out: '', ref: '', src: '' },
     },
@@ -36,6 +36,7 @@ export function defaultSim() {
     models: {},
     lib: '',
     directives: '',
+    traces: [],
     deck: '',
     deckName: '',
     useDeck: false,
@@ -53,6 +54,7 @@ export function simSettings(project) {
     models: s.models && typeof s.models === 'object' ? s.models : {},
     lib: typeof s.lib === 'string' ? s.lib : '',
     directives: typeof s.directives === 'string' ? s.directives : '',
+    traces: Array.isArray(s.traces) ? s.traces.filter((x) => typeof x === 'string') : [],
     deck: typeof s.deck === 'string' ? s.deck : '',
     deckName: typeof s.deckName === 'string' ? s.deckName : '',
     useDeck: !!s.useDeck && typeof s.deck === 'string' && !!s.deck.trim(),
@@ -143,9 +145,10 @@ function buildCircuitInner(project, opt) {
         // 展開は spice.js と同じ（VDMOS の直列抵抗なども付く）
         const one = m.type === 'd' ? { type: 'D', name: c.ref, n: [nodes[0], nodes[1]], modelName: name, area: 1 }
           : m.type === 'npn' || m.type === 'pnp' ? { type: 'Q', name: c.ref, n: nodes.slice(0, 3), modelName: name }
+            : m.type === 'njf' || m.type === 'pjf' ? { type: 'J', name: c.ref, n: nodes.slice(0, 3), modelName: name, area: 1 }
             : ['nmos', 'pmos', 'vdmos'].includes(m.type) ? { type: 'M', name: c.ref, n: [nodes[0], nodes[1], nodes[2], nodes[2]], modelName: name, W: 1, L: 1 }
               : null;
-        if (!one) throw new SimError(`.model ${name}（${m.type.toUpperCase()}）は部品に割り当てられません（D・NPN・PNP・NMOS・PMOS・VDMOS）`);
+        if (!one) throw new SimError(`.model ${name}（${m.type.toUpperCase()}）は部品に割り当てられません（D・NPN・PNP・NMOS・PMOS・VDMOS・NJF・PJF）`);
         elements.push(...flatten({ elements: [one], models: new Map(lib.models), subckts: new Map(lib.subckts) }));
         row.model = `.model ${name}（${m.type.toUpperCase()}）`;
         continue;
@@ -449,7 +452,7 @@ export function analysisLine(a) {
   if (a.type === 'ac') return `.ac ${a.ac.scale} ${a.ac.points} ${a.ac.fstart} ${a.ac.fstop}`;
   if (a.type === 'noise') return `.noise V(${a.noise.out}${a.noise.ref ? `,${a.noise.ref}` : ''}) ${a.noise.src} ${a.noise.scale} ${a.noise.points} ${a.noise.fstart} ${a.noise.fstop}`;
   if (a.type === 'tf') return `.tf V(${a.tf.out}${a.tf.ref ? `,${a.tf.ref}` : ''}) ${a.tf.src}`;
-  return `.tran ${a.tran.tstep} ${a.tran.tstop} ${a.tran.tstart || 0}${a.tran.tmax ? ` ${a.tran.tmax}` : ''}${a.tran.uic ? ' uic' : ''}`;
+  return `.tran ${a.tran.tstep} ${a.tran.tstop} ${a.tran.tstart || 0}${a.tran.tmax ? ` ${a.tran.tmax}` : ''}${a.tran.uic ? ' uic' : ''}${a.tran.startup ? ' startup' : ''}`;
 }
 
 /** SPICE の解析の文の数を ngspice 用に（SI の M → Meg） */
@@ -471,19 +474,21 @@ export function exportSpice(project, { version = '' } = {}) {
 /** 解析の値の並び（数に直す） */
 export function analysisParams(a) {
   const n = (t, what) => { const v = parseValue(t); if (!Number.isFinite(v)) throw new SimError(`${what}「${t}」を数として読めません`); return v; };
+  const list = (t) => String(t).split(/\s+/).filter(Boolean).map((x) => n(x, 'list の値'));
+  const freqs = (x) => { if (x.scale !== 'list') return freqList(x.scale, n(x.points, '点の数'), n(x.fstart, '開始周波数'), n(x.fstop, '終了周波数')); const f = list(x.list); if (!f.length || f.some((v) => !(v > 0))) throw new SimError('周波数の list は 0 より大きい値を並べてください'); return f; };
   if (a.type === 'dc') {
-    const values = sweepList(n(a.dc.start, '開始'), n(a.dc.stop, '終了'), n(a.dc.step, '刻み'));
+    const values = a.dc.scale === 'list' ? list(a.dc.list) : a.dc.scale === 'dec' || a.dc.scale === 'oct' ? freqList(a.dc.scale, n(a.dc.step, '点の数'), n(a.dc.start, '開始'), n(a.dc.stop, '終了')) : sweepList(n(a.dc.start, '開始'), n(a.dc.stop, '終了'), n(a.dc.step, '刻み'));
     if (a.dc.src2 && ![a.dc.start2, a.dc.stop2, a.dc.step2].every((x) => String(x ?? '').trim())) throw new SimError(`2 つ目の信号源 ${a.dc.src2} を選んだときは、2 つ目の開始・終了・刻みも入れてください（使わないなら 2 つ目を「（選ぶ）」に戻す）`);
     const values2 = a.dc.src2 ? sweepList(n(a.dc.start2, '2 つ目の開始'), n(a.dc.stop2, '2 つ目の終了'), n(a.dc.step2, '2 つ目の刻み')) : [null];
     if (values.length * values2.length > 200000) throw new SimError('点の数が多すぎます');
     return { values, values2 };
   }
-  if (a.type === 'ac') return { freqs: freqList(a.ac.scale, n(a.ac.points, '点の数'), n(a.ac.fstart, '開始周波数'), n(a.ac.fstop, '終了周波数')) };
-  if (a.type === 'noise') return { freqs: freqList(a.noise.scale, n(a.noise.points, '点の数'), n(a.noise.fstart, '開始周波数'), n(a.noise.fstop, '終了周波数')) };
+  if (a.type === 'ac') return { freqs: freqs(a.ac) };
+  if (a.type === 'noise') return { freqs: freqs(a.noise) };
   if (a.type === 'tran') {
     const tstep = n(a.tran.tstep, '刻み'), tstop = n(a.tran.tstop, '終了時刻');
     if (tstop / tstep > 1e6) throw new SimError('終了時刻 ÷ 刻み が 100 万を超えています');
-    return { tstep, tstop, tstart: a.tran.tstart ? n(a.tran.tstart, '記録の開始') : 0, tmax: a.tran.tmax ? n(a.tran.tmax, '最大の刻み') : undefined, uic: !!a.tran.uic };
+    return { tstep, tstop, tstart: a.tran.tstart ? n(a.tran.tstart, '記録の開始') : 0, tmax: a.tran.tmax ? n(a.tran.tmax, '最大の刻み') : undefined, uic: !!a.tran.uic, startup: !!a.tran.startup };
   }
   return {};
 }

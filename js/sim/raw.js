@@ -47,3 +47,32 @@ export function writeRaw(r, opt = {}) {
   }
   return out.join('\n') + '\n';
 }
+
+/**
+ * 過渡の波形を WAV に（.wave と同じ: ±1V・±1A がフルスケール、超えた所は頭打ち。Δt は等間隔に直線で補間）
+ * @param w { bits: 8|16|24|32, rate, signals: ['V(L)', …] }
+ * @returns Uint8Array
+ */
+export function writeWav(r, w, stepIndex = 0) {
+  const run = r.stepRuns ? r.stepRuns[stepIndex] : r, t = run.tran.t;
+  const cols = w.signals.map((s) => { const i = run.names.findIndex((n) => n.toLowerCase() === s.replace(/\s+/g, '').toLowerCase()); if (i < 0) throw new Error(`.wave: 信号 ${s} が結果にありません`); return run.tran.y[i]; });
+  if (!cols.length) throw new Error('.wave の信号がありません（V(ノード) か I(部品)）');
+  const by = w.bits / 8, n = Math.floor((t[t.length - 1] - t[0]) * w.rate + 1e-9) + 1, size = n * by * cols.length;
+  if (size > 200e6) throw new Error('WAV が大きすぎます（200MB まで）');
+  const b = new Uint8Array(44 + size), d = new DataView(b.buffer);
+  const str = (at, s) => [...s].forEach((c, i) => { b[at + i] = c.charCodeAt(0); });
+  str(0, 'RIFF'); d.setUint32(4, 36 + size, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, cols.length, true);
+  d.setUint32(24, w.rate, true); d.setUint32(28, w.rate * by * cols.length, true); d.setUint16(32, by * cols.length, true); d.setUint16(34, w.bits, true); str(36, 'data'); d.setUint32(40, size, true);
+  const full = 2 ** (w.bits - 1);
+  for (let k = 0, j = 0, at = 44; k < n; k++) {
+    const x = t[0] + k / w.rate;
+    while (j < t.length - 2 && t[j + 1] < x) j++;
+    const u = t.length < 2 ? 0 : Math.min(1, Math.max(0, (x - t[j]) / (t[j + 1] - t[j] || 1)));
+    for (const y of cols) {
+      const v = Math.max(-full, Math.min(full - 1, Math.round((t.length < 2 ? y[0] : y[j] + u * (y[j + 1] - y[j])) * full)));
+      if (by === 1) b[at] = v + 128; else for (let q = 0; q < by; q++) b[at + q] = (v >> (8 * q)) & 255;
+      at += by;
+    }
+  }
+  return b;
+}

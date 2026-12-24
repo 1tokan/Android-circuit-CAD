@@ -1,10 +1,10 @@
-# HANDOFF — Pocket EDA（2026-12-24、0.16.0 / build 44）
+# HANDOFF — Pocket EDA（2026-12-25、0.17.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- main = 0.16.0（135285b）。CI（APK・実機テスト API 30/34/35）成功、APK は apk ブランチ。単体テスト 228 件成功（2026-12-24 に確認）
+- main = 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 240 件・ngspice との照合が成功
 - 動く: 回路図 → PCB → 自動配線 → ERC/DRC → Gerber/BOM/CPL、KiCad 書き出し、Claude での回路設計、3D、在庫確認、信号経路・基板どうしの接続の審査
 - 一部だけ（registry.js の status: partial）: `sim`（LTspice 互換のシミュレーション）、`kicadin`（KiCad 読み込み）。できないことは各 note に書いてある
 - サンプル USB DAC アンプ（60×34mm・4 層）: ERC・DRC・KiCad 7.0.11 の DRC とも誤り 0（0.16.0 の出荷時の記録）
@@ -20,7 +20,7 @@
    - 完了条件: tests/kicad-import.test.mjs に試験を足し、`node tests/tools/kicad-import-verify.mjs` で KiCad と照合、registry の note を直す
 2. 大きな基板の DRC が遅い（KiCad デモ video で約 2 分半）: js/check/drc.js
 3. 基板どうしの審査の残り: 電圧レベル・電流とコネクタの定格・差動（js/check/interboard.js）
-4. シミュレータの残り: 極零・感度・1/f 雑音・JFET・伝送線路など（js/sim/）。.asc の読み込みは照合手段が無いので後回し
+4. シミュレータの残り（js/sim/。一覧は registry.js の `sim` の note の「未実装」）: 損失のある線路 O・U、SAMPLEHOLD・COUNTER などの A 素子、非線形の L（Flux・Chan）、IGBT。.asc を Pocket EDA の回路図にする変換は js/sim/asc.js を土台に。極零・感度は LTspice に無いので対象外
 
 ## 利用者の返事待ち
 - docs/SIM_TEST.md の手順での実機確認の結果
@@ -30,5 +30,5 @@
 ## 環境の注意
 - jlcsearch はシェルから届かない。`gh pr`・`gh issue` は不可（`gh api repos/…` を使う）
 - 実機テストは API 34 が不安定。ship.sh が 1 回だけ再実行する
-- このメモは枝 handoff-20261224 にだけある（main は 0.16.0 のまま）。次の作業はこの枝から続け、出荷のときに main へ入れる
+- LTspice との照合: `node tests/tools/sim-ngspice-lt.mjs`、`node tests/tools/asc-verify.mjs <フォルダ>`（組は github の nunobrum/spicelib の examples/testfiles）。LTspice の実物の波形とは比べていない
 - 版ごとの経緯: https://claude.ai/artifact/G5DQrYDukJjYSQPjXi27qm （普段は読まない。「push 待ち」の記述は古く、実際は済み）

@@ -102,3 +102,16 @@ export function builtinChoices(kind) {
   if (!lib) return [];
   return Object.entries(lib).filter(([, v]) => !v.alias && (kind !== 'npn' || v.m.type === 'npn') && (kind !== 'pnp' || v.m.type === 'pnp') && (kind !== 'nmos' || v.m.type === 'nmos') && (kind !== 'pmos' || v.m.type === 'pmos')).map(([k, v]) => ({ key: k, label: v.label }));
 }
+
+/** LTspice の UniversalOpamp（level.1〜3）の代わり。中身は Pocket EDA のもの: 利得帯域・スルーレート・電流制限・電源での飽和・入力換算雑音 */
+export const UNIVERSAL_OPAMP = `* universal
+.subckt level2 inp inn vcc vee out Avol=1Meg GBW=10Meg Slew=10Meg Ilimit=25m Rail=0 Vos=0 En=0 Enk=0 In=0 Ink=0 Rin=500Meg Phimargin=45 Iq=0
+.param cc=1n g={2*pi*GBW*cc}
+A1 inn inp 0 0 0 0 x 0 OTA g={g} Iout={Slew*cc} Rout={Avol/g} Cout={cc} ref={Vos} en={En} enk={Enk} in={In} ink={Ink} Vhigh=1e308 Vlow=-1e308
+B1 y 0 V=uplim(dnlim(V(x),V(vee)+{Rail},10m),V(vcc)-{Rail},10m)
+B2 x 0 I=(V(x)-V(y))*{100*Slew*cc}
+B3 y out I={Ilimit}*tanh(V(y,out)/{Ilimit})
+R1 inp inn {Rin} noiseless
+.ends
+.end`;
+export const UNIVERSAL_RE = /^level\.?[123][ab]?$/i;

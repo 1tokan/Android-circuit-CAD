@@ -28,7 +28,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.17.0';
 
 const state = {
   project: null,
@@ -1018,11 +1018,11 @@ async function boot() {
     log: (kind, msg, data) => alog(kind, msg, data),
     ask, toast, download,
     // LTspice・ngspice のネットリスト（.net・.cir）を読む
-    pickFile: (accept) => new Promise((resolve) => {
+    pickFiles: () => new Promise((resolve) => {
       const inp = document.createElement('input');
-      inp.type = 'file'; inp.hidden = true; if (accept) inp.accept = accept;
-      inp.onchange = () => { resolve(inp.files[0] || null); inp.remove(); };
-      inp.addEventListener('cancel', () => { resolve(null); inp.remove(); });
+      inp.type = 'file'; inp.hidden = true; inp.multiple = true; // .asc・.asy は種類が決まっていないので絞らない（端末で選べなくなる）
+      inp.onchange = () => { resolve([...inp.files]); inp.remove(); };
+      inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
       document.body.append(inp);
       inp.click();
     }),

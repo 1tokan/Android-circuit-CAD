@@ -7,7 +7,7 @@
 // .four 周波数 [高調波の数=9] [周期の数=1] V(…) …（最後の周期から。THD も）
 // .step [lin|dec|oct] param 名前 開始 終了 刻み | param 名前 list 値… | 電源名 … | 部品名 …（Pocket EDA の追加）| temp …
 
-import { compileExpr, ExprError } from './expr.js';
+import { compileComplex, compileExpr, ExprError } from './expr.js';
 import { parseValue } from './units.js';
 
 export class MeasError extends Error {}
@@ -110,7 +110,8 @@ function parseTrigTarg(s) {
   const k = topLevel(s, /^(trig|targ)\b/i);
   const part = (kw) => { const i = k.findIndex((x) => x.kw === kw); if (i < 0) return null; return s.slice(k[i].at + k[i].len, k[i + 1]?.at ?? s.length).trim(); };
   const one = (p, what) => {
-    if (!p) throw new MeasError(`${what} がありません`);
+    // LTspice: TRIG を省くと最初から、TARG を省くと最後まで
+    if (!p) return { at: what === 'TRIG' ? -Infinity : Infinity };
     // V(x) VAL=1 RISE=1 / V(x)=1 / AT=1m
     const at = p.match(/^at\s*=\s*(\S+)/i);
     if (at) return { at: numv(at[1], 'AT') };
@@ -140,7 +141,7 @@ export function dataset(r) {
 }
 
 /** 式を点ごとの値の並びにする */
-function series(ds, expr, scope) {
+export function series(ds, expr, scope) {
   let c;
   try { c = compileExpr(expr, scope); } catch (e) { throw new MeasError(`式 ${expr}: ${e.message}`); }
   const idx = new Map(ds.names.map((n, i) => [n.toLowerCase(), i]));
@@ -173,6 +174,35 @@ function series(ds, expr, scope) {
     try { out[k] = c.eval(env); } catch (e) { throw new MeasError(e instanceof ExprError ? e.message : String(e.message || e)); }
   }
   return out;
+}
+
+/**
+ * 式の波形（LTspice の Add Trace）: 結果の信号の並びに「=式」の列を足す。AC は複素数で計算する
+ * @returns 誤りの並び [{ expr, message }]
+ */
+export function addTraces(r, exprs, scope = {}) {
+  const errors = [];
+  for (const run of r.stepRuns || [r]) {
+    const ds = dataset(run);
+    if (!ds || ds.kind === 'op' || ds.kind === 'noise') continue;
+    for (const expr of exprs) {
+      const name = `=${expr}`;
+      if (run.names.includes(name)) continue;
+      try {
+        if (ds.kind !== 'ac') { const y = series(ds, expr, scope); run.names.push(name); (run.tran || run.dc).y.push(y); continue; }
+        const c = compileComplex(expr, scope), idx = new Map(ds.names.map((n, i) => [n.toLowerCase(), i]));
+        const col = (k) => { const i = idx.get(k.toLowerCase()); if (i == null) throw new MeasError(`信号 ${k} が結果にありません`); return i; };
+        const node = (n, k) => { if (n === '0' || /^gnd$/i.test(n)) return [0, 0]; const i = col(`V(${n})`); return [ds.y[i][k], ds.yi[i][k]]; };
+        const re = [], im = [];
+        ds.x.forEach((f, k) => {
+          const v = c.eval({ freq: f, v: (a, b) => { const p = node(a, k), q = node(b, k); return [p[0] - q[0], p[1] - q[1]]; }, i: (n) => { const i = col(`I(${n})`); return [ds.y[i][k], ds.yi[i][k]]; } });
+          re.push(v[0]); im.push(v[1]);
+        });
+        run.names.push(name); run.ac.re.push(re); run.ac.im.push(im);
+      } catch (e) { errors.push({ expr, message: e.message }); }
+    }
+  }
+  return errors;
 }
 
 const lerp = (x0, x1, y0, y1, x) => (x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
@@ -248,7 +278,7 @@ export function evalMeas(meas, ds, scope = {}) {
     }
     case 'when': { const x = condX(meas.when); return { name: meas.name, value: x, x }; }
     case 'trigtarg': {
-      const one = (t) => (t.at != null ? t.at : condX(t));
+      const one = (t) => (t.at == null ? condX(t) : t.at === -Infinity ? xs[0] : t.at === Infinity ? xs[xs.length - 1] : t.at);
       const a = one(meas.trig), b = one(meas.targ);
       if (!meas.expr) return { name: meas.name, value: b - a };
       meas = { ...meas, from: a, to: b };
@@ -257,7 +287,7 @@ export function evalMeas(meas, ds, scope = {}) {
     default: {
       // AVG などの範囲を TRIG/TARG で決める
       if (meas.trig && meas.targ && meas.kind !== 'trigtarg') {
-        const one = (t) => (t.at != null ? t.at : condX(t));
+        const one = (t) => (t.at == null ? condX(t) : t.at === -Infinity ? xs[0] : t.at === Infinity ? xs[xs.length - 1] : t.at);
         meas = { ...meas, from: one(meas.trig), to: one(meas.targ) };
         if (!Number.isFinite(meas.from) || !Number.isFinite(meas.to)) return { name: meas.name, value: NaN };
       }
@@ -351,9 +381,11 @@ export function parseStep(line) {
   if (/^param$/i.test(t[0])) { target = { kind: 'param', name: t[1] }; t = t.slice(2); }
   else if (/^temp$/i.test(t[0])) { target = { kind: 'temp', name: 'temp' }; t = t.slice(1); }
   else {
-    // LTspice: .step NPN 2N2222(VAF) … のモデルの値は扱わない
-    if (/\(/.test(t[0])) throw new MeasError(`.step: モデルの値（${t[0]}）は扱えません。.param と {式} で書いてください`);
-    target = { kind: 'name', name: t[0] }; t = t.slice(1);
+    // LTspice: .step NPN 2N2222(VAF) 50 100 25（種類 モデル(値)）
+    const md = t.slice(0, 2).join(' ').match(/^([a-z]+)\s+([^\s(]+)\(([a-z0-9_]+)\)$/i);
+    if (md) { target = { kind: 'model', name: `${md[2]}(${md[3].toUpperCase()})`, model: md[2].toLowerCase(), param: md[3].toUpperCase() }; t = t.slice(2); }
+    else if (/\(/.test(t[0])) throw new MeasError(`.step: モデルの値は「.step NPN 2N2222(VAF) 50 100 25」のように種類から書いてください`);
+    else { target = { kind: 'name', name: t[0] }; t = t.slice(1); }
   }
   if (!target.name) throw new MeasError(`.step の書き方が違います: ${line}`);
   let values;

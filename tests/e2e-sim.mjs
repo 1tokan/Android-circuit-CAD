@@ -186,5 +186,24 @@ await step('SPICE 書き出し: ngspice で読めるネットリスト', async (
   assert.match(text, /^\.end$/m);
 });
 
+await step('LTspice: .asc を選んで計算し、式の波形と群遅延を足せる', async () => {
+  const asc = 'Version 4\nSHEET 1 880 680\nWIRE 160 96 80 96\nWIRE 304 96 240 96\nWIRE 80 144 80 96\nWIRE 304 144 304 96\nWIRE 80 256 80 224\nWIRE 304 256 304 208\nWIRE 304 256 80 256\nFLAG 80 256 0\nFLAG 80 96 in\nFLAG 304 96 out\nSYMBOL voltage 80 128 R0\nSYMATTR InstName Vin\nSYMATTR Value AC 1\nSYMBOL res 144 112 R270\nSYMATTR InstName R1\nSYMATTR Value 1k\nSYMBOL cap 288 144 R0\nSYMATTR InstName C1\nSYMATTR Value 1u\nTEXT 0 296 Left 2 !.ac dec 10 1 10k\\n.net V(out) Vin Rin=50 Rout=50';
+  await page.locator('#sim-view details.sim-sec', { hasText: 'LTspice のファイルで計算' }).evaluate((d) => { d.open = true; });
+  const fc = page.waitForEvent('filechooser');
+  await page.click('#sim-view [data-act="deckload"]');
+  await (await fc).setFiles({ name: 'rc.asc', mimeType: 'application/octet-stream', buffer: Buffer.from(asc) });
+  await page.waitForFunction(() => window.pocketEDA.state.project.sim.deckName === 'rc.asc', null, { timeout: 5000 });
+  await page.click('#sim-view [data-act="run"]');
+  await page.waitForSelector('#sim-view .sim-plot', { timeout: 10000 });
+  await page.fill('#sim-view .sim-trace', 'V(in)/I(R1)');
+  await page.click('#sim-view [data-act="traceadd"]');
+  await page.waitForSelector('#sim-view .sim-panel[data-panel^="X"]', { timeout: 5000 });
+  assert.match(await page.locator('#sim-view').textContent(), /2 端子対（\.net）/);
+  await page.locator('#sim-view').screenshot({ path: `${OUT}/sim-ltspice.png` });
+  await page.click('#sim-view [data-acview="gd"]');
+  await page.waitForSelector('#sim-view .sim-panel[data-panel="gd"]', { timeout: 5000 });
+  assert.deepEqual((await sim()).traces, ['V(in)/I(R1)']);
+});
+
 await step('コンソールエラーなし', async () => { assert.deepEqual(errors, []); });
 await finish();

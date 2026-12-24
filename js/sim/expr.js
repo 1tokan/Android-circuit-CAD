@@ -119,7 +119,16 @@ const tableFn = (x, ...xy) => {
   }
   return xy[2 * n - 1];
 };
+// 乱数（mc・gauss・flat）。同じ種なら同じ並び（.step の組ごとに種を変える）。rand・random・white は引数だけで決まる
+let seed = 1;
+export function setRandomSeed(n) { seed = n >>> 0; }
+const rnd = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hash = (n) => { const keep = seed; seed = Math.imul(n | 0, 2654435761) >>> 0; const v = rnd(); seed = keep; return v; };
+const smooth = (x) => { const n = Math.floor(x), u = x - n, w = u * u * (3 - 2 * u); return hash(n) * (1 - w) + hash(n + 1) * w; };
 const FN = {
+  mc: (x, y) => x * (1 + y * (2 * rnd() - 1)), flat: (x) => x * (2 * rnd() - 1),
+  gauss: (x) => x * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd()),
+  rand: (x) => hash(Math.floor(x)), random: smooth, white: (x) => smooth(x) - 0.5,
   abs: Math.abs, sqrt: (x) => Math.sqrt(Math.max(0, x)), exp: (x) => Math.exp(Math.min(x, 700)),
   ln: (x) => Math.log(x), log: (x) => Math.log(x), log10: Math.log10,
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
@@ -132,6 +141,8 @@ const FN = {
   buf: (x) => (x > 0.5 ? 1 : 0), inv: (x) => (x > 0.5 ? 0 : 1),
   limit: (x, a, b) => Math.min(Math.max(x, Math.min(a, b)), Math.max(a, b)),
   if: (c, a, b) => (c ? a : b), table: tableFn,
+  // なめらかな上限・下限（z の幅から指数で近づく）
+  uplim: (x, y, z) => (x <= y - z ? x : y - z * Math.exp((y - z - x) / z)), dnlim: (x, y, z) => (x >= y + z ? x : y + z * Math.exp((x - y - z) / z)),
   sqr: (x) => x * x, mod: (x, y) => x % y,
 };
 // 複素数 [re, im] を受ける関数（AC）
@@ -165,13 +176,14 @@ export function compileExpr(src, scope = {}) {
         const low = n.name.toLowerCase();
         if (locals && locals.has(low)) { const idx = locals.get(low); return (env, a) => a[idx]; }
         if (low === 'time') { usesTime = true; return (env) => env.time ?? 0; }
+        // .param freq=10k のように同じ名前を決めていれば、そちら
+        if (params.has(low)) { const v = params.get(low); return () => v; }
         if (low === 'pi') return () => Math.PI;
         if (low === 'e') return () => Math.E;
         if (low === 'temp') return (env) => env.temp ?? 27;
         if (low === 'freq') return (env) => env.freq ?? 0;
         if (low === 'true') return () => 1;
         if (low === 'false') return () => 0;
-        if (params.has(low)) { const v = params.get(low); return () => v; }
         // .meas の結果など、実行時に決まる名前
         return (env) => { const v = env.param?.(low); if (v == null || !Number.isFinite(v)) throw new ExprError(`名前 ${n.name} が定義されていません（.param で決めてください）`); return v; };
       }
@@ -234,6 +246,115 @@ export function compileExpr(src, scope = {}) {
   return { eval: (env = {}) => fn(env, null), deps, get usesTime() { return usesTime; }, constant: !deps.length && !usesTime, src: text };
 }
 
+// ---------------- 複素数の式（AC の「式の波形」） ----------------
+const cx = {
+  '+': (a, b) => [a[0] + b[0], a[1] + b[1]], '-': (a, b) => [a[0] - b[0], a[1] - b[1]],
+  '*': (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]],
+  '/': (a, b) => { const m = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / m, (a[1] * b[0] - a[0] * b[1]) / m]; },
+};
+const cexp = ([r, i]) => { const m = Math.exp(r); return [m * Math.cos(i), m * Math.sin(i)]; };
+const clog = ([r, i]) => [Math.log(Math.hypot(r, i)), Math.atan2(i, r)];
+const cpow = (a, b) => (a[0] === 0 && a[1] === 0 ? [b[0] === 0 && b[1] === 0 ? 1 : 0, 0] : cexp(cx['*'](clog(a), b)));
+/** 複素数で計算する関数にする。env: { v(a,b) → [re,im], i(名前) → [re,im], freq } */
+export function compileComplex(src, scope = {}) {
+  const c = compileExpr(src, scope); // 名前・信号の確かめと deps
+  const params = scope.params || new Map(), funcs = scope.funcs || new Map();
+  const ev = (n, env, loc) => {
+    switch (n.k) {
+      case 'num': return [n.v, 0];
+      case 'v': return env.v(n.a, n.b);
+      case 'i': return env.i(n.name);
+      case 'neg': { const a = ev(n.a, env, loc); return [-a[0], -a[1]]; }
+      case 'id': {
+        const l = n.name.toLowerCase();
+        if (loc?.has(l)) return loc.get(l);
+        if (l === 'freq') return [env.freq, 0];
+        if (l === 'w' || l === 'omega') return [2 * Math.PI * env.freq, 0];
+        if (l === 's') return [0, 2 * Math.PI * env.freq];
+        if (l === 'i' || l === 'j') return [0, 1];
+        if (l === 'pi') return [Math.PI, 0];
+        if (l === 'e') return [Math.E, 0];
+        if (params.has(l)) return [params.get(l), 0];
+        throw new ExprError(`名前 ${n.name} が定義されていません`);
+      }
+      case 'bin': {
+        const a = ev(n.l, env, loc), b = ev(n.r, env, loc);
+        if (cx[n.op]) return cx[n.op](a, b);
+        if (n.op === '**') return cpow(a, b);
+        throw new ExprError(`AC の式では ${n.op} を使えません`);
+      }
+      case 'call': {
+        const a = n.args.map((x) => ev(x, env, loc)), uf = funcs.get(n.name);
+        if (uf) return ev(uf.ast || (uf.ast = parse(uf.body)), env, new Map(uf.args.map((x, i) => [x.toLowerCase(), a[i]])));
+        if (n.name === 'abs') return [Math.hypot(...a[0]), 0];
+        if (n.name === 'exp') return cexp(a[0]);
+        if (n.name === 'sqrt') return cpow(a[0], [0.5, 0]);
+        if (n.name === 'conj') return [a[0][0], -a[0][1]];
+        if (CPLX[n.name]) return [CPLX[n.name](a[0]), 0];
+        if (FN[n.name] && a.every((x) => x[1] === 0)) return [FN[n.name](...a.map((x) => x[0])), 0];
+        throw new ExprError(`AC の式では ${n.name}() を使えません`);
+      }
+      default: throw new ExprError('AC の式では比較・条件を使えません');
+    }
+  };
+  const ast = parse(String(src).trim());
+  return { deps: c.deps, eval: (env) => ev(ast, env, null) };
+}
+
+/** Laplace の式 → { num, den, delay }（s の多項式の比と e^{−s·遅れ}。係数は次数の低い順）。比にならない式は誤り */
+export function rationalOf(src, scope = {}) {
+  const params = scope.params || new Map(), funcs = scope.funcs || new Map();
+  const mul = (a, b) => { const o = new Array(a.length + b.length - 1).fill(0); a.forEach((x, i) => b.forEach((y, j) => { o[i + j] += x * y; })); return o; };
+  const add = (a, b, k = 1) => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => (a[i] || 0) + k * (b[i] || 0));
+  const zero = (p) => p.every((x) => !x);
+  const fail = (t) => { throw new ExprError(`Laplace の式は s の多項式の比と exp(-s*T) だけ扱えます（${t}）`); };
+  const sum = (a, b, k) => { if (a.delay !== b.delay && !zero(a.num) && !zero(b.num)) fail('遅れの違う項の和'); return { num: add(mul(a.num, b.den), mul(b.num, a.den), k), den: mul(a.den, b.den), delay: zero(a.num) ? b.delay : a.delay }; };
+  const prod = (a, b) => ({ num: mul(a.num, b.num), den: mul(a.den, b.den), delay: a.delay + b.delay });
+  const inv = (a) => ({ num: a.den, den: a.num, delay: -a.delay });
+  const c = (v) => ({ num: [v], den: [1], delay: 0 });
+  const constOf = (a, what) => { if (a.delay || a.num.slice(1).some(Boolean) || a.den.slice(1).some(Boolean)) fail(what); return a.num[0] / a.den[0]; };
+  const ev = (n, loc) => {
+    switch (n.k) {
+      case 'num': return c(n.v);
+      case 'neg': return prod(c(-1), ev(n.a, loc));
+      case 'id': {
+        const l = n.name.toLowerCase();
+        if (loc?.has(l)) return loc.get(l);
+        if (l === 's') return { num: [0, 1], den: [1], delay: 0 };
+        if (l === 'pi') return c(Math.PI);
+        if (params.has(l)) return c(params.get(l));
+        return l === 'e' ? c(Math.E) : fail(n.name);
+      }
+      case 'bin': {
+        const a = ev(n.l, loc), b = ev(n.r, loc);
+        if (n.op === '+') return sum(a, b, 1);
+        if (n.op === '-') return sum(a, b, -1);
+        if (n.op === '*') return prod(a, b);
+        if (n.op === '/') return prod(a, inv(b));
+        if (n.op === '**') { const k = constOf(b, '^ の右'); if (!Number.isInteger(k) || Math.abs(k) > 20) fail('整数でないべき'); let o = c(1); for (let i = 0; i < Math.abs(k); i++) o = prod(o, a); return k < 0 ? inv(o) : o; }
+        return fail(n.op);
+      }
+      case 'call': {
+        const a = n.args.map((x) => ev(x, loc)), uf = funcs.get(n.name);
+        if (uf) return ev(uf.ast || (uf.ast = parse(uf.body)), new Map(uf.args.map((x, i) => [x.toLowerCase(), a[i]])));
+        if (n.name === 'exp') {
+          const d = a[0];
+          if (d.delay || d.den.slice(1).some(Boolean) || d.num.slice(2).some(Boolean)) fail('exp の中');
+          return { num: [Math.exp((d.num[0] || 0) / d.den[0])], den: [1], delay: -(d.num[1] || 0) / d.den[0] };
+        }
+        if (!FN[n.name]) return fail(`${n.name}()`);
+        return c(FN[n.name](...a.map((x) => constOf(x, `${n.name}() の中の s`))));
+      }
+      default: return fail('条件');
+    }
+  };
+  const r = ev(parse(String(src).trim()), null);
+  if (r.delay < 0) fail('進み（exp(+s*T)）');
+  if (zero(r.den)) fail('分母が 0');
+  const k = r.den.find((x) => x);
+  return { num: r.num.map((x) => x / k), den: r.den.map((x) => x / k), delay: r.delay };
+}
+
 /** 信号を含まない式を数にする（.param・{式}） */
 export function evalConst(src, scope = {}) {
   const c = compileExpr(src, scope);
@@ -252,6 +373,22 @@ export function paramTable(lines, base = new Map(), funcs = new Map()) {
   for (const l of lines) {
     const body = l.replace(/^\.param\s*/i, '');
     for (const m of splitAssign(body)) params.set(m.name.toLowerCase(), evalConst(m.expr, { params, funcs }));
+  }
+  return params;
+}
+
+/**
+ * .param の割り当てを評価して params に入れる。先に書いた式が後の名前を使っていても、解けるまで繰り返す（LTspice と同じく順番によらない）
+ * @param assigns [{ name, expr }]、fixed: 変えない名前（.step の値）
+ */
+export function resolveParams(assigns, params, funcs, fixed = new Map()) {
+  let rest = assigns.filter((a) => !fixed.has(a.name.toLowerCase()));
+  while (rest.length) {
+    const fail = [];
+    let err = null;
+    for (const a of rest) { try { params.set(a.name.toLowerCase(), evalConst(a.expr, { params, funcs })); } catch (e) { fail.push(a); err ||= e; } }
+    if (fail.length === rest.length) throw err;
+    rest = fail;
   }
   return params;
 }
@@ -319,6 +456,8 @@ export function printExpr(src, opt = {}) {
           return `(${pr(uf.ast || (uf.ast = parse(uf.body)), loc, depth + 1)})`;
         }
         const a = n.args.map((x) => pr(x, locals, depth));
+        const hk = opt.hook?.(n.name, a);
+        if (hk != null) return hk;
         if (n.name === 'if' && !lt) return `(${a[0]} ? ${a[1]} : ${a[2]})`;
         if (n.name === 'log' && !lt) return `ln(${a[0]})`;
         return `${n.name}(${a.join(',')})`;

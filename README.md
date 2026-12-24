@@ -4,6 +4,15 @@ Androidで動く電子回路・PCB設計CAD（PWA）。最終目標は、LCSCの
 
 **現在: 第13段階（回路シミュレーション）・KiCad の読み込み・基板どうしの接続の審査**。設計から JLCPCB への基板製造・部品実装の注文データまで作れ、回路図のまま回路の動き（電圧・電流の波形、周波数特性）を計算できます。Android の実機での操作性の確認は docs/DEVICE_TEST.md、シミュレーションとサンプルの基板の確認は docs/SIM_TEST.md の手順で行ってください。
 
+## LTspice の機能を追加（0.17.0）
+
+- **回路図 .asc を開いて計算**: シミュ →「LTspice のファイルで計算」。標準の記号以外は `.asy`、モデルは `.lib`・`.sub`、階層は下の `.asc` を一緒に選ぶ。計算用で、Pocket EDA の回路図にはならない
+- **素子**: JFET、伝送線路 T、論理（BUF INV AND OR XOR SCHMITT SRFLOP DFLOP）と OTA、Laplace、POLY、table、理想ダイオード、B 式の `ddt()`・`idt()`・`delay()`・`uplim()`・`dnlim()`、信号源の SFFM・回数・PWL REPEAT、UniversalOpamp の代わり
+- **モデル**: 温度で IS・BF・VTO なども変わる（以前は熱電圧だけで、ダイオードの温度特性が逆向きだった）。バイポーラの高注入・漏れ・直列抵抗、VDMOS の Cgd の電圧依存・Mtriode・弱反転、1/f 雑音（KF・AF）
+- **指令**: `.ic`・`.nodeset`・`.options`・`.net`（S・Z・Y）・`.wave`（WAV）・`.ac list`・`.dc list/dec/oct`・`.step NPN 名前(BF) …`・`startup`、ばらつき `mc()`・`gauss()`・`flat()`
+- **グラフ**: 式の波形（`V(OUT)*I(R1)`、AC は `V(IN)/I(V1)` を複素数で）、群遅延
+- 照合: `node tests/tools/sim-ngspice-lt.mjs`（ngspice）、`node tests/tools/asc-verify.mjs <フォルダ>`（LTspice が作った .net）。LTspice の実物との波形の照合はしていない
+
 ## LTspice 互換のシミュレーション（0.16.0）
 
 - **SPICE 指令の欄**（シミュ →「SPICE 指令」）: LTspice の回路図に書く `.param`・`.func`・`.step`・`.meas`・`.four`・`.temp`、解析の文（`.tran 10m` など）をそのまま書ける。部品の値は `{R}` のように式にできる。`.step` は param・電源・温度に加え、Pocket EDA では部品名（`.step R5 1k 10k 1k`）も可。結果のグラフは組ごとの線、`.meas`・`.four`（高調波・THD）は表

@@ -1,16 +1,18 @@
 // SPICE の文（ネットリスト・.model・.subckt）の読み書き
 //
-// 読む: R C L K V I E F G H B S W D Q M X の素子、.model（D NPN PNP NMOS PMOS VDMOS SW CSW）、.subckt〜.ends（入れ子・params:）、
+// 読む: R C L K V I E F G H B S W D Q M J T A X の素子、.model（D NPN PNP NMOS PMOS VDMOS NJF PJF SW CSW）、E・F・G・H の POLY・Laplace、.subckt〜.ends（入れ子・params:）、
 //       .param・.func・{式}、LTspice の寄生分（Rser・Rpar・Cpar・Lser）、行の続き（先頭の +）、注釈（* と ;）
-//       .lib・.include は中身を読めない（ファイルが無い）ので、ライブラリに貼ってもらう。JFET・伝送線路・POLY・Laplace は扱えない
+//       .lib・.include は中身を読めない（ファイルが無い）ので、ライブラリに貼ってもらう。損失のある線路（O・U）・MESFET・IGBT（Z）は扱えない
 // 書く: ngspice で読める形（KiCad の回路シミュレータと同じ ngspice）か LTspice の形。名前の頭の文字は素子の種類に合わせる
 
 import { parseValue, spiceNum } from './units.js';
-import { evalConst, splitAssign, parseFunc, printExpr } from './expr.js';
+import { evalConst, splitAssign, parseFunc, printExpr, rationalOf, resolveParams } from './expr.js';
+import { LOGIC } from './devices.js';
 
 export class SpiceError extends Error {}
 
 const num = (t) => {
+  if (t === '""') return 0; // LTspice の空の値
   const v = parseValue(t, { spice: true });
   if (!Number.isFinite(v)) throw new SpiceError(`数として読めません: ${t}`);
   return v;
@@ -43,25 +45,53 @@ export function parseModelLine(line) {
     // LTspice のモデルは mfg=… type=… iave=… のような説明の項目を持つ（数でなければ説明として残す）
     if (Number.isFinite(v)) params[k] = v; else meta[k] = kv[2];
   }
+  for (const [a, b] of Object.entries(ALIAS[type] || {})) if (params[a] !== undefined && params[b] === undefined) { params[b] = params[a]; delete params[a]; }
+  if (/\bnoiseless\b/i.test(body)) params.NOISELESS = 1;
   // VDMOS の pchan（値なしの旗）
   if (type === 'vdmos' && /\bpchan\b/i.test(body.replace(/[a-z0-9_]+\s*=\s*\S+/gi, ''))) params.PCHAN = 1;
   if ((type === 'nmos' || type === 'pmos') && params.LEVEL && params.LEVEL !== 1) throw new SpiceError(`.model ${m[1]}: MOSFET はレベル 1（と LTspice の VDMOS）だけ扱えます（LEVEL=${params.LEVEL}）`);
   return { name: m[1], type, params, meta };
 }
-const MODEL_TYPES = ['d', 'npn', 'pnp', 'nmos', 'pmos', 'vdmos', 'sw', 'csw'];
+// 同じ値の別の名前（LTspice・PSpice の書き方）
+const QA = { VA: 'VAF', VB: 'VAR', IK: 'IKF', JBF: 'IKF', JLE: 'ISE', JLC: 'ISC', PE: 'VJE', ME: 'MJE', PC: 'VJC', MC: 'MJC' }, MA = { VT0: 'VTO', VTH0: 'VTO', CJ0: 'CJO' };
+const ALIAS = { d: { CJ0: 'CJO', PB: 'VJ' }, npn: QA, pnp: QA, nmos: MA, pmos: MA, vdmos: MA, njf: MA, pjf: MA };
+const MODEL_TYPES = ['d', 'npn', 'pnp', 'nmos', 'pmos', 'vdmos', 'njf', 'pjf', 'sw', 'csw'];
+
+/** POLY(k) の係数 → 式（SPICE の順: 定数・1 次・2 次（x1², x1x2, …）・3 次 …。係数 1 つで k=1 なら 1 次だけ） */
+function polyExpr(xs, cs) {
+  if (cs.length === 1) return xs.length === 1 ? `(${cs[0]})*${xs[0]}` : `${cs[0]}`;
+  const out = [`(${cs[0]})`];
+  let k = 1;
+  for (let deg = 1; k < cs.length; deg++) {
+    if (deg > 12) throw new SpiceError('POLY の次数が高すぎます');
+    const rec = (from, term) => { if (term.length === deg) { if (k < cs.length) { if (cs[k]) out.push(`(${cs[k]})*${term.join('*')}`); k++; } return; } for (let i = from; i < xs.length; i++) rec(i, [...term, xs[i]]); };
+    rec(0, []);
+  }
+  return out.join('+');
+}
 
 /** 値と波形（V・I の行の後ろ） */
 function parseSource(tokens) {
   const src = { dc: 0 };
   const s = tokens.join(' ').replace(/\b(rser|rpar|cpar)\s*=\s*\S+/gi, '');
   const dc = s.match(/^\s*(?:dc\s+)?([^\s(]+)(?=\s|$)/i);
-  if (dc && !/^(ac|sin|pulse|pwl|exp)$/i.test(dc[1])) src.dc = num(dc[1]);
+  if (dc && !/^(ac|sine?|pulse|pwl|exp|sffm)$/i.test(dc[1])) src.dc = num(dc[1]);
   const dcKw = s.match(/\bdc\s+([^\s(]+)/i);
   if (dcKw) src.dc = num(dcKw[1]);
   const ac = s.match(/\bac\s+([^\s(]+)(?:\s+([^\s(a-z][^\s(]*))?/i);
   if (ac) src.ac = { mag: num(ac[1]), ph: ac[2] ? num(ac[2]) : 0 };
-  const w = s.match(/\b(sin|pulse|pwl|exp)\s*\(([^)]*)\)/i);
-  if (w) src.wave = { type: w[1].toLowerCase(), p: w[2].trim().split(/[\s,]+/).filter(Boolean).map(num) };
+  // PWL REPEAT FOR n (…) ENDREPEAT / REPEAT FOREVER (…) ENDREPEAT（繰り返しは全体が 1 つのときだけ）
+  const rep = s.match(/\bpwl\s*\(?\s*repeat\s+(?:for\s+(\S+)|(forever))\s*\(([^()]*)\)\s*endrepeat\s*\)?/i);
+  const w = rep ? [null, 'pwl', rep[3]] : s.match(/\b(sine?|pulse|pwl|exp|sffm)\s*\(([^)]*)\)/i);
+  if (/\brepeat\b/i.test(s) && !rep) throw new SpiceError(`PWL の REPEAT は、全体を 1 つ繰り返す形だけ扱えます: ${s}`);
+  if (/\b(wavefile|pwl\s+file|trigger)\b/i.test(s)) throw new SpiceError(`信号源のファイル（wavefile・PWL file）と TRIGGER は扱えません: ${s}`);
+  if (w) {
+    // PWL の +2n は直前の時刻からの差
+    const tk = w[2].trim().split(/[\s,]+/).filter(Boolean), type = w[1].toLowerCase().replace('sine', 'sin'), p = tk.map(num);
+    if (type === 'pwl') for (let i = 2; i < p.length; i += 2) if (tk[i][0] === '+') p[i] += p[i - 2];
+    src.wave = { type, p };
+    if (rep) src.wave.repeat = rep[2] ? Infinity : num(rep[1]);
+  }
   return src;
 }
 
@@ -75,7 +105,7 @@ function substBraces(line, scope) {
 }
 
 const ANALYSIS_RE = /^\.(op|dc|ac|tran|noise|tf)\b/i;
-const DIRECTIVE_RE = /^\.(step|meas|measure|four|fourier|ic|nodeset|temp|options?|save|probe|print|plot|backanno|global|control|endc|end|width|savebias|loadbias|wave|net)\b/i;
+const DIRECTIVE_RE = /^\.(machine|step|meas|measure|four|fourier|ic|nodeset|temp|options?|save|probe|print|plot|backanno|global|control|endc|end|width|savebias|loadbias|wave|net)\b/i;
 
 /**
  * ネットリストを読む（ngspice・LTspice の書き方）
@@ -92,6 +122,7 @@ export function parseSpice(text, opt = {}) {
   // 1 回目: サブ回路の外の .param・.func（どこに書いてあっても回路全体で使える。LTspice と同じ）
   {
     let d = 0;
+    const assigns = [];
     for (const l of lines) {
       const low = l.toLowerCase();
       if (low.startsWith('.subckt')) { d++; continue; }
@@ -99,13 +130,18 @@ export function parseSpice(text, opt = {}) {
       if (d) continue;
       try {
         if (low.startsWith('.func')) { const f = parseFunc(l); out.funcs.set(f.name, f); }
-        else if (/^\.params?\b/.test(low) && !opt.keepParams) for (const a of splitAssign(l.replace(/^\.params?\s*/i, ''))) out.params.set(a.name.toLowerCase(), evalConst(a.expr, out));
+        else if (/^\.params?\b/.test(low) && !opt.keepParams) assigns.push(...splitAssign(l.replace(/^\.params?\s*/i, '')));
       } catch (e) { throw new SpiceError(`${l}: ${e.message}`); }
     }
+    try { resolveParams(assigns, out.params, out.funcs); } catch (e) { throw new SpiceError(`.param: ${e.message}`); }
   }
-  let sub = null, depth = 0;
+  let sub = null, depth = 0, ctl = false;
   for (const l of lines) {
     const low = l.toLowerCase();
+    // ngspice の .control〜.endc は読み飛ばす
+    if (low.startsWith('.control')) { ctl = true; continue; }
+    if (low.startsWith('.endc')) { ctl = false; continue; }
+    if (ctl) continue;
     if (low.startsWith('.subckt')) {
       if (sub) { depth++; sub.lines.push(l); continue; }
       const head = l.replace(/\bparams:\s*/i, ' ');
@@ -142,18 +178,33 @@ export function parseSpice(text, opt = {}) {
 export function parseElementLine(l0, scope = {}) {
   const c0 = l0.trim()[0]?.toUpperCase();
   // B 素子と E・G の value= は式のまま（V() を含む）
-  const exprM = l0.match(/^(\S+)\s+(\S+)\s+(\S+)\s+(?:(?:\S+\s+\S+\s+)?)?(V|I|value)\s*=\s*([\s\S]+)$/i);
+  const exprM = l0.match(/^(\S+)\s+(\S+)\s+(\S+)\s+(?:(?:\S+\s+\S+\s+)?)?(V|I|R|value)\s*=\s*([\s\S]+)$/i);
   if (c0 === 'B' || ((c0 === 'E' || c0 === 'G') && /\bvalue\s*=/i.test(l0))) {
     if (!exprM) throw new SpiceError(`${l0.split(/\s+/)[0]}: B 素子は「B名 ノード ノード V=式」か「I=式」で書きます`);
     let mode = exprM[4].toUpperCase();
     if (mode === 'VALUE') mode = c0 === 'E' ? 'V' : 'I';
     // LTspice の B 素子の後ろの項目（Rpar= など）は外す
     const expr = exprM[5].replace(/\s+\b(rpar|cpar|tc1|tc2|ic|vprxy|iprxy)\s*=\s*\S+\s*$/i, '').trim();
+    // R=式: 式の抵抗
+    if (mode === 'R') return { type: 'B', name: exprM[1], n: [exprM[2], exprM[3]], mode: 'I', expr: `V(${exprM[2]},${exprM[3]})/(${expr})`, scope: { params: scope.params, funcs: scope.funcs } };
     return { type: 'B', name: exprM[1], n: [exprM[2], exprM[3]], mode, expr, scope: { params: scope.params, funcs: scope.funcs } };
+  }
+  // Laplace: E・G名 n+ n- nc+ nc- Laplace=式（s の多項式の比と exp(-s*T)）
+  const lap = (c0 === 'E' || c0 === 'G') && l0.match(/^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+laplace\s*=?\s*([\s\S]+)$/i);
+  if (lap) {
+    try { return { type: 'LP', name: lap[1], n: lap.slice(2, 6), mode: c0 === 'E' ? 'V' : 'I', ...rationalOf(lap[6].replace(/\s+(window|nfft|mtol)\s*=[\s\S]*$/i, ''), scope), src: lap[6] }; } catch (e) { throw new SpiceError(`${lap[1]}: ${e.message}`); }
   }
   const l = substBraces(l0, scope);
   const t = l.split(/\s+/);
   const name = t[0], c = name[0].toUpperCase();
+  // POLY(k): E・G は「入力の対」、F・H は「電流を測る電圧源」が k 組、その後に係数
+  const poly = 'EFGH'.includes(c) && l.match(/^\S+\s+(\S+)\s+(\S+)\s+poly\s*\(\s*(\d+)\s*\)\s*([\s\S]+)$/i);
+  if (poly) {
+    const k = Number(poly[3]), rest = poly[4].replace(/[(),]/g, ' ').trim().split(/\s+/), volt = c === 'E' || c === 'G';
+    const xs = Array.from({ length: k }, (_, i) => (volt ? `V(${rest[2 * i]},${rest[2 * i + 1]})` : `I(${rest[i]})`)), cs = rest.slice(volt ? 2 * k : k).map((x) => numOrParam(x, scope));
+    if (!k || !cs.length) throw new SpiceError(`${name}: POLY の入力か係数が足りません`);
+    return { type: 'B', name, n: [poly[1], poly[2]], mode: c === 'E' || c === 'H' ? 'V' : 'I', expr: polyExpr(xs, cs), scope: { params: scope.params, funcs: scope.funcs } };
+  }
   const params = {};
   for (const kv of t.slice(1).join(' ').matchAll(/([a-z][a-z0-9_]*)\s*=\s*([^\s=]+)/gi)) params[kv[1].toUpperCase()] = kv[2];
   const pos = t.slice(1).filter((x) => !x.includes('='));
@@ -164,6 +215,12 @@ export function parseElementLine(l0, scope = {}) {
       if (pos.length < 2 || vtok == null) throw new SpiceError(`${name}: ノード 2 つと値が要ります`);
       const e = { type: c, name, n: [pos[0], pos[1]], value: numOrParam(vtok, scope) };
       if (params.IC) e.ic = num(params.IC);
+      if (c === 'R') {
+        const tc = l.match(/\btc\s*=\s*([^\s,]+)(?:\s*,\s*|\s+)?([-+.\d][^\s=]*(?=\s|$))?/i);
+        const a = pnum('TC1') ?? (tc ? numOrParam(tc[1], scope) : 0), b = pnum('TC2') ?? (tc?.[2] ? numOrParam(tc[2], scope) : 0);
+        if (a) e.tc1 = a; if (b) e.tc2 = b;
+        if (/\snoiseless\b/i.test(l)) e.quiet = true;
+      }
       if (!(e.value > 0)) throw new SpiceError(`${name}: 値は 0 より大きくしてください`);
       // LTspice の寄生分（Rser・Rpar・Cpar・Lser）
       for (const k of ['RSER', 'RPAR', 'CPAR', 'LSER']) if (params[k] != null) { const v = pnum(k); if (v > 0) (e.par ||= {})[k] = v; }
@@ -175,15 +232,16 @@ export function parseElementLine(l0, scope = {}) {
       return e;
     }
     case 'E': case 'G': {
-      if (/^poly/i.test(pos[2] || '')) throw new SpiceError(`${name}: POLY は扱えません（B 素子の式で書いてください）`);
-      if (/\blaplace\s*=/i.test(l)) throw new SpiceError(`${name}: Laplace は扱えません`);
+      // 表の源: E・G名 n+ n- nc+ nc- table(x1 y1 x2 y2 …) / table=(…)
+      const tb = l.match(/^\S+\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+table\s*=?\s*\(([\s\S]*)\)\s*$/i);
+      if (tb) return { type: 'B', name, n: [tb[1], tb[2]], mode: c === 'E' ? 'V' : 'I', expr: `table(V(${tb[3]},${tb[4]}),${tb[5].replace(/[(),]/g, ' ').trim().split(/\s+/).map((x) => numOrParam(x, scope)).join(',')})`, scope: { params: scope.params, funcs: scope.funcs } };
+      if (params.DIR != null || params.VTO != null) throw new SpiceError(`${name}: 片方向の源（dir=・vto=）は扱えません`);
       if (pos.length < 5) throw new SpiceError(`${name}: ノード 4 つと利得が要ります（式は value={…} で）`);
       const e = { type: c, name, n: pos.slice(0, 4) };
       if (c === 'E') e.gain = numOrParam(pos[4], scope); else e.gm = numOrParam(pos[4], scope);
       return e;
     }
     case 'F': case 'H': {
-      if (/^poly/i.test(pos[2] || '')) throw new SpiceError(`${name}: POLY は扱えません`);
       if (pos.length < 4) throw new SpiceError(`${name}: ノード 2 つ・電流を測る電圧源・${c === 'F' ? '利得' : '伝達抵抗'}が要ります`);
       return { type: c, name, n: [pos[0], pos[1]], ctrl: pos[2], gain: numOrParam(pos[3], scope) };
     }
@@ -196,7 +254,25 @@ export function parseElementLine(l0, scope = {}) {
       return { type: 'W', name, n: pos.slice(0, 2), ctrl: pos[2], modelName: pos[3], init: /^on$/i.test(pos[4] || '') };
     }
     case 'D': return { type: 'D', name, n: [pos[0], pos[1]], modelName: pos[2], area: pos[3] ? num(pos[3]) : 1 };
-    case 'Q': return { type: 'Q', name, n: [pos[0], pos[1], pos[2]], modelName: pos[pos.length >= 5 && !/^\d/.test(pos[4]) ? 4 : 3], area: 1 };
+    case 'Q': return { type: 'Q', name, n: [pos[0], pos[1], pos[2]], ...(pos.length >= 5 && !/^[\d.]+$/.test(pos[4]) ? { modelName: pos[4], area: pos[5] && /^[\d.]/.test(pos[5]) ? num(pos[5]) : 1 } : { modelName: pos[3], area: pos[4] ? num(pos[4]) : 1 }) };
+    case 'J': {
+      if (pos.length < 4) throw new SpiceError(`${name}: 「J名 D G S モデル」で書きます`);
+      return { type: 'J', name, n: pos.slice(0, 3), modelName: pos[3], area: pos[4] && /^[\d.]/.test(pos[4]) ? num(pos[4]) : 1 };
+    }
+    case 'T': {
+      const z0 = pnum('Z0') ?? pnum('ZO'), td = pnum('TD') ?? (pnum('F') ? (pnum('NL') ?? 0.25) / pnum('F') : undefined);
+      if (pos.length < 4 || !(z0 > 0) || !(td > 0)) throw new SpiceError(`${name}: 伝送線路は「T名 1+ 1- 2+ 2- Z0=50 Td=1n」で書きます`);
+      return { type: 'T', name, n: pos.slice(0, 4), z0, td };
+    }
+    case 'A': {
+      // LTspice の論理: A名 入力1〜5 /Q Q COM 種類 [Td= Vhigh= …]
+      const dev = String(pos[8] || '').toUpperCase();
+      if (pos.length < 9 || (dev !== 'OTA' && !LOGIC.includes(dev))) throw new SpiceError(`${name}: A 素子 ${pos[8] || ''} は扱えません（${[...LOGIC, 'OTA'].join('・')} だけ）`);
+      const p = {}, e = { type: 'A', name, n: pos.slice(0, 8), dev, p, linear: /\slinear\b/i.test(l) };
+      for (const k of Object.keys(params)) { const v = pnum(k); p[k] = v; }
+      if (dev === 'XOR' && e.n.slice(0, 5).filter((x) => x !== e.n[7]).length !== 2) throw new SpiceError(`${name}: XOR は 2 入力だけ扱えます`);
+      return e;
+    }
     case 'M': {
       // LTspice の VDMOS は 3 端子（M名 D G S モデル）。4 端子は D G S B モデル
       const three = pos.length === 4 || (pos.length >= 4 && !params.W && !params.L && pos.length < 5);
@@ -216,7 +292,7 @@ export function parseElementLine(l0, scope = {}) {
       if (pos.length < 3) throw new SpiceError(`${name}: インダクタ 2 つと結合係数が要ります（例: K1 L1 L2 0.999）`);
       return { type: 'K', name, n: [], l: pos.slice(0, -1), k: numOrParam(pos[pos.length - 1], scope) };
     }
-    default: throw new SpiceError(`${name}: 素子 ${c} は扱えません（R C L K V I E F G H B S W D Q M X のみ。JFET・伝送線路は未対応）`);
+    default: throw new SpiceError(`${name}: 素子 ${c} は扱えません（R C L K V I E F G H B S W D Q M J T A X のみ。損失のある線路 O・U、MESFET・IGBT の Z は未対応）`);
   }
 }
 
@@ -227,28 +303,33 @@ function numOrParam(t, scope) {
   return num(t);
 }
 
-/** LTspice の VDMOS → レベル 1 の MOSFET ＋ 直列抵抗（近似。Cgd の電圧依存・ボディダイオードの N・Rb は使わない） */
+/** LTspice の VDMOS → レベル 1 の MOSFET ＋ 直列抵抗（Cgd は Vgd で変わる。ボディダイオードは別の素子。しきい値の近くは Ksubthres でなめらかに） */
 function vdmosModel(p) {
   const pmos = !!p.PCHAN;
   return {
     type: pmos ? 'pmos' : 'nmos', VTO: (p.VTO ?? 0) * (pmos && (p.VTO ?? 0) > 0 ? -1 : 1), KP: p.KP ?? 1, LAMBDA: p.LAMBDA ?? 0,
-    CGSO: p.CGS ?? 0, CGDO: p.CGDMAX != null ? ((p.CGDMAX + (p.CGDMIN ?? p.CGDMAX)) / 2) : (p.CGD ?? 0), IS: p.IS ?? 1e-14,
-    RD: p.RD ?? 0, RS: p.RS ?? 0, vdmos: true,
+    CGSO: p.CGS ?? 0, CGDO: p.CGDMAX != null ? 0 : (p.CGD ?? 0), IS: p.IS ?? 1e-14,
+    ...(p.CGDMAX != null ? { CGDMAX: p.CGDMAX, CGDMIN: p.CGDMIN ?? 0, A: p.A ?? 1 } : {}), MTRIODE: p.MTRIODE ?? 1, KSUBTHRES: p.KSUBTHRES ?? 0.1,
+    RD: p.RD ?? 0, RS: p.RS ?? 0, RG: p.RG ?? 0, RDS: p.RDS ?? 0, vdmos: true,
+    body: { IS: p.IS ?? 1e-14, N: p.N ?? 1, RS: p.RB ?? 0, BV: p.BV, IBV: p.IBV, CJO: p.CJO ?? 0, VJ: p.VJ ?? 1, M: p.M ?? 0.5, TT: p.TT ?? 0 },
   };
 }
 
 /**
  * サブ回路を展開し、モデルを素子に付ける
  * @param parsed parseSpice の結果（ほかのライブラリの models・subckts を足してよい）
+ * @param ci true なら一番上の階層でもノード名の大文字・小文字を区別しない（SPICE の決まり。回路図のネット名は区別する）
  * @returns 素子の並び（ノード名は文字列、GND は '0'）
  */
-export function flatten(parsed, { models = parsed.models, subckts = parsed.subckts } = {}) {
+export function flatten(parsed, { models = parsed.models, subckts = parsed.subckts, ci = false } = {}) {
   const out = [];
+  const globals = new Set((parsed.directives || []).filter((l) => /^\.global\b/i.test(l)).flatMap((l) => l.toLowerCase().split(/\s+/).slice(1)));
   const modelOf = (nm, kind) => {
     const m = models.get(String(nm).toLowerCase());
     if (!m) throw new SpiceError(`モデル ${nm} がありません（.model で定義してください${parsed.includes?.length ? `。${parsed.includes.map((x) => x.split(/\s+/)[1]).join('・')} の中身はライブラリに貼ってください` : ''}）`);
     if (kind === 'D' && m.type !== 'd') throw new SpiceError(`モデル ${nm} はダイオードではありません`);
     if (kind === 'Q' && m.type !== 'npn' && m.type !== 'pnp') throw new SpiceError(`モデル ${nm} はバイポーラではありません`);
+    if (kind === 'J' && m.type !== 'njf' && m.type !== 'pjf') throw new SpiceError(`モデル ${nm} は JFET（NJF・PJF）ではありません`);
     if (kind === 'M' && !['nmos', 'pmos', 'vdmos'].includes(m.type)) throw new SpiceError(`モデル ${nm} は MOSFET ではありません`);
     if (kind === 'S' && m.type !== 'sw') throw new SpiceError(`モデル ${nm} は電圧制御スイッチ（SW）ではありません`);
     if (kind === 'W' && m.type !== 'csw') throw new SpiceError(`モデル ${nm} は電流制御スイッチ（CSW）ではありません`);
@@ -257,7 +338,8 @@ export function flatten(parsed, { models = parsed.models, subckts = parsed.subck
   };
   const expand = (els, prefix, map, depth, scope) => {
     if (depth > 20) throw new SpiceError('サブ回路の入れ子が深すぎます');
-    const nm = (n) => { const s = String(n); if (s === '0' || /^gnd$/i.test(s)) return '0'; if (map && map.has(s)) return map.get(s); return prefix ? `${prefix}.${s}` : s; };
+    const canon = new Map([...(map?.keys() || []), ...(prefix || ci ? els.flatMap((e) => e.n) : [])].reverse().map((x) => [String(x).toLowerCase(), String(x)]));
+    const nm = (n) => { const s = canon.get(String(n).toLowerCase()) ?? String(n); if (s === '0' || /^gnd$/i.test(s)) return '0'; if (map && map.has(s)) return map.get(s); if (globals.has(s.toLowerCase()) || /^\$g_/i.test(s)) return s; return prefix ? `${prefix}.${s}` : s; };
     const en = (x) => (prefix ? `${prefix}.${x}` : x);
     for (const e0 of els) {
       const e = { ...e0, name: en(e0.name), n: e0.n.map(nm) };
@@ -295,16 +377,29 @@ export function flatten(parsed, { models = parsed.models, subckts = parsed.subck
         subckts.clear(); for (const [k, v] of saveS) subckts.set(k, v);
         continue;
       }
-      if (e.type === 'D' || e.type === 'Q' || e.type === 'M' || e.type === 'S' || e.type === 'W') {
+      if (e.type === 'D' || e.type === 'Q' || e.type === 'M' || e.type === 'J' || e.type === 'S' || e.type === 'W') {
         e.model = modelOf(e0.modelName, e.type);
         if (e.type === 'D' && e.area && e.area !== 1) e.model = { ...e.model, IS: (e.model.IS ?? 1e-14) * e.area };
+        if (e.type === 'Q' && e.area && e.area !== 1) {
+          const m = { ...e.model }, k = e.area;
+          for (const x of ['IS', 'ISE', 'ISC', 'IKF', 'IKR', 'CJE', 'CJC']) if (m[x]) m[x] *= k;
+          for (const x of ['RB', 'RC', 'RE']) if (m[x]) m[x] /= k;
+          e.model = m;
+        }
         if (e.type === 'M') {
           if (!e.n[3]) e.n[3] = e.n[2];
           const mm = e0.m || 1;
           if (e.model.vdmos) {
             // VDMOS: 幅・長さは使わない（KP がそのまま β）。Rd・Rs は直列抵抗の内部ノード
             e.W = mm; e.L = 1;
-            const { RD, RS } = e.model;
+            const { RD, RS, RG, RDS, body } = e.model, [D0, G0, S0] = e.n, pm = e.model.type === 'pmos';
+            // ボディダイオード（外側のドレイン・ソースの間）・Rds・Rg
+            const bm = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
+            out.push({ type: 'D', name: `${e.name}#body`, n: pm ? [D0, S0] : [S0, D0], model: { type: 'd', ...bm, IS: bm.IS * mm, RS: bm.RS / mm, CJO: bm.CJO * mm }, internal: true });
+            if (RDS > 0) out.push({ type: 'R', name: `${e.name}#rds`, n: [D0, S0], value: RDS / mm, internal: true });
+            if (RG > 0) { const g = `${e.name}#g`; out.push({ type: 'R', name: `${e.name}#rg`, n: [G0, g], value: RG / mm, internal: true }); e.n[1] = g; }
+            const m1 = { ...e.model }; for (const k of ['RD', 'RS', 'RG', 'RDS', 'body']) delete m1[k];
+            e.model = m1;
             if (RD > 0) { const d = `${e.name}#d`; out.push({ type: 'R', name: `${e.name}#rd`, n: [e.n[0], d], value: RD / mm, internal: true }); e.n[0] = d; }
             if (RS > 0) { const s = `${e.name}#s`; out.push({ type: 'R', name: `${e.name}#rs`, n: [s, e.n[2]], value: RS / mm, internal: true }); if (e.n[3] === e.n[2]) e.n[3] = s; e.n[2] = s; }
           } else { e.W = (e0.W ?? 1e-4) * mm; e.L = e0.L ?? 1e-4; }
@@ -339,7 +434,7 @@ export function toCircuit(elements) {
 }
 
 // ---------------- 書く ----------------
-const PREFIX = { K: 'K', R: 'R', C: 'C', L: 'L', V: 'V', I: 'I', E: 'E', G: 'G', F: 'F', H: 'H', B: 'B', S: 'S', W: 'W', D: 'D', Q: 'Q', M: 'M', OA: 'X' };
+const PREFIX = { K: 'K', R: 'R', C: 'C', L: 'L', V: 'V', I: 'I', E: 'E', G: 'G', F: 'F', H: 'H', B: 'B', S: 'S', W: 'W', D: 'D', Q: 'Q', M: 'M', J: 'J', T: 'T', A: 'A', LP: 'E', OA: 'X' };
 
 /** 名前を SPICE の名前に（頭の文字を種類に合わせ、使えない文字を _ に） */
 export function spiceName(type, name) {
@@ -366,7 +461,8 @@ export function nodeNamer() {
 function srcText(e) {
   const parts = [`DC ${spiceNum(e.dc || 0)}`];
   if (e.ac) parts.push(`AC ${spiceNum(e.ac.mag || 0)} ${spiceNum(e.ac.ph || 0)}`);
-  if (e.wave) parts.push(`${e.wave.type.toUpperCase()}(${e.wave.p.map(spiceNum).join(' ')})`);
+  if (e.wave?.repeat) parts.push(`PWL REPEAT ${Number.isFinite(e.wave.repeat) ? `FOR ${e.wave.repeat}` : 'FOREVER'} (${e.wave.p.map(spiceNum).join(' ')}) ENDREPEAT`);
+  else if (e.wave) parts.push(`${e.wave.type.toUpperCase()}(${e.wave.p.map(spiceNum).join(' ')})`);
   return parts.join(' ');
 }
 
@@ -393,7 +489,7 @@ export function writeSpice(circuit, opt = {}) {
     const n = e.n.map(nn);
     const nm = spiceName(e.type, e.name);
     switch (e.type) {
-      case 'R': case 'C': case 'L': lines.push(`${nm} ${n[0]} ${n[1]} ${e.valueExpr && opt.params ? `{${printExpr(e.valueExpr, { dialect: lt ? 'ltspice' : 'ngspice', funcs: opt.funcs })}}` : spiceNum(e.value)}${e.ic != null && e.type !== 'R' ? ` IC=${spiceNum(e.ic)}` : ''}`); break;
+      case 'R': case 'C': case 'L': lines.push(`${nm} ${n[0]} ${n[1]} ${e.valueExpr && opt.params ? `{${printExpr(e.valueExpr, { dialect: lt ? 'ltspice' : 'ngspice', funcs: opt.funcs })}}` : spiceNum(e.value)}${e.tc1 || e.tc2 ? ` TC=${spiceNum(e.tc1 || 0)},${spiceNum(e.tc2 || 0)}` : ''}${e.ic != null && e.type !== 'R' ? ` IC=${spiceNum(e.ic)}` : ''}`); break;
       case 'V': case 'I': lines.push(`${nm} ${n[0]} ${n[1]} ${srcText(e)}`); break;
       case 'K': lines.push(`${nm} ${e.l.map((x) => spiceName('L', x)).join(' ')} ${spiceNum(e.k)}`); break;
       case 'E': lines.push(`${nm} ${n.join(' ')} ${spiceNum(e.gain)}`); break;
@@ -408,7 +504,18 @@ export function writeSpice(circuit, opt = {}) {
       case 'W': lines.push(`${nm} ${n[0]} ${n[1]} ${refName(e.ctrl)} ${mkey('CSWMOD', { t: 'csw', ...e.model })}${e.init ? ' ON' : ''}`); break;
       case 'D': lines.push(`${nm} ${n[0]} ${n[1]} ${mkey('DMOD', { t: 'D', ...e.model })}`); break;
       case 'Q': lines.push(`${nm} ${n[0]} ${n[1]} ${n[2]} ${mkey('QMOD', { t: e.model.type, ...e.model })}`); break;
-      case 'M': lines.push(`${nm} ${n[0]} ${n[1]} ${n[2]} ${n[3] ?? n[2]} ${mkey('MMOD', { t: e.model.type, ...e.model })} W=${spiceNum(e.W ?? 1)} L=${spiceNum(e.L ?? 1)}`); break;
+      case 'J': lines.push(`${nm} ${n.join(' ')} ${mkey('JMOD', { t: e.model.type, ...e.model })}${e.area && e.area !== 1 ? ` ${spiceNum(e.area)}` : ''}`); break;
+      case 'T': lines.push(`${nm} ${n.join(' ')} Z0=${spiceNum(e.z0)} TD=${spiceNum(e.td)}`); break;
+      case 'LP': {
+        if (!lt) throw new SpiceError(`${e.name}: Laplace は ngspice の形では書けません（LTspice の形で書き出してください）`);
+        const po = (c) => c.map((v, i) => (v ? `${spiceNum(v)}${i ? `*s**${i}` : ''}` : '')).filter(Boolean).join('+').replace(/\+-/g, '-') || '0';
+        lines.push(`${spiceName(e.mode === 'I' ? 'G' : 'E', e.name)} ${n.join(' ')} Laplace=(${po(e.num)})/(${po(e.den)})${e.delay ? `*exp(-s*${spiceNum(e.delay)})` : ''}`);
+        break;
+      }
+      case 'A':
+        if (!lt) throw new SpiceError(`${e.name}: 論理の素子（A）は ngspice の形では書けません（LTspice の形で書き出してください）`);
+        lines.push(`${nm} ${n.join(' ')} ${e.dev} ${Object.entries(e.p).map(([k, v]) => `${k}=${spiceNum(v)}`).join(' ')}${e.linear ? ' linear' : ''}`.trim()); break;
+      case 'M': if (e.model.vdmos && e.model.CGDMAX != null) { lines.push(`${nm} ${n[0]} ${n[1]} ${n[2]} ${mkey('VMOD', { ...e.model, t: 'vdmos' })} m=${spiceNum(e.W ?? 1)}`); break; } lines.push(`${nm} ${n[0]} ${n[1]} ${n[2]} ${n[3] ?? n[2]} ${mkey('MMOD', { t: e.model.type, ...e.model })} W=${spiceNum(e.W ?? 1)} L=${spiceNum(e.L ?? 1)}`); break;
       case 'OA': {
         const m = e.model, rails = e.n.length >= 5;
         const key = JSON.stringify([m, rails]);
@@ -420,10 +527,12 @@ export function writeSpice(circuit, opt = {}) {
     }
   }
   for (const { name, m } of models.values()) {
-    if (m.t === 'D') lines.push(`.model ${name} D(${modelParams(m, ['IS', 'N', 'RS', 'BV', 'IBV', 'CJO', 'VJ', 'M', 'TT'])})`);
+    if (m.t === 'D') lines.push(`.model ${name} D(${modelParams(m, ['IS', 'N', 'RS', 'BV', 'IBV', 'CJO', 'VJ', 'M', 'TT', 'EG', 'XTI', 'KF', 'AF', ...(lt ? ['RON', 'ROFF', 'VFWD', 'VREV', 'RREV', 'EPSILON', 'REVEPSILON', 'ILIMIT', 'REVILIMIT'] : [])])})`);
+    else if (m.t === 'vdmos') lines.push(`.model ${name} VDMOS(${m.type === 'pmos' ? 'pchan ' : ''}${modelParams({ ...m, CGS: m.CGSO, IS: 1e-30 }, ['VTO', 'KP', 'LAMBDA', 'MTRIODE', 'KSUBTHRES', 'CGS', 'CGDMAX', 'CGDMIN', 'A', 'IS'])})`);
+    else if (m.t === 'njf' || m.t === 'pjf') lines.push(`.model ${name} ${m.t.toUpperCase()}(${modelParams(m, ['VTO', 'BETA', 'LAMBDA', 'IS', 'RD', 'RS', 'CGS', 'CGD', 'PB', 'KF', 'AF'])})`);
     else if (m.t === 'sw') lines.push(`.model ${name} SW(${modelParams({ RON: 1, ROFF: 1e12, VT: 0, VH: 0, ...m }, ['RON', 'ROFF', 'VT', 'VH'])})`);
     else if (m.t === 'csw') lines.push(`.model ${name} CSW(${modelParams({ RON: 1, ROFF: 1e12, IT: 0, IH: 0, ...m }, ['RON', 'ROFF', 'IT', 'IH'])})`);
-    else if (m.t === 'npn' || m.t === 'pnp') lines.push(`.model ${name} ${m.t.toUpperCase()}(${modelParams(m, ['IS', 'BF', 'BR', 'NF', 'NR', 'VAF', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF'])})`);
+    else if (m.t === 'npn' || m.t === 'pnp') lines.push(`.model ${name} ${m.t.toUpperCase()}(${modelParams(m, ['IS', 'BF', 'BR', 'NF', 'NR', 'VAF', 'VAR', 'IKF', 'IKR', 'ISE', 'NE', 'ISC', 'NC', 'RB', 'RC', 'RE', 'CJE', 'VJE', 'MJE', 'CJC', 'VJC', 'MJC', 'TF', 'EG', 'XTI', 'XTB', 'KF', 'AF'])})`);
     else lines.push(`.model ${name} ${m.t.toUpperCase()}(LEVEL=1 ${modelParams(m, ['VTO', 'KP', 'LAMBDA', 'CGSO', 'CGDO', 'IS'])})`);
   }
   for (const { name, m, rails } of subs.values()) {

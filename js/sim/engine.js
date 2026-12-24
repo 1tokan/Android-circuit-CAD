@@ -17,11 +17,14 @@
 //   H  { name, n:[+,-], ctrl, gain }                電流制御電圧源（ctrl の電圧源の電流 × gain [Ω]）
 //   S  { name, n:[+,-,c+,c-], model, init }         電圧制御スイッチ（SW: RON ROFF VT VH。VH<0 は LTspice と同じくなめらかに切り替わる）
 //   W  { name, n:[+,-], ctrl, model, init }         電流制御スイッチ（CSW: RON ROFF IT IH）
+//   J・LP・A・B の ddt/idt/delay は devices.js が下の素子に展開する。論理 A { name, n:[8 本], dev, p } は出力の電圧を時刻ごとに決める
+//   T  { name, n:[1+,1-,2+,2-], z0, td }            無損失の伝送線路
 //
 // 解析: op()・dc(源, 値の並び)・ac(周波数の並び)・tran(tstep, tstop, opt)・noise(出力, 入力の源, 周波数)・tf(出力, 入力の源)
 // 結果の信号名: V(ノード名)、I(素子名)（V・L・E・OA は枝電流、R・C・D・Q・M は素子の電流）
 
 import { compileExpr } from './expr.js';
+import { prepareElements, logicNext, logicThresholds, logicInputs } from './devices.js';
 
 const VT0 = 8.617333262e-5 * 300.15; // 27℃ の熱電圧 kT/q（ngspice と同じ定数）
 const GMIN = 1e-12;
@@ -101,14 +104,15 @@ export function waveValue(src, t) {
   if (!w) return src.dc || 0;
   const p = w.p || [];
   if (w.type === 'sin') {
-    const [vo = 0, va = 0, f = 0, td = 0, th = 0, ph = 0] = p;
+    const [vo = 0, va = 0, f = 0, td = 0, th = 0, ph = 0, nc = 0] = p;
+    if (nc > 0 && f > 0) t = Math.min(t, td + nc / f);
     if (t < td) return vo + va * Math.sin((Math.PI * ph) / 180);
     return vo + va * Math.exp(-(t - td) * th) * Math.sin(2 * Math.PI * f * (t - td) + (Math.PI * ph) / 180);
   }
   if (w.type === 'pulse') {
-    const [v1 = 0, v2 = 0, td = 0, tr0 = 0, tf0 = 0, pw = Infinity, per = Infinity] = p;
+    const [v1 = 0, v2 = 0, td = 0, tr0 = 0, tf0 = 0, pw = Infinity, per = Infinity, nc = 0] = p;
     const tr = tr0 || 1e-12, tf = tf0 || 1e-12;
-    if (t < td) return v1;
+    if (t < td || (nc > 0 && per > 0 && t >= td + nc * per)) return v1;
     let u = t - td;
     if (Number.isFinite(per) && per > 0) u %= per;
     if (u < tr) return v1 + ((v2 - v1) * u) / tr;
@@ -116,8 +120,14 @@ export function waveValue(src, t) {
     if (u < tr + pw + tf) return v2 + ((v1 - v2) * (u - tr - pw)) / tf;
     return v1;
   }
+  if (w.type === 'sffm') {
+    const [vo = 0, va = 0, fc = 0, mdi = 0, fs = 0] = p;
+    return vo + va * Math.sin(2 * Math.PI * fc * t + mdi * Math.sin(2 * Math.PI * fs * t));
+  }
   if (w.type === 'pwl') {
     if (!p.length) return 0;
+    // REPEAT FOR n (…) / FOREVER: 最後の時刻を周期にして繰り返す
+    if (w.repeat) { const T = p[p.length - 2]; if (T > 0 && t < w.repeat * T) t %= T; else if (T > 0) t = T; }
     if (t <= p[0]) return p[1];
     for (let i = 2; i < p.length; i += 2) {
       if (t <= p[i]) { const t0 = p[i - 2], v0 = p[i - 1], t1 = p[i], v1 = p[i + 1]; return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0); }
@@ -141,20 +151,32 @@ function breakpoints(src, t1) {
   const p = w.p || [];
   const out = [];
   if (w.type === 'pulse') {
-    const [, , td = 0, tr0 = 0, tf0 = 0, pw = Infinity, per = Infinity] = p;
+    const [, , td = 0, tr0 = 0, tf0 = 0, pw = Infinity, per = Infinity, nc = 0] = p;
     const tr = tr0 || 1e-12, tf = tf0 || 1e-12;
-    const n = Number.isFinite(per) && per > 0 ? Math.min(100000, Math.ceil((t1 - td) / per) + 1) : 1;
+    const n = Number.isFinite(per) && per > 0 ? Math.min(nc > 0 ? nc : 100000, Math.ceil((t1 - td) / per) + 1) : 1;
     for (let k = 0; k < n; k++) {
       const b = td + k * (Number.isFinite(per) ? per : 0);
       for (const x of [b, b + tr, b + tr + pw, b + tr + pw + tf]) if (x >= 0 && x <= t1 && Number.isFinite(x)) out.push(x);
       if (out.length > 400000) break;
     }
-  } else if (w.type === 'pwl') { for (let i = 0; i < p.length; i += 2) if (p[i] <= t1) out.push(p[i]); }
-  else if (w.type === 'sin' || w.type === 'exp') { if (p[3] && w.type === 'sin') out.push(p[3]); if (w.type === 'exp') out.push(p[2] || 0, p[4]); }
+  } else if (w.type === 'pwl') {
+    const T = p[p.length - 2] || 0, n = w.repeat && T > 0 ? Math.min(w.repeat, 100000, Math.ceil(t1 / T) + 1) : 1;
+    for (let k = 0; k < n && out.length < 400000; k++) for (let i = 0; i < p.length; i += 2) if (k * T + p[i] <= t1) out.push(k * T + p[i]);
+  }
+  else if (w.type === 'sin' || w.type === 'exp') { if (w.type === 'sin') { if (p[3]) out.push(p[3]); if (p[6] > 0 && p[2] > 0) out.push((p[3] || 0) + p[6] / p[2]); } if (w.type === 'exp') out.push(p[2] || 0, p[4]); }
   return out.filter((x) => Number.isFinite(x));
 }
 
 // ---------------- 素子の式 ----------------
+/** 伝送線路の過去の波 [v1 + Z0·i1, v2 + Z0·i2] を時刻 t で（直線で補間） */
+function lineAt(h, t) {
+  if (t <= h.t[0]) return [h.a[0], h.b[0]];
+  let lo = 0, hi = h.t.length - 1;
+  if (t >= h.t[hi]) return [h.a[hi], h.b[hi]];
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h.t[m] <= t) lo = m; else hi = m; }
+  const u = (t - h.t[lo]) / (h.t[hi] - h.t[lo]);
+  return [h.a[lo] + u * (h.a[hi] - h.a[lo]), h.b[lo] + u * (h.b[hi] - h.b[lo])];
+}
 function pnjlim(vnew, vold, vt, vcrit) {
   if (vnew > vcrit && Math.abs(vnew - vold) > 2 * vt) {
     if (vold > 0) { const arg = 1 + (vnew - vold) / vt; vnew = arg > 0 ? vold + vt * Math.log(arg) : vcrit; }
@@ -181,8 +203,24 @@ function limvds(vnew, vold) {
   return vnew;
 }
 
+const idealDiode = (m) => m.RON !== undefined || m.ROFF !== undefined || m.VFWD !== undefined || m.VREV !== undefined || m.RREV !== undefined;
 /** ダイオードの電流と微分（GMIN 込み） */
 export function diodeIV(vd, m, vt = VT0) {
+  if (idealDiode(m)) {
+    // LTspice の理想ダイオード: 折れ線（Epsilon の幅を 2 次でつなぐ）。Ilimit は tanh で頭打ち
+    const goff = 1 / (m.ROFF ?? 1 / GMIN), gon = 1 / (m.RON ?? 1);
+    const knee = (x, eps) => { const w = Math.max(eps || 0, 1e-6); return x <= 0 ? [0, 0] : x < w ? [(x * x) / (2 * w), x / w] : [x - w / 2, 1]; };
+    const lim = (i, g, il) => { if (!(il > 0)) return [i, g]; const t = Math.tanh(i / il); return [il * t, g * (1 - t * t)]; };
+    const [a, da] = knee(vd - (m.VFWD ?? 0), m.EPSILON);
+    const [fi, fg] = lim(a * (gon - goff), da * (gon - goff), m.ILIMIT);
+    let id = goff * vd + fi, gd = goff + fg;
+    if (m.VREV !== undefined) {
+      const gr = 1 / (m.RREV ?? m.RON ?? 1), [c, dc] = knee(-vd - m.VREV, m.REVEPSILON);
+      const [ri, rg] = lim(c * (gr - goff), dc * (gr - goff), m.REVILIMIT);
+      id -= ri; gd += rg;
+    }
+    return { id: id + GMIN * vd, gd: gd + GMIN };
+  }
   const nvt = (m.N || 1) * vt, is = m.IS ?? 1e-14;
   const e = Math.exp(Math.min(vd / nvt, 200));
   let id = is * (e - 1), gd = (is * e) / nvt;
@@ -218,11 +256,19 @@ export class Simulator {
    */
   constructor(circuit, opt = {}) {
     this.temp = opt.temp ?? 27;
+    this.reltol = opt.reltol || RELTOL; this.abstol = opt.abstol || ABSTOL; this.vntol = opt.vntol || VNTOL;
     this.vt = VT0 * (this.temp + 273.15) / 300.15;
     this.nodeNames = circuit.nodes.slice();
     this.nodeIndex = new Map(this.nodeNames.map((n, i) => [n, i]));
-    this.elements = circuit.elements.map((e) => ({ ...e }));
+    try { this.elements = prepareElements(circuit.elements, { temp: this.temp, tnom: opt.tnom ?? 27 }); } catch (e) { throw new SimError(e.message); }
     this.setup();
+  }
+
+  /** ノードの番号（同じ綴りが無ければ、大文字・小文字の違いを無視して探す） */
+  findNode(name) {
+    const s = String(name);
+    if (s === '0' || /^gnd$/i.test(s)) return 0;
+    return this.nodeIndex.get(s) ?? this.nodeIndex.get(this.nodeNames.find((n) => n.toLowerCase() === s.toLowerCase()));
   }
 
   node(name) {
@@ -271,7 +317,7 @@ export class Simulator {
     for (const e of this.elements) {
       e.ni = e.n.map((x) => this.node(String(x)));
       if (e.type === 'D' && e.model.RS > 0) { e.inner = this.node(`${e.name}#a`); }
-      if (e.type === 'M') {
+      if (e.type === 'M' && !e.jfet && !e.model.vdmos) {
         const m = e.model, pol = m.type === 'pmos' ? -1 : 1;
         const isj = m.IS ?? 1e-14;
         // ボディ（バルク）とドレイン・ソースの接合（N チャネル: バルク → ドレイン/ソース が順方向）
@@ -286,7 +332,9 @@ export class Simulator {
     this.elements.push(...extra);
     this.nn = this.nodeNames.length - 1; // GND を除くノードの数
     let k = this.nn;
-    for (const e of this.elements) if (['V', 'L', 'E', 'OA', 'H'].includes(e.type) || (e.type === 'B' && e.mode === 'V')) e.br = k++;
+    for (const e of this.elements) if (['V', 'L', 'E', 'OA', 'H', 'T'].includes(e.type) || (e.type === 'B' && e.mode === 'V')) { e.br = k++; if (e.type === 'T') e.br2 = k++; }
+    this.gates = this.elements.filter((e) => e.type === 'A');
+    this.lines = this.elements.filter((e) => e.type === 'T');
     this.size = k;
     // 素子名 → 素子
     this.byName = new Map(this.elements.map((e) => [e.name, e]));
@@ -366,7 +414,8 @@ export class Simulator {
     const trap = ctx.method === 'trap';
 
     // すべてのノードから GND へごく小さいコンダクタンス（浮いたノードで解けなくならないように）
-    for (let i = 1; i <= this.nn; i++) add(i, i, GMIN);
+    // （gmin ステップの間は大きくする。利得の大きいマクロモデルの帰還も、低い利得から順に解ける）
+    for (let i = 1; i <= this.nn; i++) add(i, i, GMIN + gminX);
 
     // 容量の等価回路（台形則 / 後退オイラー）: i = geq v - ieq
     const capStamp = (key, a, c, C) => {
@@ -382,7 +431,10 @@ export class Simulator {
       const n = e.ni;
       switch (e.type) {
         case 'R': cond(n[0], n[1], 1 / e.value); break;
-        case 'C': capStamp(e.name, n[0], n[1], e.value); break;
+        case 'C':
+            // idt() の積分器: 動作点では初期値に固定（交流の線形化では開放）
+            if (e.pin != null && !tran && !ctx.ac) { cond(n[0], n[1], 1e9); addB(n[0], e.pin * 1e9); addB(n[1], -e.pin * 1e9); }
+            capStamp(e.name, n[0], n[1], e.value); break;
         case 'L': {
           const r = e.br;
           addC(n[0], r, 1); addC(n[1], r, -1);
@@ -393,7 +445,8 @@ export class Simulator {
             A[r * N + r] -= req;
             b[r] = trap ? -req * s.i - s.v : -req * s.i;
           }
-          // 直流では短絡（v = 0）
+          // 直流では短絡（v = 0）。.ic I(L)= があれば電流を決める
+          if (!tran && ctx.forceI?.has(e)) { for (let j = 0; j < N; j++) A[r * N + j] = 0; A[r * N + r] = 1; b[r] = ctx.forceI.get(e); }
           break;
         }
         case 'V': {
@@ -424,8 +477,8 @@ export class Simulator {
           const vd0 = v(a) - v(k);
           let vd = vd0;
           const ds = st.dev.get(e.name);
-          if (ds && ctx.limit) vd = pnjlim(vd, ds.vd, nvt, vcrit);
-          if (Math.abs(vd - vd0) > VNTOL + RELTOL * Math.abs(vd0)) st.noncon = true; // 制限したら、まだ収束していない
+          if (ds && ctx.limit && !idealDiode(m)) vd = pnjlim(vd, ds.vd, nvt, vcrit);
+          if (Math.abs(vd - vd0) > this.vntol + this.reltol * Math.abs(vd0)) st.noncon = true; // 制限したら、まだ収束していない
           const { id, gd } = diodeIV(vd, m, this.vt);
           st.devNew.set(e.name, { vd, id, gd });
           // 電流 id(vd) を a → k に。v(a)-v(k) = vd として線形化
@@ -445,18 +498,24 @@ export class Simulator {
           let vbe = vbe0, vbc = vbc0;
           const ds = st.dev.get(e.name);
           if (ds && ctx.limit) { vbe = pnjlim(vbe, ds.vbe, nf, vcrit); vbc = pnjlim(vbc, ds.vbc, nr, vcritr); }
-          if (Math.abs(vbe - vbe0) > VNTOL + RELTOL * Math.abs(vbe0) || Math.abs(vbc - vbc0) > VNTOL + RELTOL * Math.abs(vbc0)) st.noncon = true;
+          if (Math.abs(vbe - vbe0) > this.vntol + this.reltol * Math.abs(vbe0) || Math.abs(vbc - vbc0) > this.vntol + this.reltol * Math.abs(vbc0)) st.noncon = true;
           const ef = Math.exp(Math.min(vbe / nf, 200)), er = Math.exp(Math.min(vbc / nr, 200));
           const If = is * (ef - 1) + GMIN * vbe, gif = (is * ef) / nf + GMIN;
           const Ir = is * (er - 1) + GMIN * vbc, gir = (is * er) / nr + GMIN;
           const bf = m.BF ?? 100, br = m.BR ?? 1;
           const vaf = m.VAF && Number.isFinite(m.VAF) ? m.VAF : 0;
-          const q = vaf ? 1 - vbc / vaf : 1;
-          const Ict = (If - Ir) * q;
-          const dIct_dvbe = gif * q, dIct_dvbc = -gir * q - (vaf ? (If - Ir) / vaf : 0);
-          const Ic = Ict - Ir / br, Ib = If / bf + Ir / br;
-          const dIc_dvbe = dIct_dvbe, dIc_dvbc = dIct_dvbc - gir / br;
-          const dIb_dvbe = gif / bf, dIb_dvbc = gir / br;
+          // Gummel-Poon: ベースの電荷 qb（アーリー VAF・VAR、高注入 IKF・IKR）と、漏れ ISE・ISC
+          const q1 = 1 / (1 - (vaf ? vbc / vaf : 0) - (m.VAR ? vbe / m.VAR : 0));
+          const ikf = m.IKF > 0 ? 1 / m.IKF : 0, ikr = m.IKR > 0 ? 1 / m.IKR : 0;
+          const sq = Math.sqrt(Math.max(1e-12, 1 + 4 * (If * ikf + Ir * ikr))), qb = (q1 * (1 + sq)) / 2;
+          const dqe = q1 * ((m.VAR ? qb / m.VAR : 0) + (gif * ikf) / sq), dqc = q1 * ((vaf ? qb / vaf : 0) + (gir * ikr) / sq);
+          const Ict = (If - Ir) / qb;
+          const dIct_dvbe = (gif - Ict * dqe) / qb, dIct_dvbc = -(gir + Ict * dqc) / qb;
+          const leak = (vv, is2, nn) => { if (!is2) return [0, 0]; const e2 = Math.exp(Math.min(vv / (nn * vt), 200)); return [is2 * (e2 - 1), (is2 * e2) / (nn * vt)]; };
+          const [Ile, gle] = leak(vbe, m.ISE, m.NE ?? 1.5), [Ilc, glc] = leak(vbc, m.ISC, m.NC ?? 2);
+          const Ic = Ict - Ir / br - Ilc, Ib = If / bf + Ile + Ir / br + Ilc;
+          const dIc_dvbe = dIct_dvbe, dIc_dvbc = dIct_dvbc - gir / br - glc;
+          const dIb_dvbe = gif / bf + gle, dIb_dvbc = gir / br + glc;
           st.devNew.set(e.name, { vbe, vbc, ic: pol * Ic, ib: pol * Ib, gm: dIc_dvbe, gmc: dIc_dvbc, gpi: dIb_dvbe, gmu: dIb_dvbc });
           // 端子に入る電流（実際の向き）= pol × I(vbe, vbc)。制限後の (vbe, vbc) のまわりで線形化:
           //   pol·I ≈ pol·(I0 − gbe·vbe − gbc·vbc) + gbe·(vb − ve) + gbc·(vb − vc)   （vbe = pol(vb−ve)、vbc = pol(vb−vc)）
@@ -486,16 +545,20 @@ export class Simulator {
             if (ds.vds >= 0) { vgs = fetlim(vgs, ds.vgs, vto); vds = limvds(vds, ds.vds); }
             else { const vgd = fetlim(vgs - vds, ds.vgs - ds.vds, vto); vds = -limvds(-vds, -ds.vds); vgs = vgd + vds; }
           }
-          if (Math.abs(vgs - vgs0) > VNTOL + RELTOL * Math.abs(vgs0) || Math.abs(vds - vds0) > VNTOL + RELTOL * Math.abs(vds0)) st.noncon = true;
+          if (Math.abs(vgs - vgs0) > this.vntol + this.reltol * Math.abs(vgs0) || Math.abs(vds - vds0) > this.vntol + this.reltol * Math.abs(vds0)) st.noncon = true;
           const beta = (m.KP ?? 2e-5) * (e.W ?? 1) / (e.L ?? 1), lam = m.LAMBDA ?? 0;
           const rev = vds < 0;
           const vgsE = rev ? vgs - vds : vgs, vdsE = rev ? -vds : vds;
-          const vov = vgsE - vto;
+          let vov = vgsE - vto, dov = 1;
+          // VDMOS の弱反転（ngspice の VDMOS と同じ式）: しきい値の近くをなめらかに
+          if (m.KSUBTHRES > 0) { const k = m.KSUBTHRES, e1 = Math.exp(Math.min(vov / k, 200)); dov = e1 / (1 + e1); vov = vov / k > 200 ? vov : k * Math.log1p(e1); }
           let id = 0, gm = 0, gds = 0;
           if (vov > 0) {
-            if (vdsE < vov) { id = beta * (vov - vdsE / 2) * vdsE * (1 + lam * vdsE); gm = beta * vdsE * (1 + lam * vdsE); gds = beta * (vov - vdsE) * (1 + lam * vdsE) + beta * (vov - vdsE / 2) * vdsE * lam; }
+            const mt = m.MTRIODE ?? 1, vx = vdsE * mt; // VDMOS の Mtriode: 線形領域の傾き
+            if (vx < vov) { id = beta * (vov - vx / 2) * vx * (1 + lam * vdsE); gm = beta * vx * (1 + lam * vdsE); gds = beta * mt * (vov - vx) * (1 + lam * vdsE) + beta * (vov - vx / 2) * vx * lam; }
             else { id = (beta / 2) * vov * vov * (1 + lam * vdsE); gm = beta * vov * (1 + lam * vdsE); gds = (beta / 2) * vov * vov * lam; }
           }
+          gm *= dov;
           st.devNew.set(e.name, { vgs, vds, id: pol * (rev ? -id : id), gm, gds });
           // ドレイン → ソースの電流（実際の向き）を、制限後の電圧のまわりで線形化して I = K + Σ c·v
           //   通常:  I = pol·(id − gm·vgs − gds·vds) + gm·(vg − vs) + gds·(vd − vs)
@@ -507,7 +570,7 @@ export class Simulator {
           addB(d, -K); addB(s, K);
           if (tran) {
             capStamp(`${e.name}#cgs`, g, s, m.CGSO ? m.CGSO * (e.W ?? 1) : 0);
-            capStamp(`${e.name}#cgd`, g, d, m.CGDO ? m.CGDO * (e.W ?? 1) : 0);
+            capStamp(`${e.name}#cgd`, g, d, st.capVal.get(`${e.name}#cgd`) ?? this.mosCgd(e, v(g) - v(d)));
           }
           break;
         }
@@ -610,10 +673,29 @@ export class Simulator {
           }
           break;
         }
+        case 'T': {
+          // 端子 1・2 の枝電流 i1・i2（端子へ流れ込む）。進む波: v1 − Z0·i1 = (v2 + Z0·i2)(t − Td)
+          const r1 = e.br, r2 = e.br2;
+          addC(n[0], r1, 1); addC(n[1], r1, -1); addC(n[2], r2, 1); addC(n[3], r2, -1);
+          if (ctx.ac) break; // 周波数で変わるので lineAC が入れる
+          if (!tran) { addR(r1, n[0], 1); addR(r1, n[1], -1); addR(r1, n[2], -1); addR(r1, n[3], 1); A[r2 * N + r1] = 1; A[r2 * N + r2] = 1; break; }
+          addR(r1, n[0], 1); addR(r1, n[1], -1); A[r1 * N + r1] -= e.z0;
+          addR(r2, n[2], 1); addR(r2, n[3], -1); A[r2 * N + r2] -= e.z0;
+          const [w1, w2] = lineAt(st.tl.get(e.name), ctx.t - e.td);
+          b[r1] = w2; b[r2] = w1;
+          break;
+        }
+        case 'A': {
+          // 論理: 出力は時刻だけで決まる電圧（内部抵抗 Rout）
+          const com = n[7], g = 1 / (e.p.ROUT ?? 1), vq = this.gateLevel(e, st, tran ? ctx.t : null), vh = e.p.VHIGH ?? 1, vl = e.p.VLOW ?? 0;
+          for (const [i, vo] of [[6, vq], [5, vh + vl - vq]]) if (n[i] !== com) { cond(n[i], com, g); addB(n[i], g * vo); addB(com, -g * vo); }
+          break;
+        }
         case 'K': break; // 結合は下でまとめて（インダクタの行の b は上で = で入れるので、その後に足す）
         default: throw new SimError(`扱えない素子: ${e.type}（${e.name}）`);
       }
     }
+    if (!tran && ctx.force) for (const [i, val] of ctx.force) { add(i, i, 1e6); addB(i, val * 1e6); }
     // 結合したインダクタ（トランス）: v1 = L1 di1/dt + M di2/dt。台形則なら係数 2M/h、後退オイラーなら M/h
     if (tran) {
       for (const cp of this.couplings) {
@@ -628,6 +710,13 @@ export class Simulator {
   }
 
   diodeCap(vd, gd, m) { return junctionCap(vd, m.CJO || 0, m.VJ ?? 1, m.M ?? 0.5, m.FC ?? 0.5) + (m.TT || 0) * gd; }
+  /** ゲート・ドレイン間の容量。VDMOS は Vgd で Cgdmin〜Cgdmax に変わる（LTspice・ngspice の式） */
+  mosCgd(e, vgd) {
+    const m = e.model, W = e.W ?? 1;
+    if (m.CGDMAX == null) return (m.CGDO || 0) * W;
+    const x = (m.type === 'pmos' ? -vgd : vgd) * (m.A ?? 1), s = (m.CGDMAX - (m.CGDMIN ?? 0)) / (1 + Math.PI / 2);
+    return (s * (x > 0 ? Math.tanh(x) : Math.atan(x)) + m.CGDMAX - s) * W;
+  }
   bjtCaps(vbe, vbc, gm, m) {
     return {
       cbe: junctionCap(vbe, m.CJE || 0, m.VJE ?? 0.75, m.MJE ?? 0.33, m.FC ?? 0.5) + (m.TF || 0) * gm,
@@ -649,7 +738,7 @@ export class Simulator {
       if (!xn.every(Number.isFinite)) return null;
       let ok = it > 0 && !noncon;
       for (let i = 0; i < this.size; i++) {
-        const tol = RELTOL * Math.max(Math.abs(xn[i]), Math.abs(x[i])) + (i < this.nn ? VNTOL : ABSTOL * 1e3);
+        const tol = this.reltol * Math.max(Math.abs(xn[i]), Math.abs(x[i])) + (i < this.nn ? this.vntol : this.abstol * 1e3);
         if (Math.abs(xn[i] - x[i]) > tol) { ok = false; break; }
       }
       st.dev = st.devNew;
@@ -659,12 +748,41 @@ export class Simulator {
     return null;
   }
 
-  newState() { return { dev: new Map(), devNew: new Map(), caps: new Map(), inds: new Map(), capVal: new Map(), sw: new Map() }; }
+  newState() { return { dev: new Map(), devNew: new Map(), caps: new Map(), inds: new Map(), capVal: new Map(), sw: new Map(), tl: new Map(), gate: new Map() }; }
 
-  /** 動作点（直流）。うまく収束しないときは GMIN を段階的に下げ、それでもだめなら電源を 0 から上げる */
+  /** 論理の出力の電圧（t = null なら落ち着いた値）。遷移は [t0, t1, 前, 後] の並び */
+  gateLevel(e, st, t) {
+    const vh = e.p.VHIGH ?? 1, vl = e.p.VLOW ?? 0, g = st.gate.get(e.name);
+    const lv = (q) => (q ? vh : vl);
+    if (!g) return lv(e.p.IC > (vh + vl) / 2);
+    if (t == null) return lv(g.out);
+    let y = g.base;
+    for (const [t0, t1, to] of g.ev) { if (t <= t0) break; y = t >= t1 ? lv(to) : y + ((lv(to) - y) * (t - t0)) / (t1 - t0); }
+    return y;
+  }
+  gateInputs(e, x) { const c = e.ni[7] ? x[e.ni[7] - 1] : 0; return [0, 1, 2, 3, 4].map((i) => (e.ni[i] ? x[e.ni[i] - 1] : 0) - c); }
+
+  /** 動作点。論理があれば、入力と出力が合うまで繰り返す */
   solveOp(ctx = {}, x0 = null) {
     const st = ctx.state || this.newState();
-    const base = { mode: 'dc', state: st, dcOverride: ctx.dcOverride };
+    for (const e of this.gates) if (!st.gate.has(e.name)) { const q = e.p.IC > ((e.p.VHIGH ?? 1) + (e.p.VLOW ?? 0)) / 2; st.gate.set(e.name, { q, out: q, ev: [], base: 0 }); }
+    let r = this.solveOp1({ ...ctx, state: st }, x0);
+    for (let k = 0; k < 60 && this.gates.length; k++) {
+      let ch = false;
+      for (const e of this.gates) { const g = st.gate.get(e.name), q = logicNext(e, this.gateInputs(e, r.x), g); if (q !== g.out) { g.out = q; ch = true; } }
+      if (!ch) break;
+      r = this.solveOp1({ ...ctx, state: st }, r.x);
+    }
+    for (const e of this.gates) { const g = st.gate.get(e.name); g.base = this.gateLevel(e, st, null); }
+    return r;
+  }
+
+  /** 動作点（直流）。うまく収束しないときは GMIN を段階的に下げ、それでもだめなら電源を 0 から上げる */
+  solveOp1(ctx = {}, x0 = null) {
+    const st = ctx.state || this.newState();
+    const base = { mode: 'dc', state: st, dcOverride: ctx.dcOverride, srcScale: ctx.srcScale, force: ctx.force, forceI: ctx.forceI };
+    // .nodeset: 指定した電圧に寄せて解いた結果を出発点にする
+    if (this.nodeset?.length && !x0) { const g = this.newton(new Float64Array(this.size), { ...base, force: [...this.nodeset, ...(ctx.force || [])] }, 150); st.dev = new Map(); if (g) x0 = g.x; }
     let x = x0 || new Float64Array(this.size);
     // オペアンプがあれば、まず飽和させずに解き、それを出発点にする
     if (!x0 && this.elements.some((e) => e.type === 'OA')) {
@@ -676,23 +794,36 @@ export class Simulator {
     if (r) return { x: r.x, state: st, method: 'newton' };
     // GMIN ステップ
     st.dev = new Map();
-    let ok = true;
+    // 解けなければ下げ幅を細かくしてやり直す（ngspice の dynamic gmin stepping と同じ考え）
+    const saved = () => [Float64Array.from(x), new Map(st.dev)];
+    let ok = true, good = null, gm = 1e-2, fac = 10;
     x = new Float64Array(this.size);
-    for (let gm = 1e-2; gm >= 1e-13; gm /= 10) {
+    for (let k = 0; ; k++) {
       r = this.newton(x, { ...base, gmin: gm > 1e-12 ? gm : 0 }, 150);
-      if (!r) { ok = false; break; }
-      x = r.x;
+      if (r) { x = r.x; if (gm <= 1e-12) break; good = { gm, s: saved() }; if (r.iters < 40) fac = Math.min(10, fac * fac); gm = gm / fac; } else {
+        fac = Math.sqrt(fac);
+        if (!good || fac < 1.0005 || k > 400) { ok = false; break; }
+        x = good.s[0]; st.dev = new Map(good.s[1]); gm = good.gm / fac;
+      }
     }
     if (ok) return { x, state: st, method: 'gmin' };
     // 電源ステップ
     st.dev = new Map();
     x = new Float64Array(this.size);
-    for (let s = 0.05; s <= 1.0001; s += 0.05) {
-      r = this.newton(x, { ...base, srcScale: Math.min(1, s) }, 200);
-      if (!r) throw new SimError(`動作点が求まりません（電源を ${Math.round(s * 100)}% まで上げたところで収束しません）`);
-      x = r.x;
+    for (let s = 0, ds = 0.05, last = saved(); s < 1;) {
+      const to = Math.min(1, s + ds);
+      r = this.newton(x, { ...base, srcScale: to * (ctx.srcScale ?? 1) }, 200);
+      if (r) { x = r.x; s = to; last = saved(); ds = Math.min(0.1, ds * 1.5); continue; }
+      ds /= 4; x = last[0]; st.dev = new Map(last[1]);
+      if (ds < 1e-5) throw new SimError(`動作点が求まりません（電源を ${Math.round(to * 100)}% まで上げたところで収束しません）`);
     }
     return { x, state: st, method: 'source' };
+  }
+
+  /** 論理の Q（無ければ /Q）から流れ出る電流 */
+  gateI(e, st, x, ctx) {
+    const k = e.ni[6] !== e.ni[7] ? 6 : 5, v = (n) => (n ? x[n - 1] : 0), q = this.gateLevel(e, st, ctx.mode === 'tran' ? ctx.t : null);
+    return ((k === 6 ? q : (e.p.VHIGH ?? 1) + (e.p.VLOW ?? 0) - q) - (v(e.ni[k]) - v(e.ni[7]))) / (e.p.ROUT ?? 1);
   }
 
   // ---------------- 結果の取り出し ----------------
@@ -717,7 +848,7 @@ export class Simulator {
         case 'C': i = ctx.mode === 'tran' ? (st.caps.get(e.name)?.i ?? 0) : 0; break;
         case 'V': case 'L': case 'E': i = x[e.br]; break;
         case 'OA': i = x[e.br]; break; // 出力ピンから流れ出る電流を正
-        case 'I': i = ctx.mode === 'tran' ? waveValue(e, ctx.t) : e.dc || 0; break;
+        case 'I': i = (ctx.mode === 'tran' ? waveValue(e, ctx.t) : e.dc || 0) * (ctx.srcScale ?? 1); break;
         case 'D': i = st.dev.get(e.name)?.id ?? 0; break;
         case 'Q': i = st.dev.get(e.name)?.ic ?? 0; break;
         case 'M': i = st.dev.get(e.name)?.id ?? 0; break;
@@ -757,6 +888,8 @@ export class Simulator {
    * @returns { names, x: 値, y: [信号ごとの配列], groups: 2 つ目の値ごとの区切り }
    */
   dc(src, values, src2 = null, values2 = [null]) {
+    const same = (s) => s && (this.byName.has(s) ? s : this.elements.find((e) => e.name.toLowerCase() === s.toLowerCase())?.name ?? s);
+    src = same(src); src2 = same(src2);
     for (const s of [src, src2].filter(Boolean)) { const e = this.byName.get(s); if (!e || !['V', 'I'].includes(e.type)) throw new SimError(`スイープする電源 ${s} がありません（電圧源・電流源の名前）`); }
     const names = this.signalNames();
     const y = names.map(() => []);
@@ -769,7 +902,7 @@ export class Simulator {
         const ov = new Map([[src, val]]);
         if (src2) ov.set(src2, v2);
         let r;
-        try { r = x ? this.newton(x, { mode: 'dc', state: st, dcOverride: ov }, 100) : null; } catch { r = null; }
+        try { r = x && !this.gates.length ? this.newton(x, { mode: 'dc', state: st, dcOverride: ov }, 100) : null; } catch { r = null; }
         if (!r) r = this.solveOp({ state: this.newState(), dcOverride: ov });
         x = r.x;
         const s = this.signals(x, r.state || st);
@@ -795,6 +928,7 @@ export class Simulator {
       const w = 2 * Math.PI * f;
       const Ar = Float64Array.from(G), Ai = new Float64Array(N * N);
       for (let i = 0; i < N * N; i++) Ai[i] = w * Cm[i];
+      this.lineAC(Ar, Ai, w);
       const [xr, xi] = solveComplex(Ar, Ai, Float64Array.from(bsrc), Float64Array.from(bsrcI), N);
       const sr = this.acSignals(xr, xi, st, w, true), si = this.acSignals(xr, xi, st, w, false);
       sr.forEach((q, i) => re[i].push(q));
@@ -803,13 +937,72 @@ export class Simulator {
     return { names, f: freqs.slice(), re, im };
   }
 
+  /** 伝送線路の交流の式 v1 − Z0·i1 = e^{−jωTd}(v2 + Z0·i2) を行列に（T = 転置した行列） */
+  lineAC(Ar, Ai, w, T = false) {
+    const N = this.size;
+    for (const e of this.lines) {
+      const c = Math.cos(w * e.td), s = -Math.sin(w * e.td), n = e.ni;
+      const put = (r, col, re, im) => { const k = T ? col * N + r : r * N + col; Ar[k] += re; Ai[k] += im; };
+      const nv = (r, i, re, im) => { if (n[i]) put(r, n[i] - 1, re, im); };
+      for (const [r, r2, a, b] of [[e.br, e.br2, 0, 2], [e.br2, e.br, 2, 0]]) {
+        nv(r, a, 1, 0); nv(r, a + 1, -1, 0); put(r, r, -e.z0, 0);
+        nv(r, b, -c, -s); nv(r, b + 1, c, s); put(r, r2, -c * e.z0, -s * e.z0);
+      }
+    }
+  }
+
+  /**
+   * 2 端子対の特性（.net）: 入力の源（と Rser）・出力の終端を外し、Rin・Rout で終端して S を求め、Z・Y に直す
+   * @param port { src, rin, out: { a, b } | null, rout, rElem: 出力の抵抗の名前 }
+   */
+  net(port, freqs) {
+    const { G, Cm } = this.acMatrices(), N = this.size;
+    const { el } = this.srcVector(port.src);
+    const g = Float64Array.from(G);
+    let p1 = el.ni.slice(0, 2);
+    if (el.type === 'V') { for (let j = 0; j < N; j++) g[el.br * N + j] = 0; g[el.br * N + el.br] = 1; }
+    const addG = ([a, b], y) => { if (a) g[(a - 1) * N + a - 1] += y; if (b) g[(b - 1) * N + b - 1] += y; if (a && b) { g[(a - 1) * N + b - 1] -= y; g[(b - 1) * N + a - 1] -= y; } };
+    const rser = this.byName.get(`${el.name}#rser`);
+    if (rser) p1 = [rser.ni[0], el.ni[1]];
+    const R1 = port.rin || rser?.value || 1;
+    let p2 = null, R2 = port.rout || 1;
+    if (port.rElem) { const r = this.byName.get(port.rElem); p2 = r.ni; addG(p2, -1 / r.value); R2 = port.rout || r.value; } else if (port.out) p2 = [port.out.a, port.out.b ?? '0'].map((x) => { const i = this.findNode(x); if (i == null) throw new SimError(`.net: ノード ${x} が回路にありません`); return i; });
+    addG(p1, 1 / R1); if (p2) addG(p2, 1 / R2);
+    const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]], add2 = (a, b) => [a[0] + b[0], a[1] + b[1]];
+    const div = (a, b) => { const m = b[0] * b[0] + b[1] * b[1]; return m ? [(a[0] * b[0] + a[1] * b[1]) / m, (a[1] * b[0] - a[0] * b[1]) / m] : [Infinity, 0]; }, k = (a, s) => [a[0] * s, a[1] * s];
+    const cols = p2 ? ['S11', 'S21', 'S12', 'S22', 'Zin', 'Zout', 'Z11', 'Z12', 'Z21', 'Z22', 'Y11', 'Y12', 'Y21', 'Y22'] : ['S11', 'Zin'];
+    const re = cols.map(() => []), im = cols.map(() => []), I = [1, 0];
+    for (const f of freqs) {
+      const w = 2 * Math.PI * f;
+      // 電流源 √(4/R) を終端に並列に入れると、反射・透過が S の定義どおりになる
+      const s = (p, R) => {
+        const Ar = Float64Array.from(g), Ai = Cm.map((c) => c * w), b = new Float64Array(N);
+        this.lineAC(Ar, Ai, w);
+        if (p[0]) b[p[0] - 1] += 2 / Math.sqrt(R); if (p[1]) b[p[1] - 1] -= 2 / Math.sqrt(R);
+        const [xr, xi] = solveComplex(Ar, Ai, b, new Float64Array(N), N);
+        return ([a, c], Rq) => [((a ? xr[a - 1] : 0) - (c ? xr[c - 1] : 0)) / Math.sqrt(Rq), ((a ? xi[a - 1] : 0) - (c ? xi[c - 1] : 0)) / Math.sqrt(Rq)];
+      };
+      const a1 = s(p1, R1), s11 = sub2(a1(p1, R1), I), zin = k(div(add2(I, s11), sub2(I, s11)), R1);
+      let row = [s11, zin];
+      if (p2) {
+        const s21 = a1(p2, R2), a2 = s(p2, R2), s22 = sub2(a2(p2, R2), I), s12 = a2(p1, R1), x = mul(s12, s21), rr = Math.sqrt(R1 * R2);
+        const dz = sub2(mul(sub2(I, s11), sub2(I, s22)), x), dy = sub2(mul(add2(I, s11), add2(I, s22)), x);
+        row = [s11, s21, s12, s22, zin, k(div(add2(I, s22), sub2(I, s22)), R2),
+          k(div(add2(mul(add2(I, s11), sub2(I, s22)), x), dz), R1), k(div(k(s12, 2), dz), rr), k(div(k(s21, 2), dz), rr), k(div(add2(mul(sub2(I, s11), add2(I, s22)), x), dz), R2),
+          k(div(add2(mul(sub2(I, s11), add2(I, s22)), x), dy), 1 / R1), k(div(k(s12, -2), dy), 1 / rr), k(div(k(s21, -2), dy), 1 / rr), k(div(add2(mul(add2(I, s11), sub2(I, s22)), x), dy), 1 / R2)];
+      }
+      row.forEach(([a, b], i) => { re[i].push(a); im[i].push(b); });
+    }
+    return { names: cols, re, im };
+  }
+
   /** 動作点で線形化した行列: 導通 G・容量 Cm（jω を掛ける）・AC の源 */
   acMatrices() {
     const op = this.solveOp();
     const st = op.state;
     // 動作点での導通の行列 G（tran モードの h→∞ 相当）と、容量の行列 C
     st.devNew = new Map();
-    const { A: G } = this.assemble(op.x, { mode: 'dc', state: st });
+    const { A: G } = this.assemble(op.x, { mode: 'dc', state: st, ac: true });
     st.dev = st.devNew;
     const N = this.size;
     const Cm = new Float64Array(N * N);
@@ -824,7 +1017,7 @@ export class Simulator {
       if (e.type === 'K') { const cp = this.couplings.find((x) => x.name === e.name); Cm[cp.a.br * N + cp.b.br] -= cp.M; Cm[cp.b.br * N + cp.a.br] -= cp.M; }
       if (e.type === 'D') capC(e.inner || n[0], n[1], this.diodeCap(d.vd, d.gd, e.model));
       if (e.type === 'Q') { const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); capC(n[1], n[2], c.cbe); capC(n[1], n[0], c.cbc); }
-      if (e.type === 'M') { capC(n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); capC(n[1], n[0], e.model.CGDO ? e.model.CGDO * (e.W ?? 1) : 0); }
+      if (e.type === 'M') { capC(n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); capC(n[1], n[0], this.mosCgd(e, (n[1] ? op.x[n[1] - 1] : 0) - (n[0] ? op.x[n[0] - 1] : 0))); }
       if (e.type === 'OA') capC(e.inner, 0, 1 / (2 * Math.PI * ((e.model.GBW ?? 1e6) / (e.model.A ?? 1e5))));
       if (e.type === 'V' && e.ac) { const ph = ((e.ac.ph || 0) * Math.PI) / 180; bsrc[e.br] = (e.ac.mag || 0) * Math.cos(ph); bsrcI[e.br] = (e.ac.mag || 0) * Math.sin(ph); }
       if (e.type === 'I' && e.ac) {
@@ -847,7 +1040,7 @@ export class Simulator {
     }
     for (const [nm, sgn] of [[out.a, 1], [out.b, -1]]) {
       if (nm == null || nm === '0' || /^gnd$/i.test(nm)) continue;
-      const i = this.nodeIndex.get(String(nm));
+      const i = this.findNode(nm);
       if (!i) throw new SimError(`出力のノード ${nm} が回路にありません`);
       e[i - 1] += sgn;
     }
@@ -877,17 +1070,30 @@ export class Simulator {
     const v = (i) => i;
     // 雑音の源: 電流の電力密度 S [A²/Hz] を p → q の間に
     const srcs = [];
-    const push = (name, kind, p, q, S) => { if (S > 0 && Number.isFinite(S)) srcs.push({ name, kind, p: v(p), q: v(q), S }); };
+    const push = (name, kind, p, q, S, F = 0) => { if ((S > 0 || F > 0) && Number.isFinite(S + F)) srcs.push({ name, kind, p: v(p), q: v(q), S, F }); };
+    // 1/f 雑音 KF·I^AF/f
+    const flick = (m, i) => (m.KF > 0 && i ? m.KF * Math.pow(Math.abs(i), m.AF ?? 1) : 0);
     for (const e of this.elements) {
       const n = e.ni, d = st.dev.get(e.name);
-      if (e.type === 'R') push(e.name, '熱雑音', n[0], n[1], (4 * kT) / e.value);
-      if (e.type === 'D') {
+      if (e.type === 'R' && !e.quiet) push(e.name.replace(/#[a-z]+$/, ''), '熱雑音', n[0], n[1], (4 * kT) / e.value);
+      if (e.type === 'D' && !e.model.NOISELESS) {
         if (e.inner) push(`${e.name}`, 'RS の熱雑音', n[0], e.inner, (4 * kT) / e.model.RS);
-        push(e.name.replace(/#b[ds]$/, ''), 'ショット雑音', e.inner || n[0], n[1], 2 * QE * Math.abs(d?.id ?? 0));
+        push(e.name.replace(/#.*$/, ''), 'ショット雑音', e.inner || n[0], n[1], 2 * QE * Math.abs(d?.id ?? 0));
+        push(e.name, '1/f 雑音', e.inner || n[0], n[1], 0, flick(e.model, d?.id));
       }
-      if (e.type === 'Q') { push(e.name, 'ショット雑音（Ic）', n[0], n[2], 2 * QE * Math.abs(d?.ic ?? 0)); push(e.name, 'ショット雑音（Ib）', n[1], n[2], 2 * QE * Math.abs(d?.ib ?? 0)); }
+      if (e.type === 'Q') { push(e.name, 'ショット雑音（Ic）', n[0], n[2], 2 * QE * Math.abs(d?.ic ?? 0)); push(e.name, 'ショット雑音（Ib）', n[1], n[2], 2 * QE * Math.abs(d?.ib ?? 0)); push(e.name, '1/f 雑音', n[1], n[2], 0, flick(e.model, d?.ib)); }
       if (e.type === 'M') push(e.name, 'チャネルの熱雑音', n[0], n[2], (8 * kT * Math.abs(d?.gm ?? 0)) / 3);
-      if (e.type === 'S' || e.type === 'W') push(e.name, '熱雑音', n[0], n[1], 4 * kT * (d?.g ?? 0));
+      if (e.type === 'M' && e.jfet) push(e.name, '1/f 雑音', n[0], n[2], 0, flick(e.model, d?.id));
+      if (e.type === 'A') for (const i of [5, 6]) if (n[i] !== n[7]) push(e.name, '熱雑音', n[i], n[7], (4 * kT) / (e.p.ROUT ?? 1));
+      // OTA の入力換算の雑音 en・in（1/f の角 enk・ink、同相 incm・incmk）
+      if (e.ota) {
+        const { p, g } = e.ota, x = e.ota.n.map((y) => this.nodeIndex.get(y)), gm = Math.max(0, ...(d?.grads || []).filter(([j]) => j === x[0] - 1 || j === x[1] - 1).map(([, q]) => Math.abs(q)));
+        const s = (k) => (p[k] ?? 0) ** 2, c = (k) => s(k) * (p[`${k}K`] ?? 0);
+        if (g) push(e.name, '入力の電圧雑音', n[0], n[1], s('EN') * gm * gm, c('EN') * gm * gm);
+        push(e.name, '入力の電流雑音', x[0], x[1], s('IN'), c('IN'));
+        for (const k of [0, 1]) push(e.name, '入力の電流雑音（同相）', x[k], x[2], s('INCM'), c('INCM'));
+      }
+      if (e.type === 'S' || e.type === 'W') if (!e.model.NOISELESS) push(e.name, '熱雑音', n[0], n[1], 4 * kT * (d?.g ?? 0));
     }
     const on = [], inn = [], gain = [];
     const per = srcs.map(() => []);
@@ -896,12 +1102,13 @@ export class Simulator {
       // 転置: Aᵀ y = e_out → 出力 = yᵀ b（どの源の右辺 b にも使える）
       const Ar = new Float64Array(N * N), Ai = new Float64Array(N * N);
       for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { Ar[j * N + i] = G[i * N + j]; Ai[j * N + i] = w * Cm[i * N + j]; }
+      this.lineAC(Ar, Ai, w, true);
       const [yr, yi] = solveComplex(Ar, Ai, Float64Array.from(eo), new Float64Array(N), N);
       let tot = 0;
       srcs.forEach((s, k) => {
         // 電流 1A を p から素子の中を通って q へ（I 源と同じ）→ 右辺 b[p] = −1、b[q] = +1
         const hr = (s.q ? yr[s.q - 1] : 0) - (s.p ? yr[s.p - 1] : 0), hi = (s.q ? yi[s.q - 1] : 0) - (s.p ? yi[s.p - 1] : 0);
-        const pw = (hr * hr + hi * hi) * s.S;
+        const pw = (hr * hr + hi * hi) * (s.S + s.F / f);
         per[k].push(pw); tot += pw;
       });
       let gr = 0, gi = 0;
@@ -992,12 +1199,28 @@ export class Simulator {
    */
   async tran(tstep, tstop, opt = {}) {
     if (!(tstop > 0)) throw new SimError('終了時刻は 0 より大きくしてください');
-    const tmax = Math.min(opt.tmax || Infinity, tstep > 0 ? tstep : tstop / 50, tstop / 50);
+    const tdMin = Math.min(...this.lines.map((e) => e.td), Infinity);
+    if (tstop / tdMin > 1e6) throw new SimError('伝送線路・delay() の遅れが、終了時刻に比べて短すぎます（100 万分の 1 まで）');
+    const tmax = Math.min(opt.tmax || Infinity, tstep > 0 ? tstep : tstop / 50, tstop / 50, tdMin);
     const names = this.signalNames();
     const T = [], Y = names.map(() => []);
     let st = this.newState(), x;
     if (opt.uic) x = new Float64Array(this.size);
-    else { const r = this.solveOp(); x = r.x; st = r.state; }
+    else { const r = this.solveOp({ force: opt.ic?.v, forceI: opt.ic?.i, srcScale: opt.startup ? 0 : 1 }); x = r.x; st = r.state; }
+    if (opt.uic) for (const [i, val] of opt.ic?.v || []) x[i - 1] = val;
+    if (opt.uic) for (const [e, val] of opt.ic?.i || []) x[e.br] = val;
+    // startup: 電源を 0 から 20µs で立ち上げる（LTspice と同じ）
+    const scaleAt = (t) => (opt.startup ? Math.min(1, t / 20e-6) : 1);
+    if (opt.uic) for (const e of this.gates) { const q = e.p.IC > ((e.p.VHIGH ?? 1) + (e.p.VLOW ?? 0)) / 2; st.gate.set(e.name, { q, out: q, ev: [], base: 0 }); st.gate.get(e.name).base = this.gateLevel(e, st, null); }
+    const pushLines = (t, xx) => {
+      for (const e of this.lines) {
+        const h = st.tl.get(e.name) || { t: [], a: [], b: [] }, n = e.ni, vv = (k) => (k ? xx[k - 1] : 0);
+        h.t.push(t); h.a.push(vv(n[0]) - vv(n[1]) + e.z0 * xx[e.br]); h.b.push(vv(n[2]) - vv(n[3]) + e.z0 * xx[e.br2]);
+        // 古い波は捨てる
+        if (h.t.length > 4096 && h.t[2048] < t - e.td) { h.t.splice(0, 2048); h.a.splice(0, 2048); h.b.splice(0, 2048); }
+        st.tl.set(e.name, h);
+      }
+    };
     // 容量・インダクタの初期状態
     const v = (xx, n) => (n ? xx[n - 1] : 0);
     const initCaps = (xx) => {
@@ -1010,21 +1233,27 @@ export class Simulator {
           st.caps.set(`${e.name}#cbe`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); st.caps.set(`${e.name}#cbc`, { v: v(xx, n[1]) - v(xx, n[0]), i: 0 });
           const d = st.dev.get(e.name); if (d) { const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc); }
         }
-        if (e.type === 'M') { st.caps.set(`${e.name}#cgs`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); st.caps.set(`${e.name}#cgd`, { v: v(xx, n[1]) - v(xx, n[0]), i: 0 }); }
+        if (e.type === 'M') { st.caps.set(`${e.name}#cgs`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); const vgd = v(xx, n[1]) - v(xx, n[0]); st.caps.set(`${e.name}#cgd`, { v: vgd, i: 0 }); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, vgd)); }
         if (e.type === 'OA') st.caps.set(`${e.name}#c`, { v: v(xx, e.inner), i: 0 });
       }
     };
     initCaps(x);
+    pushLines(0, x);
     for (const e of this.elements) if (e.type === 'S' || e.type === 'W') st.sw.set(e.name, opt.uic ? !!e.init : !!st.dev.get(e.name)?.on);
     if (opt.uic) {
       // 初期値 0（容量の初期電圧 IC= があればそれ）から、t=0 で一度解く
-      const r = this.newton(x, { mode: 'tran', t: 0, h: 1e-15, method: 'be', state: st }, 200);
+      const r = this.newton(x, { mode: 'tran', t: 0, h: 1e-15, method: 'be', state: st, srcScale: scaleAt(0) }, 200);
       if (r) x = r.x;
     }
     const record = (t, xx, ctxR) => { if (t >= (opt.tstart || 0) - 1e-18) { T.push(t); this.signals(xx, st, ctxR).forEach((q, i) => Y[i].push(q)); } };
-    record(0, x, { mode: 'tran', t: 0 });
+    record(0, x, { mode: 'tran', t: 0, srcScale: scaleAt(0) });
     // 波形の角
     const bps = [...new Set(this.elements.filter((e) => e.type === 'V' || e.type === 'I').flatMap((e) => breakpoints(e, tstop)).filter((b) => b > 0 && b < tstop))].sort((a, b) => a - b);
+    if (opt.startup && tstop > 20e-6) bps.push(20e-6);
+    // 伝送線路: 角は Td ずつ遅れて何度も届く（反射）。論理の遷移も途中で足す
+    for (const e of this.lines) { const base = bps.length ? bps.slice(0, 2000) : []; for (const b of base) for (let k = 1; k <= 20 && b + k * e.td < tstop; k++) bps.push(b + k * e.td); }
+    if (this.lines.length || opt.startup) { const u = [...new Set(bps)].sort((a, b) => a - b).filter((b, i, l) => !i || b - l[i - 1] > tstop * 1e-12); bps.length = 0; for (const b of u) bps.push(b); }
+    const addBp = (b) => { if (!(b > t && b < tstop)) return; let i = bi; while (i < bps.length && bps[i] < b) i++; if (bps[i] !== b) bps.splice(i, 0, b); };
     let bi = 0;
     let t = 0;
     let h = Math.min(tmax, tstop / 1000, ...(bps.length ? [bps[0] / 2] : []), tstep > 0 ? tstep / 4 : Infinity);
@@ -1037,7 +1266,7 @@ export class Simulator {
       // 素子の容量（接合・ゲート）も状態（時定数がそれだけで決まる回路がある）
       if (e.type === 'D' && !e.internal && (e.model.CJO || e.model.TT)) lteCaps.push([e.inner || e.ni[0], e.ni[1]]);
       if (e.type === 'Q' && (e.model.CJE || e.model.CJC || e.model.TF)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
-      if (e.type === 'M' && (e.model.CGSO || e.model.CGDO)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
+      if (e.type === 'M' && (e.model.CGSO || e.model.CGDO || e.model.CGDMAX)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
       if (e.type === 'L') lteInds.push(e.br);
     }
     let first = true; // 角の直後は後退オイラー（台形則の振動を抑える）
@@ -1050,7 +1279,7 @@ export class Simulator {
       let hitBp = false;
       if (bi < bps.length && t + hh >= bps[bi] - hmin) { hh = bps[bi] - t; hitBp = true; }
       const method = first ? 'be' : 'trap';
-      const ctxT = { mode: 'tran', t: t + hh, h: hh, method, state: st };
+      const ctxT = { mode: 'tran', t: t + hh, h: hh, method, state: st, srcScale: scaleAt(t + hh) };
       // 予測（直前の 2 点から直線で）
       const r = this.newton(x, ctxT, 50);
       let accept = !!r, err = 0;
@@ -1062,7 +1291,7 @@ export class Simulator {
         const vv = (xx, n) => (n ? xx[n - 1] : 0);
         const judge = (now, cur, prev, abs) => {
           const pred = cur + (cur - prev) * k;
-          const e = Math.abs(now - pred) / (RELTOL * 10 * Math.max(Math.abs(now), Math.abs(cur)) + abs);
+          const e = Math.abs(now - pred) / (this.reltol * 10 * Math.max(Math.abs(now), Math.abs(cur)) + abs);
           if (e > err) err = e;
         };
         if (lteCaps.length || lteInds.length) {
@@ -1072,6 +1301,19 @@ export class Simulator {
           for (let i = 0; i < this.nn; i++) judge(r.x[i], x[i], xPrev[i], 1e-3);
         }
         if (err > 4 && hh > hmin * 10) accept = false;
+      }
+      // 論理: しきい値を横切る時刻まで刻みを詰める
+      if (accept && this.gates.length) {
+        const trip = Math.max(tmax * 1e-3, hmin * 10);
+        if (hh > trip) {
+          let f = 1;
+          for (const e of this.gates) {
+            const a = this.gateInputs(e, x), b = this.gateInputs(e, r.x);
+            for (const i of logicInputs(e)) for (const th of logicThresholds(e)) if ((a[i] - th) * (b[i] - th) < 0) f = Math.min(f, (th - a[i]) / (b[i] - a[i]));
+          }
+          const hn = f * hh + trip * 0.5;
+          if (f < 1 && hn < hh * 0.9) { h = hn; rejects++; continue; }
+        }
       }
       if (!accept) {
         h = hh / (r ? Math.min(4, Math.max(2, Math.sqrt(err / 4) * 1.5)) : 8);
@@ -1098,13 +1340,23 @@ export class Simulator {
           upd(`${e.name}#cbe`, n[1], n[2], st.capVal.get(`${e.name}#cbe`)); upd(`${e.name}#cbc`, n[1], n[0], st.capVal.get(`${e.name}#cbc`));
           const d = st.dev.get(e.name); const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc);
         }
-        if (e.type === 'M') { upd(`${e.name}#cgs`, n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); upd(`${e.name}#cgd`, n[1], n[0], e.model.CGDO ? e.model.CGDO * (e.W ?? 1) : 0); }
+        if (e.type === 'M') { upd(`${e.name}#cgs`, n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); upd(`${e.name}#cgd`, n[1], n[0], st.capVal.get(`${e.name}#cgd`)); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, v(xn, n[1]) - v(xn, n[0]))); }
         if (e.type === 'OA') upd(`${e.name}#c`, e.inner, 0, 1 / (2 * Math.PI * ((e.model.GBW ?? 1e6) / (e.model.A ?? 1e5))));
         if (e.type === 'S' || e.type === 'W') st.sw.set(e.name, !!st.dev.get(e.name)?.on);
       }
       xPrev = x; tPrev = t;
       x = xn; t += hh;
-      record(t, x, { mode: 'tran', t });
+      pushLines(t, x);
+      for (const e of this.gates) {
+        const g = st.gate.get(e.name), q = logicNext(e, this.gateInputs(e, x), g);
+        if (q === g.out) continue;
+        g.out = q;
+        const t0 = t + (e.p.TD ?? 0), tr = q ? e.p.TRISE ?? 0 : e.p.TFALL ?? e.p.TRISE ?? 0, t1 = t0 + Math.max(tr, tstop * 1e-9);
+        if (g.ev.length > 64) { const old = g.ev.filter((v) => v[1] <= t); if (old.length) { g.base = old[old.length - 1][2] ? e.p.VHIGH ?? 1 : e.p.VLOW ?? 0; g.ev = g.ev.filter((v) => v[1] > t); } }
+        g.ev.push([t0, t1, q]);
+        addBp(t0); addBp(t1);
+      }
+      record(t, x, { mode: 'tran', t, srcScale: scaleAt(t) });
       steps++;
       if (T.length > maxPts) throw new SimError(`点の数が ${maxPts} を超えました（終了時刻を短くするか、刻みを大きくしてください）`);
       first = hitBp;

@@ -114,7 +114,7 @@ test('SPICE の読み書き: 書いたネットリストを読み直すと同じ
   const text = writeSpice(toCircuit(els));
   const r2 = new Simulator(toCircuit(flatten(parseSpice(text)))).op();
   near(r2.values[sig(r2, 'V(out)')], 0.75, 1e-9, '読み直し');
-  assert.throws(() => parseSpice('t\nJ1 a b 0 JMOD\n.end'), /扱えません/);
+  assert.throws(() => parseSpice('t\nZ1 a b 0 ZMOD\n.end'), /扱えません/);
 });
 
 test('測定と FFT: 正弦波の振幅・実効値・周波数', () => {
