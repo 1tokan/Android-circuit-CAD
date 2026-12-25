@@ -5,6 +5,7 @@
 import { Simulator } from './engine.js';
 import { Live, autoTime, hush, periodOf } from './live.js';
 import { danger } from './bench.js';
+import { supplySections, withSupply } from './supply.js';
 import { waveStats } from './benchlog.js';
 import { fourier } from './measure.js';
 import { digitalShape, nominalOf, WATT } from './own.js';
@@ -37,7 +38,7 @@ const show = (n) => (n === '0' ? 'GND' : /^Net-\(/.test(n || '') ? n.slice(5, -1
 
 /**
  * @param bench Bench（build 済み）
- * @param cfg { roles: { 名前: 'power'|'signal' }, limit: { 名前: A }, outs: [ネット名], pairs: { 信号の名前: [その信号で見る出力のネット名] }（無い信号は全部の出力を見る） }
+ * @param cfg { roles: { 名前: 'power'|'signal' }, limit: { 名前: A }, outs: [ネット名], pairs: { 信号の名前: [その信号で見る出力のネット名] }（無い信号は全部の出力を見る）, supply: 電源の抵抗・ノイズなど（supply.js） }
  * @param opt { shouldStop(), onProgress(文), limitMs: 1 段の計算時間の上限 }
  * @returns { sections: [{ title, checks: [{ s: 'ok'|'warn'|'bad'|'info', text, part?, node?, want? }] }], count: { bad, warn } }
  */
@@ -48,7 +49,7 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
   const refs = new Map(bench.drawing.parts.filter((p) => p.ref && !p.power).map((p) => [p.ref.toLowerCase(), p]));
 
   // 使う信号だけを動かし、ほかの信号は中心の電圧で止めた回路
-  const circuit = (on, ac) => {
+  const circuit = (on, ac) => withSupply(bare(on, ac), cfg.supply), bare = (on, ac) => {
     const quiet = new Set(signal.filter((x) => x !== on).map((x) => x.name));
     return { ...bench.circuit, elements: bench.elements.map((e) => {
       const c = quiet.has(e.name) && e.wave ? hush(e) : { ...e };
@@ -125,7 +126,7 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
     }
   }
 
-  const heat = [A], outs = cfg.outs.filter((n) => nodes.includes(n)), outsOf = (x) => { const l = cfg.pairs?.[x.name]; return l ? outs.filter((n) => l.includes(n)) : outs; };
+  const heat = [A], seen = [], outs = cfg.outs.filter((n) => nodes.includes(n)), outsOf = (x) => { const l = cfg.pairs?.[x.name]; return l ? outs.filter((n) => l.includes(n)) : outs; };
   // 出力に出ている直流（信号が無いとき）。信号の審査をするときは、そちらで見る
   if (outs.length && !signal.length) {
     const O = add('出力');
@@ -170,6 +171,7 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
         S.push({ s: 'bad', ...at, text: `出力 ${name} に信号が届いていません（${f(a, 'V')}）。${lost ? `${lost[0]} の先 ${show(lost[1])} で消えています` : from.has(n) ? '' : stops.length ? `間に計算に入らない部品（${stops.map(([c]) => c.ref).slice(0, 4).join('・')}）があります。その出力側も信号入力に指定すると、先を審査できます` : '入口から出力まで部品がつながっていません'}` });
         continue;
       }
+      seen.push({ node: n, sig: a, F, digital });
       S.push({ s: 'ok', ...at, text: `出力 ${name} に届きます。${word} ${f(a, 'V')}（入口の ${Number(g.toPrecision(3))} 倍${digital ? '' : `、${(20 * Math.log10(g)).toFixed(1)}dB`}）` });
       if (path.length) S.push({ s: 'info', ...at, text: `通り道: ${show(x.node)} ${f(inA, 'V')}${path.map(([ref, k]) => ` → ${ref} → ${show(k)} ${f(amp.get(k) || 0, 'V')}`).join('')}` });
       const hum = stA.get(n) ? stA.get(n).hi - stA.get(n).lo : 0;
@@ -197,6 +199,13 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
         S.push({ s: 'info', node: n, text: `出力 ${show(n)} まで通る周波数は ${a ? f(fr[a], 'Hz') : '1Hz 以下'} 〜 ${b < 140 ? f(fr[b], 'Hz') : '10MHz 以上'}（${f(F, 'Hz')} の 0.7 倍に下がる所まで）` });
       }
     } catch { S.push({ s: 'info', text: '通る周波数は計算できませんでした' }); }
+  }
+
+  // ---------------- 電圧ロス・電源ノイズ ----------------
+  if (cfg.supply) {
+    onProgress('電圧ロスと電源ノイズを調べています'); await rest();
+    const pass = new Set([...rails.keys(), ...power.map((x) => x.node)]), series = bench.drawing.parts.filter((p) => !p.power && p.pins.length === 2 && ['ferrite', 'fuse', 'resistor', 'inductor', 'diode', 'schottky'].includes(p.kind) && p.pins.every((q) => pass.has(q.node)) && p.pins[0].node !== p.pins[1].node).map((p) => ({ id: p.id, ref: p.ref, a: p.pins[0].node, b: p.pins[1].node }));
+    sections.push(...supplySections({ circuit: bare(null), supply: cfg.supply, power, rails: [...rails.keys()], outs: seen, parts: series, opt: bench.opt, show }));
   }
 
   // ---------------- 部品の負担 ----------------

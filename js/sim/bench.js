@@ -9,6 +9,7 @@ import { createProject } from '../core/project.js';
 import { circuitOf } from './run.js';
 import { sourceShort } from './waveform.js';
 import { formatValue } from './units.js';
+import { withSupply } from './supply.js';
 import { Live, hush, periodOf } from './live.js';
 
 // ---------------- 描く ----------------
@@ -350,11 +351,11 @@ export class Bench {
     this.bind();
   }
 
-  /** 動かす回路。動かす信号を 1 つに決めてあれば（sim.review.play）、ほかの信号は止める */
+  /** 動かす回路。動かす信号を 1 つに決めてあれば（sim.review.play）、ほかの信号は止める。'noise:電源' なら信号を全部止めて、その電源のノイズを動かす */
   playing() {
     const rv = this.project.sim?.review, on = rv?.play, sig = (e) => (e.type === 'V' || e.type === 'I') && e.wave && !/[.#:]/.test(e.name) && rv.roles?.[e.name] !== 'power';
-    if (!on || !this.elements.some((e) => e.name === on && sig(e))) return this.circuit;
-    return { ...this.circuit, elements: this.elements.map((e) => (sig(e) && e.name !== on ? hush(e) : e)) };
+    const tone = on?.startsWith('noise:') && rv.supply?.[on.slice(6)] ? on.slice(6) : '', all = !tone && (!on || !this.elements.some((e) => e.name === on && sig(e)));
+    return withSupply(all ? this.circuit : { ...this.circuit, elements: this.elements.map((e) => (sig(e) && e.name !== on ? hush(e) : e)) }, rv?.supply, { tone });
   }
 
   /** 部品の端子 → 素子の端子 */

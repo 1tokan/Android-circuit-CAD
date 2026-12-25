@@ -7,6 +7,7 @@ import { distToSegment } from '../schematic/geom.js';
 import { Bench, sourceText, EXAMPLES, apply, danger, drawTwo, emptyBench, exampleBench, isTwo } from './bench.js';
 import { autoTime } from './live.js';
 import { inputsOf, placesOf, reviewLines, runReview } from './review.js';
+import { PHONE_USB } from './supply.js';
 import { BenchLog, logChanges, partState, waveStats } from './benchlog.js';
 import { builtinChoices } from './models.js';
 import { sourceFromSpice, sourceToSpice } from './waveform.js';
@@ -128,7 +129,8 @@ export function createBenchView(ctx) {
     const a = autoTime(b.playing().elements); st.T = a.T; st.rate = a.T * 10 ** st.speed;
     if (b.live) b.live.tmax = Math.min((a.fast || a.T) / 50, st.rate / 40);
     const l = inputs().filter((x) => x.role === 'signal' && x.e.wave), box = $('[data-out="play"]');
-    if (box) { box.hidden = l.length < 2; box.innerHTML = l.length < 2 ? '' : `<span>動かす信号</span><select data-play><option value="">全部</option>${l.map((x) => `<option value="${esc(x.name)}"${st.review.play === x.name ? ' selected' : ''}>${esc(nodeName(x.node))}　${esc(sourceText(x.e))}</option>`).join('')}</select>`; }
+    const nz = inputs().filter((x) => x.role === 'power' && !x.e.wave && (st.review.supply?.[x.name]?.noise > 0 || st.review.supply?.[x.name]?.swing > 0)), few = l.length < 2 && !nz.length;
+    if (box) { box.hidden = few; box.innerHTML = few ? '' : `<span>動かす信号</span><select data-play><option value="">全部</option>${l.map((x) => `<option value="${esc(x.name)}"${st.review.play === x.name ? ' selected' : ''}>${esc(nodeName(x.node))}　${esc(sourceText(x.e))}</option>`).join('')}${nz.map((x) => `<option value="noise:${esc(x.name)}"${st.review.play === `noise:${x.name}` ? ' selected' : ''}>電源ノイズ　${esc(nodeName(x.node))}　${formatValue(st.review.supply[x.name].f || 1000, 'Hz')}</option>`).join('')}</select>`; }
     const el = $('[data-out="speed"]'); if (el) el.textContent = `1 秒で ${formatValue(st.rate, 's')}`;
   }
 
@@ -136,12 +138,18 @@ export function createBenchView(ctx) {
   /** 動かす信号を選ぶ（空なら全部）。波形は、その信号の入口と出力に替える */
   function play(name) {
     edit(() => { if (name) st.review.play = name; else delete st.review.play; });
-    st.log.event(now(), name ? `動かす信号を ${name} だけにした` : '全部の信号を動かす');
+    st.log.event(now(), name.startsWith('noise:') ? `${name.slice(6)} の電源ノイズだけを動かした` : name ? `動かす信号を ${name} だけにした` : '全部の信号を動かす');
     st.scopes = []; defaultScopes(); layout();
   }
   // 波形の初期の選び方: 動かす信号があればその入口と出力、無ければ電源と、出力らしい所
   function defaultScopes() {
     const on = st.review.play && inputs().find((x) => x.name === st.review.play), places = on && placesOf(st.bench);
+    if (st.review.play?.startsWith('noise:')) {
+      // ノイズは直流の上の小さな波なので、上下を広げて見せる: 入口・そこから作る電源の線・最初の出力
+      const x = inputs().find((q) => q.name === st.review.play.slice(6)), all = placesOf(st.bench), out = st.review.outs[0]?.node, l = x ? [x.node, ...all.map((q) => q.node).filter((n) => n !== x.node && nominalOf(n)).reverse().slice(0, 2), ...(out ? [out] : [])] : [];
+      for (const n of l) { const pin = all.find((q) => q.node === n)?.pin; if (pin) addScope({ pin, zoom: true }); }
+      if (st.scopes.length) return;
+    }
     if (on) { for (const n of [on.node, ...outsOf(on.name).map((o) => o.node)]) { const pin = places.find((q) => q.node === n)?.pin; if (pin) addScope({ pin }); } if (st.scopes.length) return; }
     const d = st.bench.drawing, want = P().sim.scopes;
     if (want?.length) { for (const s of want) { const p = s.ref && d.parts.find((q) => q.ref === s.ref); if (p) addScope({ part: p.id }); else if (s.pin) addScope({ pin: s.pin }); } if (st.scopes.length) return; }
@@ -153,7 +161,7 @@ export function createBenchView(ctx) {
   function addScope(s) {
     const k = JSON.stringify([s.part, s.pin]); if (st.scopes.some((x) => x.k === k)) return;
     if (st.scopes.length >= 4) st.scopes.shift();
-    st.scopes.push({ ...s, k, t: [], v: [], i: [], zoom: false });
+    st.scopes.push({ ...s, k, t: [], v: [], i: [], zoom: !!s.zoom });
     layout();
   }
   /** 波形の見る所 → { name, part, k（ピン） }。消えていれば null */
@@ -194,7 +202,10 @@ export function createBenchView(ctx) {
     cv = $('.bench-cv'); g = cv.getContext('2d'); sc = $('.bench-sc'); sg = sc.getContext('2d');
     ctx.root.querySelector('.bench').addEventListener('click', onClick);
     ctx.root.querySelector('.bench').addEventListener('input', onInput);
-    ctx.root.querySelector('.bench').addEventListener('change', (e) => { if (e.target.matches('[data-play]')) play(e.target.value); });
+    ctx.root.querySelector('.bench').addEventListener('change', (e) => { if (e.target.matches('[data-play]')) play(e.target.value);
+      const { sup, name } = e.target.dataset; if (!sup) return;
+      const t = e.target.value.trim(), v = sup === 'at' ? t : parseValue(t.replace(/(Hz|[VAΩ])$/i, '')); if (sup !== 'at' && t && !(v > 0)) { ctx.toast('値は 0.3 や 50m のように入れてください', true); return; }
+      edit(() => { const s = ((st.review.supply ??= {})[name] ??= {}); if (t) s[sup] = v; else delete s[sup]; }); if (sup === 'swing') card(); });
     $('[data-b-sheet]')?.addEventListener('change', (e) => { st.sheet = Number(e.target.value); st.bench.sheet = st.sheet; st.sel = null; st.scopes = []; st.bench.build(); defaultScopes(); fitView(); card(); });
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
@@ -411,7 +422,17 @@ export function createBenchView(ctx) {
   /** 審査でのこの電源の役と、出せる電流の上限 */
   function roleForm(name) {
     const role = inputs().find((x) => x.name === name)?.role || 'power', lim = st.review.limit[name];
-    return `<div class="bench-row"><span>審査では</span><div class="seg">${['power', 'signal'].map((k) => `<button type="button" class="chip${role === k ? ' on' : ''}" data-role="${k}" data-name="${esc(name)}">${ROLE[k]}</button>`).join('')}</div></div>${role === 'power' ? `<label class="bench-row"><span>出せる上限</span><input type="text" data-limit="${esc(name)}" value="${lim ? esc(formatValue(lim, 'A')) : ''}" placeholder="例 500m"><small>空なら判定しません（USB 2.0 の機器は 500mA）</small></label>` : pairForm(name)}`;
+    return `<div class="bench-row"><span>審査では</span><div class="seg">${['power', 'signal'].map((k) => `<button type="button" class="chip${role === k ? ' on' : ''}" data-role="${k}" data-name="${esc(name)}">${ROLE[k]}</button>`).join('')}</div></div>${role === 'power' ? `<label class="bench-row"><span>出せる上限</span><input type="text" data-limit="${esc(name)}" value="${lim ? esc(formatValue(lim, 'A')) : ''}" placeholder="例 500m"><small>空なら判定しません（USB 2.0 の機器は 500mA）</small></label>${supplyForm(name)}` : pairForm(name)}`;
+  }
+  /** 電源の質: 出口の抵抗・最低の電圧・ノイズ・負荷の電流の揺れ。入れた物だけ審査する */
+  function supplyForm(name) {
+    const x = inputs().find((q) => q.name === name); if (!x || x.e.type !== 'V' || x.e.wave) return '';
+    const s = st.review.supply?.[name] || {}, row = (k, label, u, ph, note) => `<label class="bench-row"><span>${label}</span><input type="text" data-sup="${k}" data-name="${esc(name)}" value="${s[k] ? esc(formatValue(s[k], u)) : ''}" placeholder="${ph}"><small>${note}</small></label>`;
+    return `<div class="bench-row"><span>電圧ロスとノイズ</span><button type="button" class="btn" data-phone="${esc(name)}">スマホの USB を想定</button><small>目安の値が入ります。測った値があれば直してください</small></div>`
+      + row('r', '出口の抵抗', 'Ω', '例 0.3', 'スマホの出口・コネクタ・ケーブル（往復）の合計') + row('min', '最低の電圧', 'V', '例 4.75', '下がったときも動くかを見ます')
+      + row('noise', 'ノイズ', 'V', '例 50m', '山から谷まで') + row('f', '動かして見る周波数', 'Hz', '例 1k', '審査では 10Hz から上を全部見ます')
+      + row('swing', '負荷の電流の揺れ', 'A', '例 50m', 'マイコンなどの電流が増減する幅')
+      + (s.swing ? `<label class="bench-row"><span>揺れる負荷の場所</span><select data-sup="at" data-name="${esc(name)}">${placesOf(st.bench).filter((q) => q.node === x.node || nominalOf(q.node)).map((q) => `<option value="${esc(q.node)}"${q.node === (s.at || x.node) ? ' selected' : ''}>${esc(nodeName(q.node))}</option>`).join('')}</select></label>` : '');
   }
   /** 信号と出力が 2 つ以上あるとき、この信号で見る出力（選ばなければ全部） */
   function pairForm(name) {
@@ -549,7 +570,7 @@ export function createBenchView(ctx) {
     const b = st.bench, edits = st.undo.length, run = st.run; st.stopReview = false; st.reviewing = '準備しています'; st.run = false; card();
     const say = (t) => { st.reviewing = t; const el = $('.bench-head > span'); if (el && st.sel?.review) el.textContent = t; };
     try {
-      const r = await runReview(b, { roles: st.review.roles, limit: st.review.limit, outs: st.review.outs.map((o) => o.node), pairs: st.review.pairs }, { onProgress: say, shouldStop: () => st.stopReview || st.bench !== b || ctx.root.hidden });
+      const r = await runReview(b, { roles: st.review.roles, limit: st.review.limit, outs: st.review.outs.map((o) => o.node), pairs: st.review.pairs, supply: st.review.supply }, { onProgress: say, shouldStop: () => st.stopReview || st.bench !== b || ctx.root.hidden });
       if (st.bench !== b) return;
       r.old = st.undo.length !== edits; st.report = r; st.log.event(now(), `審査した: × ${r.count.bad} 件、△ ${r.count.warn} 件`);
     } catch (e) { if (st.bench === b) ctx.toast(e.message, e.message !== '止めました'); } finally { if (st.bench === b) { st.reviewing = false; st.run = run; if (st.sel?.review) card(); } }
@@ -578,6 +599,8 @@ export function createBenchView(ctx) {
     if (d?.pick) { st.pick = d.pick; st.tool = null; select(null); banner(); return; }
     if (d?.input) { selectSource(d.input); return; }
     if (d?.unout) { edit(() => { st.review.outs.splice(Number(d.unout), 1); }); card(); return; }
+    const ph = e.target.closest('[data-phone]')?.dataset.phone;
+    if (ph) { edit(() => { st.review.supply = { ...st.review.supply, [ph]: { ...st.review.supply?.[ph], ...PHONE_USB } }; }); card(); return; }
     if (d?.pair) {
       const all = st.review.outs.map((o) => o.node), l = outsOf(d.name).map((o) => o.node), n = l.includes(d.pair) ? l.filter((x) => x !== d.pair) : [...l, d.pair];
       edit(() => { st.review.pairs ??= {}; if (n.length === all.length) delete st.review.pairs[d.name]; else st.review.pairs[d.name] = n; }); card(); return;
@@ -787,7 +810,7 @@ export function createBenchView(ctx) {
       if (s.i.length) { const q = Math.max(m.ihi, -m.ilo, 1e-12); const il = Math.min(0, m.ilo), ih = Math.max(0, m.ihi), d = ih - il < q * 1e-6 ? 1 : ih - il; line(s.i, (v) => y0 + ph - ((v - il) / d) * ph, 'rgba(255,216,61,.8)'); }
       line(s.v, Y, '#3fe27a');
       const last = s.v[s.v.length - 1]; sg.textAlign = 'right'; sg.fillStyle = '#3fe27a'; let x = W - 6; const put = (t, c) => { sg.fillStyle = c; sg.fillText(t, x, k * h + 12); x -= sg.measureText(t).width + 10; };
-      put(`最大 ${formatValue(m.hi, 'V')} 最小 ${formatValue(m.lo, 'V')}`, '#8fbf9f'); put(formatValue(last, 'V'), '#3fe27a'); if (s.i.length) put(formatValue(s.i[s.i.length - 1], 'A'), '#ffd83d');
+      put(s.zoom ? `揺れ ${formatValue(m.hi - m.lo, 'V', 3)}（拡大）` : `最大 ${formatValue(m.hi, 'V')} 最小 ${formatValue(m.lo, 'V')}`, '#8fbf9f'); put(formatValue(last, 'V'), '#3fe27a'); if (s.i.length) put(formatValue(s.i[s.i.length - 1], 'A'), '#ffd83d');
     });
   }
   function measureFast(s, from) {

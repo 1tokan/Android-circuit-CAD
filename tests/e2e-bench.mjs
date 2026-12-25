@@ -157,6 +157,17 @@ await step('信号が 2 つあるとき: 動かす信号を選ぶと波形がそ
   assert.ok(await ev(() => document.querySelector('.bench').scrollWidth <= innerWidth)); await shot('pairs');
 });
 
+await step('電圧ロスと電源ノイズ: スマホの USB を想定した値を入れて審査し、ノイズを動かして見る', async () => {
+  await loadFile('sup.net', '* sup\nR1 VBUS +3V3 5\nC1 +3V3 0 10u\nR2 +3V3 0 9.7\nR3 in 0 1k\n.op\n.end\n');
+  await page.click('[data-b="review"]'); await page.selectOption('[data-place="power"]', { label: 'VBUS' }); await page.click('.bench-role.power [data-input]'); await page.fill('[data-t="v"]', '5'); await page.press('[data-t="v"]', 'Enter');
+  await page.click('[data-phone]'); assert.equal(await page.inputValue('[data-sup="r"]'), '300mΩ'); await page.fill('[data-sup="r"]', '0.5'); await page.press('[data-sup="r"]', 'Enter'); await shot('supply-set');
+  await page.click('[data-b="review"]'); await page.click('[data-b="doreview"]'); await page.waitForSelector('.bench-report', { timeout: 30000 }); const x = await page.textContent('.bench-report');
+  assert.match(x, /着くまでに .* 失われ/); assert.match(x, /電源のノイズ 50mV/); assert.match(x, /負荷の電流の揺れ 50mA/);
+  await page.selectOption('[data-play]', { index: 1 }); await page.waitForTimeout(1500);
+  const v = await ev(() => window.pocketEDA.state.benchView.state.scopes.map((s) => Math.max(...s.v) - Math.min(...s.v.slice(-50)))); assert.ok(v.length >= 2 && v[0] > 0.02, JSON.stringify(v));
+  assert.ok(await ev(() => document.querySelector('.bench').scrollWidth <= innerWidth)); await shot('supply-live');
+});
+
 await step('同梱の見本（USB DAC アンプ）を開いても止まらない', async () => {
   await page.click('[data-b="close"]'); await ev(() => window.pocketEDA.openSample('usb-dac-amp')); await page.waitForTimeout(1500);
   await ev(() => window.pocketEDA.openBench()); await page.waitForTimeout(3000); const i = await info(); console.log('   ', JSON.stringify(i)); await shot('sample');
