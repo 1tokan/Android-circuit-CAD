@@ -22,13 +22,16 @@ import { ercStatus } from './check/erc.js';
 import { drcStatus } from './check/drc.js';
 import { createOutputView } from './output/view.js';
 import { createSimView } from './sim/view.js';
+import { createLabView } from './sim/labview.js';
+import { simSettings } from './sim/circuit.js';
+import { spiceNum } from './sim/units.js';
 import { createAiView } from './ai/view.js';
 import { applySpec, projectFromSpec } from './ai/spec.js';
 import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.18.0';
 
 const state = {
   project: null,
@@ -296,6 +299,7 @@ function handleBack() {
   if (dlg.open) { dlg.close(''); return true; }
   if (!$('#viewer3d').hidden) { closeOverlay('#viewer3d'); return true; }
   if (!$('#ai-view').hidden) { closeOverlay('#ai-view'); return true; }
+  if (!$('#lab-view').hidden) { if (!state.labView.back()) closeOverlay('#lab-view'); return true; }
   if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
   if (!$('#drawer').hidden) { closeDrawer(); return true; }
   if (!$('#picker').hidden) { $('#picker').hidden = true; return true; }
@@ -468,6 +472,11 @@ function renderCanvas() {
 async function openAi() {
   $('#ai-view').hidden = false;
   await state.aiView.open();
+}
+/** 波形で設計（はじめての人向けのシミュレータ） */
+async function openLab() {
+  $('#lab-view').hidden = false;
+  await state.labView.open();
 }
 function closeOverlay(id) { $(id).hidden = true; $(id).innerHTML = ''; }
 
@@ -1006,6 +1015,7 @@ async function boot() {
   });
   state.simView = createSimView({
     root: $('#sim-view'),
+    openLab,
     getProject: () => state.project,
     // 回路図から作ったネットリスト（古ければ作り直す。保存はしない）
     getNetlist: () => (netlistStatus(state.project) === 'current' && state.project.netlist ? state.project.netlist : generateNetlist(state.project)),
@@ -1026,6 +1036,21 @@ async function boot() {
       document.body.append(inp);
       inp.click();
     }),
+  });
+  state.labView = createLabView({
+    root: $('#lab-view'),
+    toast, log: alog,
+    getSetting: (k, d) => store.getSetting(k, d),
+    setSetting: (k, v) => store.setSetting(k, v),
+    close: () => closeOverlay('#lab-view'),
+    // 新しいプロジェクトに回路図を作り、同じ条件のシミュレーションを用意する。できたら true
+    toSchematic: async ({ circuit, tran }, probes) => {
+      const old = state.project.id;
+      await applyAiSpec(circuit, 'new');
+      if (state.project.id === old) return false;
+      mutateProject((p) => { p.sim = simSettings(p); p.sim.analysis.type = 'tran'; Object.assign(p.sim.analysis.tran, { tstep: spiceNum(tran[0]), tstop: spiceNum(tran[1]) }); p.sim.probes = probes.map((x) => `V(${x})`); }, 'sim');
+      return true;
+    },
   });
   state.aiView = createAiView({
     root: $('#ai-view'),
@@ -1095,6 +1120,6 @@ async function boot() {
 }
 
 // 開発・テスト用の操作口（コンソールから使える）
-window.pocketEDA = { state, openSample, jumpTo, back: handleBack, openProject, openAi, open3d, applyAiSpec, native: NATIVE, mutateProject, editSchematic, editPcb, undo, redo, store, showNetlist, saveNow: () => state.saver.flush(), version: APP_VERSION };
+window.pocketEDA = { state, openSample, jumpTo, back: handleBack, openProject, openAi, openLab, open3d, applyAiSpec, native: NATIVE, mutateProject, editSchematic, editPcb, undo, redo, store, showNetlist, saveNow: () => state.saver.flush(), version: APP_VERSION };
 
 boot();

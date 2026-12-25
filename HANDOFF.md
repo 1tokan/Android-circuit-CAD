@@ -1,10 +1,11 @@
-# HANDOFF — Pocket EDA（2026-12-25、0.17.0）
+# HANDOFF — Pocket EDA（2026-12-25、0.18.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- main = 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 240 件・ngspice との照合が成功
+- main = 0.18.0（はじめての人向けの「波形で設計」を追加: js/sim/lab.js・labview.js。目的を足すなら RECIPES に。次の候補: 目的を増やす〔突入電流・LED・LC フィルタ〕、降圧の回路図化）
+- 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 240 件・ngspice との照合が成功
 - 動く: 回路図 → PCB → 自動配線 → ERC/DRC → Gerber/BOM/CPL、KiCad 書き出し、Claude での回路設計、3D、在庫確認、信号経路・基板どうしの接続の審査
 - 一部だけ（registry.js の status: partial）: `sim`（LTspice 互換のシミュレーション）、`kicadin`（KiCad 読み込み）。できないことは各 note に書いてある
 - サンプル USB DAC アンプ（60×34mm・4 層）: ERC・DRC・KiCad 7.0.11 の DRC とも誤り 0（0.16.0 の出荷時の記録）

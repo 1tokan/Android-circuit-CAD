@@ -292,6 +292,7 @@ export function createSimView(ctx) {
     if (!p) { root.innerHTML = ''; return; }
     const s = S();
     root.innerHTML = `<div class="sim">
+      <button type="button" class="lab-entry" data-act="lab"><b>波形で設計</b><span>電源の直流変換やノイズ取りなどを、つまみを動かして波形を見ながら決める（回路図が無くても使えます）</span></button>
       <div class="seg">${TYPES.map(([k, l]) => `<button type="button" class="chip${s.analysis.type === k ? ' on' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
       <div class="sim-an">${!s.useDeck && /^\s*\.(op|dc|ac|tran|noise|tf)\b/im.test(s.directives) ? `<p class="note warn-note">SPICE 指令の ${esc(s.directives.match(/^\s*(\.(?:op|dc|ac|tran|noise|tf))\b/im)[1])} で計算します（下の設定は使いません）</p>` : ''}${analysisForm(s)}</div>
       <div class="sim-actions"><button type="button" class="btn primary" data-act="run">${st.running ? '中止' : '▶ 実行'}</button><button type="button" class="btn" data-act="addsrc"${s.useDeck ? ' disabled' : ''}>＋ 信号源</button><button type="button" class="btn" data-act="spice">SPICE 書出</button></div>
@@ -487,6 +488,7 @@ export function createSimView(ctx) {
         render();
         break;
       }
+      case 'lab': ctx.openLab?.(); break;
       case 'libload': {
         const files = (await ctx.pickFiles?.()) || [];
         if (!files.length) break;
