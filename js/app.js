@@ -31,7 +31,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.19.0';
 
 const state = {
   project: null,
@@ -473,10 +473,16 @@ async function openAi() {
   $('#ai-view').hidden = false;
   await state.aiView.open();
 }
+/** 回路図から作ったネットリスト（古ければ作り直す。保存はしない） */
+const simNetlist = () => (netlistStatus(state.project) === 'current' && state.project.netlist ? state.project.netlist : generateNetlist(state.project));
+/** シミュで決めた値を回路図の部品に書く */
+const applySimValue = (ref, value) => editSchematic(() => {
+      for (const sh of state.project.schematic.sheets) for (const c of sh.components) if (c.ref === ref) c.props = { ...c.props, value };
+    }, `値 ${ref}`);
 /** 波形で設計（はじめての人向けのシミュレータ） */
-async function openLab() {
+async function openLab(id) {
   $('#lab-view').hidden = false;
-  await state.labView.open();
+  await state.labView.open(typeof id === 'string' ? id : undefined);
 }
 function closeOverlay(id) { $(id).hidden = true; $(id).innerHTML = ''; }
 
@@ -1018,12 +1024,10 @@ async function boot() {
     openLab,
     getProject: () => state.project,
     // 回路図から作ったネットリスト（古ければ作り直す。保存はしない）
-    getNetlist: () => (netlistStatus(state.project) === 'current' && state.project.netlist ? state.project.netlist : generateNetlist(state.project)),
+    getNetlist: simNetlist,
     mutate: (fn, reason) => mutateProject(fn, reason),
     // チューニングで決めた値を回路図の部品へ
-    applyValue: (ref, value) => editSchematic(() => {
-      for (const sh of state.project.schematic.sheets) for (const c of sh.components) if (c.ref === ref) c.props = { ...c.props, value };
-    }, `値 ${ref}`),
+    applyValue: applySimValue,
     version: APP_VERSION,
     log: (kind, msg, data) => alog(kind, msg, data),
     ask, toast, download,
@@ -1039,6 +1043,11 @@ async function boot() {
   });
   state.labView = createLabView({
     root: $('#lab-view'),
+    getProject: () => state.project,
+    getNetlist: simNetlist,
+    mutate: (fn, reason) => mutateProject(fn, reason),
+    applyValue: applySimValue,
+    loadDeck: () => state.simView.loadDeck(),
     toast, log: alog,
     getSetting: (k, d) => store.getSetting(k, d),
     setSetting: (k, v) => store.setSetting(k, v),

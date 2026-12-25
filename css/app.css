@@ -654,3 +654,31 @@ button { font: inherit; color: inherit; }
   .lab-artbox .lab-art { height: 240px; }
   .lab-stage { border-bottom: 0; border-right: 1px solid var(--line); min-height: calc(100dvh - 52px); }
 }
+/* 開いている回路の評価 */
+.lab-artbox.own { overflow: auto; max-height: 200px; -webkit-overflow-scrolling: touch; }
+.lab-noart { padding: 6px; margin: 0; }
+.lab-sheet { display: block; margin: 0 auto; }
+.lab-sheet .sym { fill: none; stroke: var(--fg); stroke-width: 0.2; stroke-linejoin: round; stroke-linecap: round; }
+.lab-sheet .sym .fill { fill: var(--fg); }
+.lab-sheet .wire { stroke: #5c6b7f; stroke-width: 0.35; stroke-linecap: round; }
+.lab-sheet text { fill: var(--fg2); font-size: 1.1px; stroke: none; }
+.lab-sheet text.ref { fill: var(--fg); font-size: 1.3px; }
+.lab-sheet text.val { fill: #c9c9a0; font-size: 1.2px; }
+.lab-sheet .label path { stroke: var(--fg2); stroke-width: 0.12; }
+.lab-sheet .label .hit, .lab-pin .hit { fill: transparent; }
+.lab-sheet .junction { fill: #5c6b7f; }
+.lab-sheet .nc { fill: none; stroke: var(--err); stroke-width: 0.12; }
+.lab-pin circle { fill: #5c6b7f; }
+.lab-pin, .lab-sheet .comp { cursor: pointer; }
+.lab-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin: 8px 0; }
+.lab-setup .field { min-width: 0; }
+.lab-setup select, .lab-setup input { width: 100%; min-width: 0; }
+.lab-lock { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg2); min-height: 32px; }
+.lab-rest > summary { padding: 12px 0; cursor: pointer; }
+.lab-verdict.calc { opacity: 0.5; }
+.lab-list + h3 { margin-top: 24px; }
+@media (min-width: 900px) { .lab-artbox.own { max-height: 46vh; } }
+.lab .field input, .lab .field select { min-height: 42px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); font: inherit; }
+.lab .field { margin: 8px 0; }
+.lab .btn { margin: 8px 0; }
+.lab-sheet text.net { fill: #9fd3ff; font-size: 1.2px; }

@@ -4,9 +4,11 @@ import { runSimulation } from './run.js';
 import { valueAt } from './plot.js';
 import { formatValue, spiceNum } from './units.js';
 
-const E6 = [1, 1.5, 2.2, 3.3, 4.7, 6.8], E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2], E125 = [1, 2, 5];
-const range = (e, lo, hi) => { const o = []; for (let d = Math.floor(Math.log10(lo)); d <= Math.log10(hi) + 1; d++) for (const m of e) { const v = Number(`${m}e${d}`); if (v >= lo * 0.999 && v <= hi * 1.001) o.push(v); } return o; };
-const f = (v, u = '') => formatValue(v, u, 3), pct = (x) => `${x >= 0.0995 ? Math.round(x * 100) : (x * 100).toFixed(1)}%`;
+export const E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+const E6 = [1, 1.5, 2.2, 3.3, 4.7, 6.8], E125 = [1, 2, 5];
+export const range = (e, lo, hi) => { const o = []; for (let d = Math.floor(Math.log10(lo)); d <= Math.log10(hi) + 1; d++) for (const m of e) { const v = Number(`${m}e${d}`); if (v >= lo * 0.999 && v <= hi * 1.001) o.push(v); } return o; };
+export const f = (v, u = '') => formatValue(v, u, 3);
+export const pct = (x) => `${x >= 0.0995 ? Math.round(x * 100) : (x * 100).toFixed(1)}%`;
 const n = spiceNum, W = (x) => 2 * Math.PI * x;
 export const COLOR = { in: '#5b9cf5', out: '#f0883e', cur: '#3fb950', aux: '#c084fc' };
 
@@ -18,7 +20,7 @@ const down = (vals, x) => [...vals].reverse().find((v) => v <= x * 1.001) ?? val
 const near = (vals, x) => vals.reduce((a, b) => (Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a));
 
 /** 結果を見る道具 */
-function reader(r) {
+export function reader(r) {
   const t = r.tran.t, idx = new Map(r.names.map((x, i) => [x.toLowerCase(), i]));
   const y = (s) => { const i = idx.get(s.toLowerCase()); if (i == null) throw new Error(`信号 ${s} がありません`); return r.tran.y[i]; };
   /** 区間の平均（時間で重みづけ）・最小・最大 */
@@ -28,12 +30,12 @@ function reader(r) {
     for (let k = 0; k < t.length; k++) if (t[k] >= a && t[k] <= b) { min = Math.min(min, v[k]); max = Math.max(max, v[k]); if (k && t[k - 1] >= a) { const h = t[k] - t[k - 1]; s += ((v[k] + v[k - 1]) / 2) * h; T += h; } }
     return { min, max, mean: T ? s / T : v[v.length - 1], pp: max - min };
   };
-  return { t, y, stat, at: (s, x) => valueAt(t, y(s), x) };
+  return { t, y, stat, has: (s) => idx.has(s.toLowerCase()), at: (s, x) => valueAt(t, y(s), x) };
 }
 /** AC の結果 → 周波数 f での大きさ（対数の目盛りで補間） */
 const gainOf = (r, sig) => { const i = r.names.findIndex((x) => x.toLowerCase() === sig.toLowerCase()), g = r.ac.re[i].map((a, k) => Math.hypot(a, r.ac.im[i][k])); return { f: r.ac.f, g, at: (x) => valueAt(r.ac.f.map(Math.log10), g, Math.log10(x)) }; };
 
-const ok = (text) => ({ s: 'ok', text }), info = (text) => ({ s: 'info', text });
+export const ok = (text) => ({ s: 'ok', text }), info = (text) => ({ s: 'info', text });
 const bad = (text, fix, label) => ({ s: 'bad', text, fix, label }), warn = (text, fix, label) => ({ s: 'warn', text, fix, label });
 
 // ---------------- 絵 ----------------
@@ -43,7 +45,7 @@ const pt = (type, x, y, v, label, id = '', cur = '') => ({ k: 'p', type, x, y, v
 const lab = (x, y, text, color, anchor = 'middle') => ({ k: 'n', x, y, text, color, anchor });
 
 // ---------------- 回路図にするとき ----------------
-const R = (ref, v, note = '') => ({ ref, kind: 'resistor', value: n(v), package: '0805', lcsc: '', mpn: '', description: note, pins: [] });
+const R = (ref, v, note = '') => ({ ref, kind: 'resistor', value: n(Number(v.toPrecision(3))), package: '0805', lcsc: '', mpn: '', description: note, pins: [] });
 const C = (ref, v, note = '') => (v >= 22e-6
   ? { ref, kind: 'electrolytic', value: n(v), package: v > 1e-3 ? 'Plugin,D18xL35.5mm' : 'SMD,D10xL10.2mm', lcsc: '', mpn: '', description: note, pins: [] }
   : { ref, kind: 'capacitor', value: n(v), package: '0805', lcsc: '', mpn: '', description: note, pins: [] });
@@ -52,7 +54,7 @@ const spec = (title, parts, nets, tran, notes = []) => ({ circuit: { title, summ
 const bridge = (value) => ({ ref: 'D1', kind: 'bridge', value, package: 'MBS', lcsc: '', mpn: '', description: '', pins: [] });
 const diode = (ref, value, kind = 'diode') => ({ ref, kind, value, package: 'SMA', lcsc: '', mpn: '', description: '', pins: [] });
 
-const RATINGS = [6.3, 10, 16, 25, 35, 50, 63, 100];
+export const RATINGS = [6.3, 10, 16, 25, 35, 50, 63, 100];
 const VAC = [3, 5, 6, 7.5, 9, 10, 12, 15, 18, 24, 30];
 const HZ = choice('hz', '電気の周波数', [[50, '50Hz（東日本）'], [60, '60Hz（西日本）']], 50, '');
 const AC_NOTE = '交流はトランスで下げた後の電圧です。コンセントの 100V を直接つなぐ回路ではありません。';
@@ -334,6 +336,7 @@ export const labParams = (rc, saved = {}) => Object.fromEntries(rc.params.map((q
 
 /** 計算して、波形・判定・絵の値をまとめる */
 export async function runLab(rc, p, opt = {}) {
+  if (rc.run) return rc.run(p, opt); // 開いている回路（own.js）
   const sim = (deck) => runSimulation({ name: 'lab', sim: { deck: `t\n${deck}\n.end`, useDeck: true } }, opt);
   const r = await sim(rc.deck(p)), q = reader(r);
   let g = null;

@@ -57,6 +57,7 @@ await step('つなぎ方で J1⇔J2（1↔1）を追加すると審査して誤�
   assert.ok(r.summary.errors >= 3);
   await page.waitForSelector('#check-view .ib-table');
   assert.equal(await page.locator('#check-view .ib-table tbody tr').count(), 4);
+  await page.waitForTimeout(400); // 審査の結果が描き直されるのを待つ
   await page.locator('#check-view .ib-link').first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/interboard.png` });
 });

@@ -66,6 +66,31 @@ export function createSimView(ctx) {
     render();
   }
 
+  /** LTspice・ngspice のファイルを選んで読む。読めたら true */
+  async function loadDeck() {
+    const files = (await ctx.pickFiles?.()) || [];
+    if (!files.length) return false;
+    const all = new Map();
+    for (const f of files) all.set(f.name.toLowerCase(), decodeLtspice(await f.arrayBuffer()));
+    // .asc が複数なら、ほかの .asc の部品（同じ名前の .asy がある）でないものが一番上の回路図
+    const ascs = files.filter((f) => /\.asc$/i.test(f.name)), tops = ascs.filter((f) => !all.has(f.name.toLowerCase().replace(/\.asc$/, '.asy')));
+    if (ascs.length > 1 && tops.length !== 1) { ctx.toast('回路図（.asc）が複数あります。一番上の 1 枚と、階層の部品の .asc と .asy を選んでください', true); return false; }
+    const file = tops[0] || ascs[0] || files.find((f) => !/\.(asy|lib|sub|mod)$/i.test(f.name)) || files[0];
+    let text = all.get(file.name.toLowerCase());
+    // 一緒に選んだモデルのファイル（.lib・.sub・.mod）はネットリストの後ろに足す
+    const libs = files.filter((f) => f !== file && /\.(lib|sub|mod|spi|inc)$/i.test(f.name)).map((f) => `* ${f.name}\n${all.get(f.name.toLowerCase()).replace(/^\s*\.end\s*$/gim, '')}`);
+    try {
+      if (/\.asc$/i.test(file.name)) text = ascToNetlist(text, file.name, all);
+      if (libs.length) text = `${text.replace(/^\s*\.end\s*$/gim, '').trimEnd()}\n${libs.join('\n')}\n.end\n`;
+      parseSpice(text);
+    } catch (e) { ctx.toast(`読み込めません: ${e.message}`, true); return false; }
+    save((sim) => { sim.deck = text; sim.deckName = file.name; sim.useDeck = true; }, 'sim:deck');
+    st.result = null;
+    ctx.toast(`${file.name} を読み込みました。このネットリストで計算します`);
+    render();
+    return true;
+  }
+
   // ---------------- 設定の画面 ----------------
   function analysisForm(s) {
     const a = s.analysis, f = (k, sub, label, ph = '') => `<label class="field small"><span>${label}</span><input type="text" data-an="${k}.${sub}" value="${esc(a[k][sub] ?? '')}" placeholder="${ph}"></label>`;
@@ -293,6 +318,7 @@ export function createSimView(ctx) {
     const s = S();
     root.innerHTML = `<div class="sim">
       <button type="button" class="lab-entry" data-act="lab"><b>波形で設計</b><span>電源の直流変換やノイズ取りなどを、つまみを動かして波形を見ながら決める（回路図が無くても使えます）</span></button>
+      <button type="button" class="lab-entry" data-act="own"><b>この回路を波形で評価</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路図'}の波形を見て、良し悪しと直し方を出す</span></button>
       <div class="seg">${TYPES.map(([k, l]) => `<button type="button" class="chip${s.analysis.type === k ? ' on' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
       <div class="sim-an">${!s.useDeck && /^\s*\.(op|dc|ac|tran|noise|tf)\b/im.test(s.directives) ? `<p class="note warn-note">SPICE 指令の ${esc(s.directives.match(/^\s*(\.(?:op|dc|ac|tran|noise|tf))\b/im)[1])} で計算します（下の設定は使いません）</p>` : ''}${analysisForm(s)}</div>
       <div class="sim-actions"><button type="button" class="btn primary" data-act="run">${st.running ? '中止' : '▶ 実行'}</button><button type="button" class="btn" data-act="addsrc"${s.useDeck ? ' disabled' : ''}>＋ 信号源</button><button type="button" class="btn" data-act="spice">SPICE 書出</button></div>
@@ -458,29 +484,7 @@ export function createSimView(ctx) {
         render();
         break;
       }
-      case 'deckload': {
-        const files = (await ctx.pickFiles?.()) || [];
-        if (!files.length) break;
-        const all = new Map();
-        for (const f of files) all.set(f.name.toLowerCase(), decodeLtspice(await f.arrayBuffer()));
-        // .asc が複数なら、ほかの .asc の部品（同じ名前の .asy がある）でないものが一番上の回路図
-        const ascs = files.filter((f) => /\.asc$/i.test(f.name)), tops = ascs.filter((f) => !all.has(f.name.toLowerCase().replace(/\.asc$/, '.asy')));
-        if (ascs.length > 1 && tops.length !== 1) { ctx.toast('回路図（.asc）が複数あります。一番上の 1 枚と、階層の部品の .asc と .asy を選んでください', true); break; }
-        const file = tops[0] || ascs[0] || files.find((f) => !/\.(asy|lib|sub|mod)$/i.test(f.name)) || files[0];
-        let text = all.get(file.name.toLowerCase());
-        // 一緒に選んだモデルのファイル（.lib・.sub・.mod）はネットリストの後ろに足す
-        const libs = files.filter((f) => f !== file && /\.(lib|sub|mod|spi|inc)$/i.test(f.name)).map((f) => `* ${f.name}\n${all.get(f.name.toLowerCase()).replace(/^\s*\.end\s*$/gim, '')}`);
-        try {
-          if (/\.asc$/i.test(file.name)) text = ascToNetlist(text, file.name, all);
-          if (libs.length) text = `${text.replace(/^\s*\.end\s*$/gim, '').trimEnd()}\n${libs.join('\n')}\n.end\n`;
-          parseSpice(text);
-        } catch (e) { ctx.toast(`読み込めません: ${e.message}`, true); break; }
-        save((sim) => { sim.deck = text; sim.deckName = file.name; sim.useDeck = true; }, 'sim:deck');
-        st.result = null;
-        ctx.toast(`${file.name} を読み込みました。このネットリストで計算します`);
-        render();
-        break;
-      }
+      case 'deckload': await loadDeck(); break;
       case 'deckclear': save((sim) => { sim.deck = ''; sim.deckName = ''; sim.useDeck = false; }, 'sim:deck'); st.result = null; render(); break;
       case 'savelib': {
         const txt = ctx.root.querySelector('.sim-lib').value;
@@ -489,6 +493,7 @@ export function createSimView(ctx) {
         break;
       }
       case 'lab': ctx.openLab?.(); break;
+      case 'own': ctx.openLab?.('own'); break;
       case 'libload': {
         const files = (await ctx.pickFiles?.()) || [];
         if (!files.length) break;
@@ -667,5 +672,5 @@ export function createSimView(ctx) {
   ctx.root.addEventListener('change', onInput);
   ctx.root.addEventListener('input', (ev) => { if (ev.target.classList.contains('sim-filter')) onInput(ev); });
 
-  return { render, run, result: () => st.result, exportSpice: () => ctx.root.querySelector('[data-act="spice"]')?.click(), addSource: () => editSource(null) };
+  return { render, run, loadDeck, result: () => st.result, exportSpice: () => ctx.root.querySelector('[data-act="spice"]')?.click(), addSource: () => editSource(null) };
 }

@@ -87,5 +87,63 @@ await step('タブレットの横長でも、波形とつまみが横に並ぶ',
   await page.screenshot({ path: `${OUT}/lab-tablet.png` });
 });
 
+const own = async () => { await page.evaluate(() => window.pocketEDA.openLab('own')); await ready(); };
+await step('開いている回路図を評価: 絵に電圧の色が付き、直し方を探して、値を回路図に書き込める', async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('#lab-view [data-act="close"]');
+  await page.evaluate(async () => {
+    const { recipe, labParams } = await import('./js/sim/lab.js'), rc = recipe('rect');
+    await window.pocketEDA.applyAiSpec(rc.spec(labParams(rc)).circuit, 'new');
+  });
+  await ws('sim');
+  await page.click('#sim-view [data-act="own"]');
+  await ready();
+  await page.waitForSelector('.lab-verdict.bad');
+  assert.equal(await page.locator('[data-cfg="out"]').inputValue(), 'VDC');
+  assert.ok(await page.evaluate(() => new Set([...document.querySelectorAll('.lab-pin circle:first-child')].map((e) => e.style.fill)).size > 2));
+  await page.screenshot({ path: `${OUT}/lab-own.png` });
+  await page.click('[data-act="auto"]');
+  await page.waitForSelector('.lab-verdict.ok', { timeout: 30000 });
+  assert.match(await page.locator('.lab-checks').textContent(), /C1 を 470µF から/);
+  await page.locator('.lab-write').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}/lab-own2.png` });
+  await page.click('[data-own="write"]');
+  const v = await page.evaluate(() => window.pocketEDA.state.project.schematic.sheets[0].components.find((c) => c.ref === 'C1').props.value);
+  assert.match(v, /m$/); await page.waitForSelector('.lab-write', { state: 'detached' }); await page.waitForSelector('.lab-verdict.ok');
+});
+
+await step('絵のピンに触れると見る所が変わり、部品に触れると電流が出る', async () => {
+  await page.evaluate(() => document.querySelector('.lab-pin[data-net="AC2"] .hit').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForFunction(() => document.querySelector('[data-cfg="out"]').value === 'AC2'); await page.waitForFunction(() => /出口 AC2/.test(document.querySelector('.lab-plots').textContent));
+  await page.evaluate(() => [...document.querySelectorAll('.lab-sheet .comp')].find((e) => /C1/.test(e.textContent)).dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForFunction(() => /C1 の電流/.test(document.querySelector('.lab-plots').textContent));
+});
+
+await step('読み込んだ .asc を評価: 電気が無ければ入れる所を聞き、ノイズや波打ちを判定する', async () => {
+  const asc = 'Version 4\nSHEET 1 880 680\nWIRE 160 96 80 96\nWIRE 304 96 240 96\nWIRE 80 144 80 96\nWIRE 304 144 304 96\nWIRE 304 256 304 208\nFLAG 304 256 0\nFLAG 80 96 in\nFLAG 304 96 out\nSYMBOL res 144 112 R270\nSYMATTR InstName R1\nSYMATTR Value 1k\nSYMBOL cap 288 144 R0\nSYMATTR InstName C1\nSYMATTR Value 1u';
+  await page.evaluate(() => window.pocketEDA.openLab());
+  const fc = page.waitForEvent('filechooser');
+  await page.click('[data-own="load"]');
+  await (await fc).setFiles({ name: 'rc.asc', mimeType: 'application/octet-stream', buffer: Buffer.from(asc) });
+  await page.waitForSelector('[data-own="addsrc"]');
+  assert.equal(await page.locator('[name="net"]').inputValue(), 'in');
+  await page.screenshot({ path: `${OUT}/lab-src.png` });
+  await page.selectOption('[name="kind"]', 'sin'); await page.fill('[name="f"]', '10000');
+  await page.click('[data-own="addsrc"]');
+  await ready();
+  assert.match(await page.locator('.lab-checks').textContent(), /ほとんど届いていません/);
+  assert.equal(await page.locator('[data-cfg="out"]').inputValue(), 'out');
+  await page.click('[data-act="auto"]'); await page.waitForSelector('.lab-verdict.ok', { timeout: 30000 });
+  await page.click('[data-own="write"]');
+  await page.waitForFunction(() => !/ 1u$/m.test(window.pocketEDA.state.project.sim.deck) || !/ 1k$/m.test(window.pocketEDA.state.project.sim.deck));
+  assert.ok(await page.evaluate(() => document.querySelector('#lab-view').scrollWidth <= innerWidth));
+});
+
+await step('同梱サンプル（部品 210 個）も評価できる', async () => {
+  await page.evaluate(() => window.pocketEDA.openSample('usb-dac-amp'));
+  await own();
+  assert.match(await page.locator('.lab-checks').textContent(), /計算に入っていない部品/);
+  await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/lab-own3.png` });
+});
+
 await step('コンソールエラーなし', async () => { assert.deepEqual(errors, []); });
 await finish();

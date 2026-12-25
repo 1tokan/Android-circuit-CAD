@@ -205,6 +205,14 @@ function makeCircuit(project, s, d, scope, opt) {
   });
 }
 
+/** 計算する回路の素子と設定を、計算せずに取り出す。analysis: 使う解析（指令・.tran の文があればそれ） */
+export function circuitOf(project, opt = {}) {
+  const s = simSettings(project), d = readDirectives(s);
+  const b = makeCircuit(project, s, d, { params: d.params, funcs: d.funcs }, opt);
+  const analysis = d.analysis ? wrap(() => analysisFromLine(d.analysis.replace(/\{([^{}]*)\}/g, (x, ex) => String(evalConst(ex, d))), s.analysis)) : s.analysis;
+  return { ...b, d, s, analysis };
+}
+
 /**
  * @param opt { netlist, analysis（設定を上書き）, override: Map(素子名 → 値)（チューニング）, onProgress, shouldStop }
  * @returns {
@@ -226,7 +234,9 @@ export async function runSimulation(project, opt = {}) {
   if (!opt.analysis && d.analysis) a = wrap(() => analysisFromLine(d.analysis.replace(/\{([^{}]*)\}/g, (x, ex) => String(evalConst(ex, d))), s.analysis));
   if (d.deck && !d.analysis && !opt.analysis) throw new SimError('読み込んだネットリストに解析の文（.tran・.ac・.dc・.op・.noise・.tf）がありません');
   const p = analysisParams(a);
-  const combos = wrap(() => stepCombos(d.steps));
+  let combos = wrap(() => stepCombos(d.steps));
+  const steps = combos.length;
+  if (opt.single) combos = combos.slice(0, 1); // .step の最初の組だけ
   const runs = [];
   const warnings = [...d.notes];
   let first = null;
@@ -252,6 +262,7 @@ export async function runSimulation(project, opt = {}) {
       if (!hit.length) throw new SimError(`.step: モデル ${model} を使う部品がありません（部品のモデルで「SPICE」を選んだものだけ変えられます）`);
       for (const e of hit) e.model = { ...e.model, [param]: value };
     }
+    opt.patch?.(els); // 素子を直接書き換える（波形で設計: 部品の値と信号源）
     if (opt.override) for (const e of els) if (opt.override.has(e.name)) e.value = opt.override.get(e.name);
     for (const { name, value } of named) {
       const e = els.find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -330,10 +341,11 @@ export async function runSimulation(project, opt = {}) {
     if (opt.onProgress && a.type !== 'tran') { opt.onProgress((ci + 1) / combos.length); await new Promise((res) => setTimeout(res, 0)); }
   }
   const head = runs[0];
-  const out = { ...head, type: a.type, warnings, rows: first.rows, deck: !!d.deck, analysisFrom: d.analysis && !opt.analysis ? d.analysis : null };
+  const out = { ...head, type: a.type, warnings, rows: first.rows, elements: first.circuit.elements, deck: !!d.deck, analysisFrom: d.analysis && !opt.analysis ? d.analysis : null };
   out.meas = runs.flatMap((r) => r.meas.map((m) => ({ ...m, step: r.label })));
   out.four = runs.flatMap((r) => r.four.map((f) => ({ ...f, step: r.label })));
   if (runs.length > 1) out.stepRuns = runs;
+  if (opt.single && steps > 1) warnings.push(`.step の ${steps} 通りのうち、最初の値だけで計算しました`);
   out.scope = { params: d.params, funcs: d.funcs };
   if (d.waves.length && out.tran) out.waves = d.waves;
   else if (d.waves.length) warnings.push('.wave は過渡解析のときだけ書き出せます');
