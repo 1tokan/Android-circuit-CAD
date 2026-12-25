@@ -23,7 +23,7 @@ export function withSupply(circuit, supply, { low = false, tone = '' } = {}) {
     if (tone === e.name) {
       const w = (a) => ({ type: 'sin', p: [0, a, s.f || 1000] });
       if (s.noise > 0 && !e.wave) c.wave = { type: 'sin', p: [c.dc || 0, s.noise / 2, s.f || 1000] };
-      if (s.swing > 0) add.push({ type: 'I', name: `${e.name}#i`, n: [s.at || node, '0'], dc: 0, wave: w(s.swing / 2), internal: true });
+      if (s.swing > 0) add.push({ type: 'I', name: `${e.name}#i`, n: [s.at || node, '0'], dc: 0, wave: w(-s.swing / 2) /* ノイズと悪い向きに重ねる */, internal: true });
     }
     if (s.r > 0) { c.n[k] = `${e.name}#s`; nodes.push(c.n[k]); add.push({ type: 'R', name: `${e.name}#r`, n: [c.n[k], node], value: s.r, internal: true }); }
     return c;

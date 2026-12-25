@@ -37,5 +37,5 @@ test('動かして見る: 電源ノイズを選ぶと、信号が止まり、電
   const b = deck('R1 VBUS 0 100\nR2 in 0 1k', [vin, { name: 'VT2', node: 'in', el: { dc: 0, wave: { type: 'sin', p: [0, 1, 1000] } } }]);
   b.project.sim.review = { roles: {}, play: 'noise:VT1', supply: { VT1: { r: 0.5, noise: 0.1, f: 2000, swing: 0.1 } } }; b.build({ reset: true });
   const e = b.playing().elements, v = e.find((x) => x.name === 'VT1'); assert.deepEqual(v.wave.p, [5, 0.05, 2000]); assert.equal(e.find((x) => x.name === 'VT2').wave, undefined); assert.ok(e.some((x) => x.name === 'VT1#i'));
-  let lo = 9, hi = 0; const i = b.live.sim.findNode('VBUS'); b.live.tmax = 1e-5; while (b.live.t < 1e-3) { b.live.step(1e-3); const y = b.v(i); lo = Math.min(lo, y); hi = Math.max(hi, y); } assert.ok(hi > lo + 0.03 && lo > 4.8);
+  let lo = 9, hi = 0; const i = b.live.sim.findNode('VBUS'); b.live.tmax = 1e-5; while (b.live.t < 1e-3) { b.live.step(1e-3); const y = b.v(i); lo = Math.min(lo, y); hi = Math.max(hi, y); } assert.ok(Math.abs(hi - lo - 0.15) < 0.005 && lo > 4.8); // 100mV ＋ 0.5Ω × 100mA
 });
