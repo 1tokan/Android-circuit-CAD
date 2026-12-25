@@ -115,8 +115,17 @@ function sheet(text, name, files, subs) {
   const texts = s.texts.map((t) => t.trimEnd()).filter((t) => t.trim());
   const defined = new Set(texts.map((t) => t.match(/^\s*\.model\s+(\S+)/i)?.[1]?.toUpperCase()));
   for (const m of DEFAULT_MODELS) if (used.has(m) && !defined.has(m)) lines.push(`.model ${m} ${m}`);
-  return { lines, texts };
+  // 絵（動かして試す画面用）。向き・大きさはそのまま、1 マス = 12 に縮める
+  const k = 1 / 12, wires = s.wires.map(([x1, y1, x2, y2]) => [x1 * k, y1 * k, x2 * k, y2 * k, net(key(x1, y1))]);
+  const art = { wires, flags: s.flags.map(([x, y, n]) => ({ x: x * k, y: y * k, name: n })), parts: parts.map((p) => {
+    const inst = (p.a.instname || '').replace(/\s+/g, '_'), c = p.prefix[0]?.toUpperCase() || 'X', on = p.pts.filter(Boolean);
+    return { ref: inst[0]?.toUpperCase() === c && p.prefix ? inst : `${c}${inst}`, hint: `${p.b} ${/^[QM][NP]/i.test(p.prefix) ? { QN: 'npn', QP: 'pnp', MN: 'nmos', MP: 'pmos' }[p.prefix.toUpperCase()] || '' : ''}`.trim(), pts: on.map((q) => q.split(',').map((v) => Number(v) * k)), nodes: on.map(net) };
+  }) };
+  return { lines, texts, art };
 }
+
+/** .asc の配置: { wires: [[x1,y1,x2,y2,ネット]], flags: [{x,y,name}], parts: [{ ref, hint, pts, nodes }] }（ネットの名前は ascToNetlist と同じ） */
+export function ascDrawing(text, files = new Map()) { return sheet(text, '', files, new Map()).art; }
 
 /**
  * @param text .asc の中身、name 題名、files: Map（小文字のファイル名 → 中身。.asy と階層の .asc）

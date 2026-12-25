@@ -145,7 +145,7 @@ export function waveValue(src, t) {
 }
 
 /** 波形の角（この時刻ちょうどに刻みを合わせる）。t0〜t1 の間 */
-function breakpoints(src, t1) {
+export function breakpoints(src, t1) {
   const w = src.wave;
   if (!w) return [];
   const p = w.p || [];
@@ -1191,6 +1191,121 @@ export class Simulator {
     return out;
   }
 
+  /** 伝送線路: 時刻 t の波を覚える */
+  pushLines(st, t, xx) {
+    for (const e of this.lines) {
+      const h = st.tl.get(e.name) || { t: [], a: [], b: [] }, n = e.ni, vv = (k) => (k ? xx[k - 1] : 0);
+      h.t.push(t); h.a.push(vv(n[0]) - vv(n[1]) + e.z0 * xx[e.br]); h.b.push(vv(n[2]) - vv(n[3]) + e.z0 * xx[e.br2]);
+      // 古い波は捨てる
+      if (h.t.length > 4096 && h.t[2048] < t - e.td) { h.t.splice(0, 2048); h.a.splice(0, 2048); h.b.splice(0, 2048); }
+      st.tl.set(e.name, h);
+    }
+  }
+
+  /** 容量・インダクタの初期状態 */
+  initHistory(st, xx, uic) {
+    const v = (xx, n) => (n ? xx[n - 1] : 0);
+    for (const e of this.elements) {
+      const n = e.ni;
+      if (e.type === 'C') st.caps.set(e.name, { v: e.ic != null && uic ? e.ic : v(xx, n[0]) - v(xx, n[1]), i: 0 });
+      if (e.type === 'L') st.inds.set(e.name, { v: 0, i: e.ic != null && uic ? e.ic : xx[e.br] });
+      if (e.type === 'D') { const vd = v(xx, e.inner || n[0]) - v(xx, n[1]); st.caps.set(`${e.name}#cj`, { v: vd, i: 0 }); const d = st.dev.get(e.name); st.capVal.set(`${e.name}#cj`, this.diodeCap(vd, d?.gd ?? 0, e.model)); }
+      if (e.type === 'Q') {
+        st.caps.set(`${e.name}#cbe`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); st.caps.set(`${e.name}#cbc`, { v: v(xx, n[1]) - v(xx, n[0]), i: 0 });
+        const d = st.dev.get(e.name); if (d) { const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc); }
+      }
+      if (e.type === 'M') { st.caps.set(`${e.name}#cgs`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); const vgd = v(xx, n[1]) - v(xx, n[0]); st.caps.set(`${e.name}#cgd`, { v: vgd, i: 0 }); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, vgd)); }
+      if (e.type === 'OA') st.caps.set(`${e.name}#c`, { v: v(xx, e.inner), i: 0 });
+    }
+  }
+
+  /** 刻みの誤差を見る状態: 容量（C 素子・オペアンプの中の容量）の両端と、インダクタの電流 */
+  lteStates() {
+    const lteCaps = [], lteInds = [];
+    for (const e of this.elements) {
+      if (e.type === 'C') lteCaps.push([e.ni[0], e.ni[1]]);
+      if (e.type === 'OA') lteCaps.push([e.inner, 0]);
+      // 素子の容量（接合・ゲート）も状態（時定数がそれだけで決まる回路がある）
+      if (e.type === 'D' && !e.internal && (e.model.CJO || e.model.TT)) lteCaps.push([e.inner || e.ni[0], e.ni[1]]);
+      if (e.type === 'Q' && (e.model.CJE || e.model.CJC || e.model.TF)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
+      if (e.type === 'M' && (e.model.CGSO || e.model.CGDO || e.model.CGDMAX)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
+      if (e.type === 'L') lteInds.push(e.br);
+    }
+    return { lteCaps, lteInds };
+  }
+
+  /** 予測（直前の 2 点から直線で）からのずれ。4 を超えたら刻みを詰める */
+  lteError({ lteCaps, lteInds }, xn, x, xPrev, k) {
+    let err = 0;
+    // 刻みの誤差は「状態」（容量の電圧・インダクタの電流）の予測からのずれで見る（ngspice が電荷で見るのと同じ考え）。
+    // 節点の電圧で見ると、接合容量だけでつながった浮いた節点（トランスの 2 次側・ブリッジの出力など）が
+    // 台形則で 1 刻みごとに振れ、刻みが育たなくなる。状態が 1 つも無い回路だけ、節点の電圧で見る
+    const vv = (xx, n) => (n ? xx[n - 1] : 0);
+    const judge = (now, cur, prev, abs) => {
+      const pred = cur + (cur - prev) * k;
+      const e = Math.abs(now - pred) / (this.reltol * 10 * Math.max(Math.abs(now), Math.abs(cur)) + abs);
+      if (e > err) err = e;
+    };
+    if (lteCaps.length || lteInds.length) {
+      for (const [a, c] of lteCaps) judge(vv(xn, a) - vv(xn, c), vv(x, a) - vv(x, c), vv(xPrev, a) - vv(xPrev, c), 1e-3);
+      for (const br of lteInds) judge(xn[br], x[br], xPrev[br], 1e-6);
+    } else {
+      for (let i = 0; i < this.nn; i++) judge(xn[i], x[i], xPrev[i], 1e-3);
+    }
+    return err;
+  }
+
+  /** 論理の入力がしきい値を横切るまでの割合（横切らなければ 1） */
+  gateCross(x, xn) {
+    let f = 1;
+    for (const e of this.gates) {
+      const a = this.gateInputs(e, x), b = this.gateInputs(e, xn);
+      for (const i of logicInputs(e)) for (const th of logicThresholds(e)) if ((a[i] - th) * (b[i] - th) < 0) f = Math.min(f, (th - a[i]) / (b[i] - a[i]));
+    }
+    return f;
+  }
+
+  /** 受け入れた刻みで、容量・インダクタ・スイッチの履歴を更新 */
+  commit(st, xn, hh, method) {
+    const v = (xx, n) => (n ? xx[n - 1] : 0);
+    for (const e of this.elements) {
+      const n = e.ni;
+      const upd = (key, a, c, C) => {
+        if (!C) return;
+        const s = st.caps.get(key) || { v: 0, i: 0 };
+        const vn = v(xn, a) - v(xn, c);
+        const geq = method === 'trap' ? (2 * C) / hh : C / hh;
+        const i = method === 'trap' ? geq * (vn - s.v) - s.i : geq * (vn - s.v);
+        st.caps.set(key, { v: vn, i });
+      };
+      if (e.type === 'C') upd(e.name, n[0], n[1], e.value);
+      if (e.type === 'L') st.inds.set(e.name, { v: v(xn, n[0]) - v(xn, n[1]), i: xn[e.br] });
+      if (e.type === 'D') { const key = `${e.name}#cj`; upd(key, e.inner || n[0], n[1], st.capVal.get(key)); const d = st.dev.get(e.name); st.capVal.set(key, this.diodeCap(d.vd, d.gd, e.model)); }
+      if (e.type === 'Q') {
+        upd(`${e.name}#cbe`, n[1], n[2], st.capVal.get(`${e.name}#cbe`)); upd(`${e.name}#cbc`, n[1], n[0], st.capVal.get(`${e.name}#cbc`));
+        const d = st.dev.get(e.name); const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc);
+      }
+      if (e.type === 'M') { upd(`${e.name}#cgs`, n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); upd(`${e.name}#cgd`, n[1], n[0], st.capVal.get(`${e.name}#cgd`)); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, v(xn, n[1]) - v(xn, n[0]))); }
+      if (e.type === 'OA') upd(`${e.name}#c`, e.inner, 0, 1 / (2 * Math.PI * ((e.model.GBW ?? 1e6) / (e.model.A ?? 1e5))));
+      if (e.type === 'S' || e.type === 'W') st.sw.set(e.name, !!st.dev.get(e.name)?.on);
+    }
+  }
+
+  /** 論理の出力の変化を予約し、その時刻を返す */
+  stepGates(st, t, x, trMin) {
+    const bps = [];
+    for (const e of this.gates) {
+      const g = st.gate.get(e.name), q = logicNext(e, this.gateInputs(e, x), g);
+      if (q === g.out) continue;
+      g.out = q;
+      const t0 = t + (e.p.TD ?? 0), tr = q ? e.p.TRISE ?? 0 : e.p.TFALL ?? e.p.TRISE ?? 0, t1 = t0 + Math.max(tr, trMin);
+      if (g.ev.length > 64) { const old = g.ev.filter((v) => v[1] <= t); if (old.length) { g.base = old[old.length - 1][2] ? e.p.VHIGH ?? 1 : e.p.VLOW ?? 0; g.ev = g.ev.filter((v) => v[1] > t); } }
+      g.ev.push([t0, t1, q]);
+      bps.push(t0, t1);
+    }
+    return bps;
+  }
+
   /**
    * 過渡解析（台形則・刻みは自動）
    * @param tstep 出力の刻みの目安、tstop 終了時刻
@@ -1212,33 +1327,8 @@ export class Simulator {
     // startup: 電源を 0 から 20µs で立ち上げる（LTspice と同じ）
     const scaleAt = (t) => (opt.startup ? Math.min(1, t / 20e-6) : 1);
     if (opt.uic) for (const e of this.gates) { const q = e.p.IC > ((e.p.VHIGH ?? 1) + (e.p.VLOW ?? 0)) / 2; st.gate.set(e.name, { q, out: q, ev: [], base: 0 }); st.gate.get(e.name).base = this.gateLevel(e, st, null); }
-    const pushLines = (t, xx) => {
-      for (const e of this.lines) {
-        const h = st.tl.get(e.name) || { t: [], a: [], b: [] }, n = e.ni, vv = (k) => (k ? xx[k - 1] : 0);
-        h.t.push(t); h.a.push(vv(n[0]) - vv(n[1]) + e.z0 * xx[e.br]); h.b.push(vv(n[2]) - vv(n[3]) + e.z0 * xx[e.br2]);
-        // 古い波は捨てる
-        if (h.t.length > 4096 && h.t[2048] < t - e.td) { h.t.splice(0, 2048); h.a.splice(0, 2048); h.b.splice(0, 2048); }
-        st.tl.set(e.name, h);
-      }
-    };
-    // 容量・インダクタの初期状態
-    const v = (xx, n) => (n ? xx[n - 1] : 0);
-    const initCaps = (xx) => {
-      for (const e of this.elements) {
-        const n = e.ni;
-        if (e.type === 'C') st.caps.set(e.name, { v: e.ic != null && opt.uic ? e.ic : v(xx, n[0]) - v(xx, n[1]), i: 0 });
-        if (e.type === 'L') st.inds.set(e.name, { v: 0, i: e.ic != null && opt.uic ? e.ic : xx[e.br] });
-        if (e.type === 'D') { const vd = v(xx, e.inner || n[0]) - v(xx, n[1]); st.caps.set(`${e.name}#cj`, { v: vd, i: 0 }); const d = st.dev.get(e.name); st.capVal.set(`${e.name}#cj`, this.diodeCap(vd, d?.gd ?? 0, e.model)); }
-        if (e.type === 'Q') {
-          st.caps.set(`${e.name}#cbe`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); st.caps.set(`${e.name}#cbc`, { v: v(xx, n[1]) - v(xx, n[0]), i: 0 });
-          const d = st.dev.get(e.name); if (d) { const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc); }
-        }
-        if (e.type === 'M') { st.caps.set(`${e.name}#cgs`, { v: v(xx, n[1]) - v(xx, n[2]), i: 0 }); const vgd = v(xx, n[1]) - v(xx, n[0]); st.caps.set(`${e.name}#cgd`, { v: vgd, i: 0 }); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, vgd)); }
-        if (e.type === 'OA') st.caps.set(`${e.name}#c`, { v: v(xx, e.inner), i: 0 });
-      }
-    };
-    initCaps(x);
-    pushLines(0, x);
+    this.initHistory(st, x, opt.uic);
+    this.pushLines(st, 0, x);
     for (const e of this.elements) if (e.type === 'S' || e.type === 'W') st.sw.set(e.name, opt.uic ? !!e.init : !!st.dev.get(e.name)?.on);
     if (opt.uic) {
       // 初期値 0（容量の初期電圧 IC= があればそれ）から、t=0 で一度解く
@@ -1258,17 +1348,7 @@ export class Simulator {
     let t = 0;
     let h = Math.min(tmax, tstop / 1000, ...(bps.length ? [bps[0] / 2] : []), tstep > 0 ? tstep / 4 : Infinity);
     const hmin = Math.max(tstop * 1e-12, 1e-18);
-    // 刻みの誤差を見る状態: 容量（C 素子・オペアンプの中の容量）の両端と、インダクタの電流
-    const lteCaps = [], lteInds = [];
-    for (const e of this.elements) {
-      if (e.type === 'C') lteCaps.push([e.ni[0], e.ni[1]]);
-      if (e.type === 'OA') lteCaps.push([e.inner, 0]);
-      // 素子の容量（接合・ゲート）も状態（時定数がそれだけで決まる回路がある）
-      if (e.type === 'D' && !e.internal && (e.model.CJO || e.model.TT)) lteCaps.push([e.inner || e.ni[0], e.ni[1]]);
-      if (e.type === 'Q' && (e.model.CJE || e.model.CJC || e.model.TF)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
-      if (e.type === 'M' && (e.model.CGSO || e.model.CGDO || e.model.CGDMAX)) lteCaps.push([e.ni[1], e.ni[2]], [e.ni[1], e.ni[0]]);
-      if (e.type === 'L') lteInds.push(e.br);
-    }
+    const lte = this.lteStates();
     let first = true; // 角の直後は後退オイラー（台形則の振動を抑える）
     let xPrev = Float64Array.from(x), tPrev = 0;
     const maxPts = opt.maxPoints || 200000;
@@ -1285,32 +1365,14 @@ export class Simulator {
       let accept = !!r, err = 0;
       if (r && !first && t > tPrev) {
         const k = hh / (t - tPrev);
-        // 刻みの誤差は「状態」（容量の電圧・インダクタの電流）の予測からのずれで見る（ngspice が電荷で見るのと同じ考え）。
-        // 節点の電圧で見ると、接合容量だけでつながった浮いた節点（トランスの 2 次側・ブリッジの出力など）が
-        // 台形則で 1 刻みごとに振れ、刻みが育たなくなる。状態が 1 つも無い回路だけ、節点の電圧で見る
-        const vv = (xx, n) => (n ? xx[n - 1] : 0);
-        const judge = (now, cur, prev, abs) => {
-          const pred = cur + (cur - prev) * k;
-          const e = Math.abs(now - pred) / (this.reltol * 10 * Math.max(Math.abs(now), Math.abs(cur)) + abs);
-          if (e > err) err = e;
-        };
-        if (lteCaps.length || lteInds.length) {
-          for (const [a, c] of lteCaps) judge(vv(r.x, a) - vv(r.x, c), vv(x, a) - vv(x, c), vv(xPrev, a) - vv(xPrev, c), 1e-3);
-          for (const br of lteInds) judge(r.x[br], x[br], xPrev[br], 1e-6);
-        } else {
-          for (let i = 0; i < this.nn; i++) judge(r.x[i], x[i], xPrev[i], 1e-3);
-        }
+        err = this.lteError(lte, r.x, x, xPrev, k);
         if (err > 4 && hh > hmin * 10) accept = false;
       }
       // 論理: しきい値を横切る時刻まで刻みを詰める
       if (accept && this.gates.length) {
         const trip = Math.max(tmax * 1e-3, hmin * 10);
         if (hh > trip) {
-          let f = 1;
-          for (const e of this.gates) {
-            const a = this.gateInputs(e, x), b = this.gateInputs(e, r.x);
-            for (const i of logicInputs(e)) for (const th of logicThresholds(e)) if ((a[i] - th) * (b[i] - th) < 0) f = Math.min(f, (th - a[i]) / (b[i] - a[i]));
-          }
+          const f = this.gateCross(x, r.x);
           const hn = f * hh + trip * 0.5;
           if (f < 1 && hn < hh * 0.9) { h = hn; rejects++; continue; }
         }
@@ -1323,39 +1385,11 @@ export class Simulator {
       }
       // 受け入れ: 容量・インダクタの履歴を更新
       const xn = r.x;
-      for (const e of this.elements) {
-        const n = e.ni;
-        const upd = (key, a, c, C) => {
-          if (!C) return;
-          const s = st.caps.get(key) || { v: 0, i: 0 };
-          const vn = v(xn, a) - v(xn, c);
-          const geq = method === 'trap' ? (2 * C) / hh : C / hh;
-          const i = method === 'trap' ? geq * (vn - s.v) - s.i : geq * (vn - s.v);
-          st.caps.set(key, { v: vn, i });
-        };
-        if (e.type === 'C') upd(e.name, n[0], n[1], e.value);
-        if (e.type === 'L') st.inds.set(e.name, { v: v(xn, n[0]) - v(xn, n[1]), i: xn[e.br] });
-        if (e.type === 'D') { const key = `${e.name}#cj`; upd(key, e.inner || n[0], n[1], st.capVal.get(key)); const d = st.dev.get(e.name); st.capVal.set(key, this.diodeCap(d.vd, d.gd, e.model)); }
-        if (e.type === 'Q') {
-          upd(`${e.name}#cbe`, n[1], n[2], st.capVal.get(`${e.name}#cbe`)); upd(`${e.name}#cbc`, n[1], n[0], st.capVal.get(`${e.name}#cbc`));
-          const d = st.dev.get(e.name); const c = this.bjtCaps(d.vbe, d.vbc, d.gm, e.model); st.capVal.set(`${e.name}#cbe`, c.cbe); st.capVal.set(`${e.name}#cbc`, c.cbc);
-        }
-        if (e.type === 'M') { upd(`${e.name}#cgs`, n[1], n[2], e.model.CGSO ? e.model.CGSO * (e.W ?? 1) : 0); upd(`${e.name}#cgd`, n[1], n[0], st.capVal.get(`${e.name}#cgd`)); st.capVal.set(`${e.name}#cgd`, this.mosCgd(e, v(xn, n[1]) - v(xn, n[0]))); }
-        if (e.type === 'OA') upd(`${e.name}#c`, e.inner, 0, 1 / (2 * Math.PI * ((e.model.GBW ?? 1e6) / (e.model.A ?? 1e5))));
-        if (e.type === 'S' || e.type === 'W') st.sw.set(e.name, !!st.dev.get(e.name)?.on);
-      }
+      this.commit(st, xn, hh, method);
       xPrev = x; tPrev = t;
       x = xn; t += hh;
-      pushLines(t, x);
-      for (const e of this.gates) {
-        const g = st.gate.get(e.name), q = logicNext(e, this.gateInputs(e, x), g);
-        if (q === g.out) continue;
-        g.out = q;
-        const t0 = t + (e.p.TD ?? 0), tr = q ? e.p.TRISE ?? 0 : e.p.TFALL ?? e.p.TRISE ?? 0, t1 = t0 + Math.max(tr, tstop * 1e-9);
-        if (g.ev.length > 64) { const old = g.ev.filter((v) => v[1] <= t); if (old.length) { g.base = old[old.length - 1][2] ? e.p.VHIGH ?? 1 : e.p.VLOW ?? 0; g.ev = g.ev.filter((v) => v[1] > t); } }
-        g.ev.push([t0, t1, q]);
-        addBp(t0); addBp(t1);
-      }
+      this.pushLines(st, t, x);
+      for (const b of this.stepGates(st, t, x, tstop * 1e-9)) addBp(b);
       record(t, x, { mode: 'tran', t, srcScale: scaleAt(t) });
       steps++;
       if (T.length > maxPts) throw new SimError(`点の数が ${maxPts} を超えました（終了時刻を短くするか、刻みを大きくしてください）`);

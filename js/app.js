@@ -23,6 +23,7 @@ import { drcStatus } from './check/drc.js';
 import { createOutputView } from './output/view.js';
 import { createSimView } from './sim/view.js';
 import { createLabView } from './sim/labview.js';
+import { createBenchView } from './sim/benchview.js';
 import { simSettings } from './sim/circuit.js';
 import { spiceNum } from './sim/units.js';
 import { createAiView } from './ai/view.js';
@@ -31,7 +32,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.19.0';
+const APP_VERSION = '0.20.0';
 
 const state = {
   project: null,
@@ -300,6 +301,7 @@ function handleBack() {
   if (!$('#viewer3d').hidden) { closeOverlay('#viewer3d'); return true; }
   if (!$('#ai-view').hidden) { closeOverlay('#ai-view'); return true; }
   if (!$('#lab-view').hidden) { if (!state.labView.back()) closeOverlay('#lab-view'); return true; }
+  if (!$('#bench-view').hidden) { if (!state.benchView.back()) closeOverlay('#bench-view'); return true; }
   if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
   if (!$('#drawer').hidden) { closeDrawer(); return true; }
   if (!$('#picker').hidden) { $('#picker').hidden = true; return true; }
@@ -483,6 +485,11 @@ const applySimValue = (ref, value) => editSchematic(() => {
 async function openLab(id) {
   $('#lab-view').hidden = false;
   await state.labView.open(typeof id === 'string' ? id : undefined);
+}
+/** 動かして試す（回路が動き続ける画面） */
+async function openBench(mode) {
+  $('#bench-view').hidden = false;
+  await state.benchView.open(typeof mode === 'string' ? mode : undefined);
 }
 function closeOverlay(id) { $(id).hidden = true; $(id).innerHTML = ''; }
 
@@ -1021,7 +1028,7 @@ async function boot() {
   });
   state.simView = createSimView({
     root: $('#sim-view'),
-    openLab,
+    openLab, openBench,
     getProject: () => state.project,
     // 回路図から作ったネットリスト（古ければ作り直す。保存はしない）
     getNetlist: simNetlist,
@@ -1040,6 +1047,22 @@ async function boot() {
       document.body.append(inp);
       inp.click();
     }),
+  });
+  state.benchView = createBenchView({
+    root: $('#bench-view'),
+    getProject: () => state.project,
+    loadDeck: () => state.simView.loadDeck(),
+    openJudge: () => { closeOverlay('#bench-view'); openLab('own'); },
+    // 試した結果を回路図へ（回路図の「元に戻す」で戻せる）
+    applySheets: (sheets, models, sources) => {
+      editSchematic(() => { state.project.schematic.sheets = sheets; }, '動かして試した変更');
+      mutateProject((p) => { p.sim = { ...simSettings(p), models, sources }; }, 'sim');
+    },
+    applyDeck: (deck) => { mutateProject((p) => { p.sim.deck = deck; }, 'sim:deck'); state.simView.render(); },
+    toast,
+    getSetting: (k, d) => store.getSetting(k, d),
+    setSetting: (k, v) => store.setSetting(k, v),
+    close: () => closeOverlay('#bench-view'),
   });
   state.labView = createLabView({
     root: $('#lab-view'),
@@ -1129,6 +1152,6 @@ async function boot() {
 }
 
 // 開発・テスト用の操作口（コンソールから使える）
-window.pocketEDA = { state, openSample, jumpTo, back: handleBack, openProject, openAi, openLab, open3d, applyAiSpec, native: NATIVE, mutateProject, editSchematic, editPcb, undo, redo, store, showNetlist, saveNow: () => state.saver.flush(), version: APP_VERSION };
+window.pocketEDA = { state, openSample, jumpTo, back: handleBack, openProject, openAi, openLab, openBench, open3d, applyAiSpec, native: NATIVE, mutateProject, editSchematic, editPcb, undo, redo, store, showNetlist, saveNow: () => state.saver.flush(), version: APP_VERSION };
 
 boot();

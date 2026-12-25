@@ -6,7 +6,7 @@ import { esc } from '../core/util.js';
 import { simSettings, buildCircuit, SIM_KINDS, GROUND, defaultPins } from './circuit.js';
 import { runSimulation, exportNetlist, readDirectives } from './run.js';
 import { writeRaw, writeWav } from './raw.js';
-import { ascToNetlist, decodeLtspice } from './asc.js';
+import { ascDrawing, ascToNetlist, decodeLtspice } from './asc.js';
 import { addTraces } from './measure.js';
 import { parseSpice } from './spice.js';
 import { builtinChoices } from './models.js';
@@ -76,15 +76,15 @@ export function createSimView(ctx) {
     const ascs = files.filter((f) => /\.asc$/i.test(f.name)), tops = ascs.filter((f) => !all.has(f.name.toLowerCase().replace(/\.asc$/, '.asy')));
     if (ascs.length > 1 && tops.length !== 1) { ctx.toast('回路図（.asc）が複数あります。一番上の 1 枚と、階層の部品の .asc と .asy を選んでください', true); return false; }
     const file = tops[0] || ascs[0] || files.find((f) => !/\.(asy|lib|sub|mod)$/i.test(f.name)) || files[0];
-    let text = all.get(file.name.toLowerCase());
+    let text = all.get(file.name.toLowerCase()), art = null;
     // 一緒に選んだモデルのファイル（.lib・.sub・.mod）はネットリストの後ろに足す
     const libs = files.filter((f) => f !== file && /\.(lib|sub|mod|spi|inc)$/i.test(f.name)).map((f) => `* ${f.name}\n${all.get(f.name.toLowerCase()).replace(/^\s*\.end\s*$/gim, '')}`);
     try {
-      if (/\.asc$/i.test(file.name)) text = ascToNetlist(text, file.name, all);
+      if (/\.asc$/i.test(file.name)) { art = ascDrawing(text, all); text = ascToNetlist(text, file.name, all); }
       if (libs.length) text = `${text.replace(/^\s*\.end\s*$/gim, '').trimEnd()}\n${libs.join('\n')}\n.end\n`;
       parseSpice(text);
     } catch (e) { ctx.toast(`読み込めません: ${e.message}`, true); return false; }
-    save((sim) => { sim.deck = text; sim.deckName = file.name; sim.useDeck = true; }, 'sim:deck');
+    save((sim) => { sim.deck = text; sim.deckName = file.name; sim.useDeck = true; sim.deckArt = art; }, 'sim:deck');
     st.result = null;
     ctx.toast(`${file.name} を読み込みました。このネットリストで計算します`);
     render();
@@ -317,6 +317,7 @@ export function createSimView(ctx) {
     if (!p) { root.innerHTML = ''; return; }
     const s = S();
     root.innerHTML = `<div class="sim">
+      <button type="button" class="lab-entry" data-act="bench"><b>▶ 回路を動かして試す</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路図'}が動き続けます。スイッチや値に触れて、電圧（色）・電流（動く点）・波形の変化をその場で見られます</span></button>
       <button type="button" class="lab-entry" data-act="lab"><b>波形で設計</b><span>電源の直流変換やノイズ取りなどを、つまみを動かして波形を見ながら決める（回路図が無くても使えます）</span></button>
       <button type="button" class="lab-entry" data-act="own"><b>この回路を波形で評価</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路図'}の波形を見て、良し悪しと直し方を出す</span></button>
       <div class="seg">${TYPES.map(([k, l]) => `<button type="button" class="chip${s.analysis.type === k ? ' on' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
@@ -492,6 +493,7 @@ export function createSimView(ctx) {
         render();
         break;
       }
+      case 'bench': ctx.openBench?.(); break;
       case 'lab': ctx.openLab?.(); break;
       case 'own': ctx.openLab?.('own'); break;
       case 'libload': {
