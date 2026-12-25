@@ -340,7 +340,7 @@ export class Bench {
         const art = this.project.sim.deckArt;
         this.drawing = art ? artDrawing(art, els) : ladderDrawing(els);
       } else if (this.flat) this.drawing = flatDrawing(this.drawing, els);
-      this.elements = els; this.opt = { temp: b.d.temp, ...Object.fromEntries(['reltol', 'abstol', 'vntol', 'tnom'].filter((k) => b.d.options[k] != null).map((k) => [k, b.d.options[k]])) };
+      this.circuit = b.circuit; this.elements = els; this.opt = { temp: b.d.temp, ...Object.fromEntries(['reltol', 'abstol', 'vntol', 'tnom'].filter((k) => b.d.options[k] != null).map((k) => [k, b.d.options[k]])) };
     }
     this.flow = wireFlow(this.drawing);
     if (this.error) { this.live = null; return; }

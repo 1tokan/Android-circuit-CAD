@@ -6,11 +6,12 @@ import { addComponent, addWirePath, cleanupWires, moveSelection, rotateSelection
 import { distToSegment } from '../schematic/geom.js';
 import { Bench, sourceText, EXAMPLES, apply, danger, drawTwo, emptyBench, exampleBench, isTwo } from './bench.js';
 import { autoTime } from './live.js';
+import { inputsOf, placesOf, reviewLines, runReview } from './review.js';
 import { BenchLog, logChanges, partState, waveStats } from './benchlog.js';
 import { builtinChoices } from './models.js';
 import { sourceFromSpice, sourceToSpice } from './waveform.js';
 import { formatValue, parseValue, spiceNum } from './units.js';
-import { writeDeckValues } from './own.js';
+import { nominalOf, writeDeckValues } from './own.js';
 import { E12 } from './lab.js';
 
 // 道具: [ボタンの名前, 種類, 値, 設定]
@@ -52,7 +53,9 @@ export function createBenchView(ctx) {
       proj = structuredClone(ctx.getProject()); proj.sim = { models: {}, sources: [], ...proj.sim }; st.note = '';
       if (!proj.sim.useDeck && proj.sim.sources.length) proj.sim.sources = proj.sim.sources.map((s) => ({ ...s }));
     }
-    st.speed = Math.log10(proj.sim.speed || 1);
+    st.speed = Math.log10(proj.sim.speed || 1); st.pick = null; st.report = null; st.reviewing = false;
+    if (mode === 'current') await recall(proj);
+    st.review = { roles: {}, limit: {}, outs: [], ...proj.sim.review }; proj.sim.review = st.review;
     if (!proj.sim.useDeck) for (const s of proj.schematic.sheets) cleanupWires(s);
     // ラベルだけでつないだ図は、線が無くて流れが見えないので、つながりの図で見せる
     const s0 = proj.schematic.sheets[0], real = s0.components.filter((c) => !kindInfo(c.kind)?.power).length;
@@ -60,8 +63,15 @@ export function createBenchView(ctx) {
     st.scopes = [];
     render(); restart(); defaultScopes(); fitView(false); loop();
   }
+  // 指定した場所は、元の回路に書き込まずに端末へ覚えておく（回路・ファイルごと）
+  const placeKey = (p) => `bench.places:${p.id || p.name}${p.sim.useDeck ? `:${p.sim.deckName}` : ''}`;
+  async function recall(proj) {
+    const k = await ctx.getSetting?.(placeKey(proj), null); if (!k) return;
+    proj.sim.review = k.review;
+    if (proj.sim.useDeck) proj.sim.benchSources = k.sources; else proj.sim.sources = [...proj.sim.sources.map((s) => k.sources.find((x) => x.name === s.name && x.pos === s.pos) || s), ...k.sources.filter((x) => x.at && !proj.sim.sources.some((s) => s.name === x.name) && proj.schematic.sheets.some((q) => q.components.some((c) => c.id === x.at.compId)))];
+  }
   function save(proj = P()) {
-    if (st.mode !== 'free') return;
+    if (st.mode === 'current') { const s = proj.sim; ctx.setSetting?.(placeKey(proj), structuredClone({ review: s.review, sources: (s.useDeck ? s.benchSources : s.sources) || [] })); return; }
     clearTimeout(st.saveT);
     const data = { schematic: proj.schematic, sim: proj.sim };
     st.saveT = setTimeout(() => ctx.setSetting?.('bench.free', structuredClone(data)), 400);
@@ -104,7 +114,7 @@ export function createBenchView(ctx) {
   }
   function logText() {
     const b = st.bench;
-    return st.log.text({ app: ctx.version, name: b.deck ? P().sim.deckName || 'ネットリスト' : P().name, parts: [...extParts().values()].map((x) => `${x.name}  ${x.text}`), notes: b.warnings, error: b.error || b.live?.error || '' });
+    return st.log.text({ app: ctx.version, name: b.deck ? P().sim.deckName || 'ネットリスト' : P().name, parts: [...extParts().values()].map((x) => `${x.name}  ${x.text}`), notes: b.warnings, review: st.report && [st.report.old ? '（この後に回路か場所を変えています）' : '', ...reviewLines(st.report)].filter(Boolean), error: b.error || b.live?.error || '' });
   }
   async function saveLog(kind) {
     if (!st.log.t.length && kind === 'csv') { ctx.toast('まだ記録がありません。「動かす」を押してください', true); return; }
@@ -165,7 +175,7 @@ export function createBenchView(ctx) {
         <div class="bench-banner" hidden></div>
         <div class="bench-card" hidden></div></div>
       ${canDraw() ? `<div class="bench-tools"><button type="button" class="tool${st.tool ? '' : ' on'}" data-tool="">${icon('hand')}<span>触る</span></button>${TOOLS.map(([n, k, v, q], i) => `<button type="button" class="tool" data-tool="${i}">${icon(k, v, q)}<span>${n}</span></button>`).join('')}</div>` : ''}
-      <div class="bench-ctl"><button type="button" class="btn primary" data-b="run">${st.run ? '⏸ 止める' : '▶ 動かす'}</button><button type="button" class="btn" data-b="reset">最初から</button><button type="button" class="btn" data-b="log">ログ</button>${canEdit() ? '<button type="button" class="btn" data-b="undo" disabled>戻す</button>' : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
+      <div class="bench-ctl"><button type="button" class="btn primary" data-b="run">${st.run ? '⏸ 止める' : '▶ 動かす'}</button><button type="button" class="btn" data-b="reset">最初から</button><button type="button" class="btn" data-b="review">審査</button><button type="button" class="btn" data-b="log">ログ</button>${canEdit() ? '<button type="button" class="btn" data-b="undo" disabled>戻す</button>' : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
         <label><span>時間の速さ<i data-out="speed"></i></span><input type="range" data-r="speed" min="-3" max="3" step="0.1" value="${st.speed}"></label>
         <label><span>点の速さ</span><input type="range" data-r="flow" min="0.1" max="3" step="0.1" value="${st.flow}"></label></div>
       <canvas class="bench-sc" aria-label="波形"></canvas></div>`;
@@ -208,12 +218,13 @@ export function createBenchView(ctx) {
   function banner() {
     const el = $('.bench-banner'); if (!el) return;
     const b = st.bench; let h = '';
+    if (st.pick) { el.hidden = false; el.classList.remove('err'); el.innerHTML = `<p><b>${ROLE[st.pick]}</b>にする線か端子に触れてください。</p><button type="button" class="btn" data-b="nopick">やめる</button>`; return; }
     if (b.error) h = `<p>${esc(b.error)}</p>`;
     else if (b.live?.error) h = `<p>${esc(b.live.error)}</p>`;
     else {
       const src = (b.elements || []).filter((e) => e.type === 'V' || e.type === 'I'), moving = src.filter((e) => e.wave || Math.abs(e.dc || 0) > 0), drawn = src.filter((e) => !/_(REF|OFF)$/.test(e.name)), ac = drawn.filter((e) => e.ac?.mag > 0);
       if (!moving.filter((e) => drawn.includes(e)).length) h = ac.length ? `<p>電源 ${esc(ac.map((e) => e.name).join('・'))} は周波数特性用で、時間では動きません。</p><button type="button" class="btn primary" data-b="acsin">サイン波（1kHz）にして動かす</button>`
-        : !b.drawing.parts.length ? '<p>下の部品を選んで、画面を指でなぞると置けます。</p>' : `<p>電源がつながっていません。${b.deck ? '' : '下の「直流」「交流」を置くか、'.slice(b.flat ? 99 : 0)}電圧をかけたい線に触れて「電源をつなぐ」を押してください。</p>`;
+        : !b.drawing.parts.length ? '<p>下の部品を選んで、画面を指でなぞると置けます。</p>' : `<p>電源がつながっていません。${b.deck ? '' : '下の「直流」「交流」を置くか、'.slice(b.flat ? 99 : 0)}電圧をかけたい線に触れて「電源入力にする」を押してください。</p>`;
       else if (b.drawing.type === 'flat' && !st.note) h = `<p>ラベルのつながりを線で描いた図です。${b.drawing.hidden ? `計算に入らない部品 ${b.drawing.hidden} 個（IC・コネクタなど）は出していません。` : ''}</p>`;
       else if (st.note) h = `<p>${esc(st.note)}</p>`;
     }
@@ -233,12 +244,12 @@ export function createBenchView(ctx) {
     changed();
   }
   function changed() {
-    st.dirty = true; st.bench.build(); logEdit(); timing(); banner(); save();
+    st.dirty = true; if (st.report) st.report.old = true; st.bench.build(); logEdit(); timing(); banner(); save();
     const u = $('[data-b="undo"]'); if (u) u.disabled = !st.undo.length;
   }
   function undo() {
     const s = st.undo.pop(); if (!s) return;
-    const [sch, sim, values] = JSON.parse(s); P().schematic = sch; P().sim = sim; st.bench.values = new Map(values); st.undoKey = ''; st.sel = null; changed(); card();
+    const [sch, sim, values] = JSON.parse(s); P().schematic = sch; P().sim = sim; st.review = sim.review ??= { roles: {}, limit: {}, outs: [] }; st.bench.values = new Map(values); st.undoKey = ''; st.sel = null; changed(); card();
   }
   const comp = (p) => sheet().components.find((c) => c.id === p.id);
   const setModel = (id, params) => { const m = P().sim.models; m[id] = { ...m[id], params: { ...m[id]?.params, ...params } }; };
@@ -257,7 +268,7 @@ export function createBenchView(ctx) {
     const d = st.bench.drawing, tol = 16 / st.cam.s;
     let pin = null, pd = tol;
     for (const p of d.parts) if (!p.power) p.pins.forEach((z) => { const r = Math.hypot(z.x - q.x, z.y - q.y); if (r < pd) { pd = r; pin = { node: z.node, pin: { compId: p.id, pin: z.num } }; } });
-    for (const m of markers()) if (Math.hypot(m.x - q.x, m.y - q.y) < 2.2 + tol / 3) return { src: m.name };
+    for (const m of markers()) if (Math.hypot(m.x - q.x, m.y - q.y) < 2.2 + tol / 3) return m.out ? { node: m.out, pin: null } : { src: m.name };
     let best = null, ba = Infinity;
     for (const p of d.parts) {
       const b = p.bbox, pad = Math.max(0.3, Math.min(1.5, tol / 2)), a = (b.x1 - b.x0) * (b.y1 - b.y0);
@@ -313,6 +324,12 @@ export function createBenchView(ctx) {
     if (a.t === 'draw') return void place(a.a, a.b);
     if (a.t !== 'tap') return;
     const h = a.h;
+    if (st.pick) {
+      // 部品の真ん中に触れたら、近い方の端子とみなす
+      let to = h?.node ? h : null; if (h?.part && !h.part.power) { const q = [...h.part.pins].sort((m, n) => Math.hypot(m.x - a.q.x, m.y - a.q.y) - Math.hypot(n.x - a.q.x, n.y - a.q.y))[0]; to = { node: q.node, pin: { compId: h.part.id, pin: q.num } }; }
+      if (!to) return;
+      const role = st.pick; if (assign(role, to)) { st.pick = null; banner(); select({ review: true }); } return;
+    }
     if (!h) { select(null); return; }
     if (h.part?.kind === 'switch' && canEdit()) toggle(h.part);
     if (h.src) select({ src: h.src });
@@ -366,16 +383,22 @@ export function createBenchView(ctx) {
       + (o.type === 'sin' && u === 'V' ? `<p class="note">実効値 <b data-rms>${formatValue(Math.abs(o.v) / Math.SQRT2, 'V')}</b>（コンセントは 100V・山の高さ 141V）</p>` : '');
   }
   /** いま選んでいる電源: { get, set } */
-  function srcAccess() {
-    const p = selPart(), sim = P().sim;
-    if (st.sel?.src) {
-      if (st.bench.deck) { const s = sim.benchSources.find((x) => x.name === st.sel.src); return s && { u: 'V', get: () => elSrc(s.el), set: (v) => { s.el = toEl(v); } }; }
-      const s = sim.sources.find((x) => x.name === st.sel.src); return s && { u: s.type === 'I' ? 'A' : 'V', get: () => s, set: (v) => Object.assign(s, v) };
+  const srcAccess = () => (st.sel?.src ? accessOf(st.sel.src) : accessOf(selPart()?.ref));
+  function accessOf(name) {
+    const sim = P().sim, own = (st.bench.deck ? sim.benchSources : sim.sources)?.some((x) => x.name === name), p = own ? null : st.bench.drawing.parts.find((q) => q.ref && q.ref === name);
+    if (own) {
+      if (st.bench.deck) { const s = sim.benchSources.find((x) => x.name === name); return s && { u: 'V', get: () => elSrc(s.el), set: (v) => { s.el = toEl(v); } }; }
+      const s = sim.sources.find((x) => x.name === name); return s && { u: s.type === 'I' ? 'A' : 'V', get: () => s, set: (v) => Object.assign(s, v) };
     }
     if (!p || !['vdc', 'vac', 'isrc'].includes(p.kind)) return null;
     const u = p.kind === 'isrc' ? 'A' : 'V';
     if (p.deck) { const e = p.els?.[0]; return e && { u, get: () => elSrc(e), set: (v) => { const el = toEl(v); st.bench.values.set(e.name, el); } }; }
     const c = comp(p); return { u, get: () => sourceFromSpice(c.props.value, u === 'A' ? 'I' : 'V'), set: (v) => { c.props.value = sourceToSpice(v); if (u === 'V') c.kind = v.wave.type === 'none' ? 'vdc' : 'vac'; } };
+  }
+  /** 審査でのこの電源の役と、出せる電流の上限 */
+  function roleForm(name) {
+    const role = inputs().find((x) => x.name === name)?.role || 'power', lim = st.review.limit[name];
+    return `<div class="bench-row"><span>審査では</span><div class="seg">${['power', 'signal'].map((k) => `<button type="button" class="chip${role === k ? ' on' : ''}" data-role="${k}" data-name="${esc(name)}">${ROLE[k]}</button>`).join('')}</div></div>${role === 'power' ? `<label class="bench-row"><span>出せる上限</span><input type="text" data-limit="${esc(name)}" value="${lim ? esc(formatValue(lim, 'A')) : ''}" placeholder="例 500m"><small>空なら判定しません（USB 2.0 の機器は 500mA）</small></label>` : ''}`;
   }
   function card(soft = false) {
     const el = $('.bench-card'); if (!el) return;
@@ -387,7 +410,7 @@ export function createBenchView(ctx) {
       const kind = p.kind === 'box' ? '部品' : kindInfo(p.kind)?.label.replace('（シミュ）', '') || '', u = UNIT[p.kind], val = p.deck ? p.els?.[0]?.value : u ? parseValue(p.raw) : NaN;
       h = `<div class="bench-head"><b>${esc(p.ref || kind)}</b><span>${esc(p.ref ? kind : '')}</span>${p.power ? '' : '<button type="button" class="btn" data-b="scope">波形に出す</button>'}${canDraw() ? '<button type="button" class="btn" data-b="rot">回す</button><button type="button" class="btn" data-b="flip">裏返す</button><button type="button" class="btn danger" data-b="del">消す</button>' : ''}${x}</div>`;
       if (!p.power) h += '<div class="bench-live" data-live></div>';
-      if (acc) h += srcForm(srcOf(acc.get()), acc.u);
+      if (acc) h += srcForm(srcOf(acc.get()), acc.u) + roleForm(p.ref);
       else if (p.kind === 'switch' && canEdit()) h += `<div class="seg"><button type="button" class="chip${p.params.state === 'closed' ? '' : ' on'}" data-sw="open">切</button><button type="button" class="chip${p.params.state === 'closed' ? ' on' : ''}" data-sw="closed">入</button><button type="button" class="chip${p.params.push ? ' on' : ''}" data-sw="push">押している間だけ入</button></div>`;
       else if (u && val > 0) { const v0 = st.sel.v0 ??= val; h += range('val', { Ω: '抵抗', F: '容量', H: 'インダクタンス' }[u], val, near12(v0) / 1000, near12(v0) * 1000, true, formatValue(val, u)); if (p.kind === 'pot') h += range('pos', 'つまみの位置 %', (Number(p.params.pos ?? 0.5)) * 100, 0, 100, false, String(Math.round((p.params.pos ?? 0.5) * 100))); }
       else if (!p.deck && !p.power) {
@@ -396,8 +419,9 @@ export function createBenchView(ctx) {
       } else if (p.deck && !p.power) h += `<p class="note">${esc(p.value || '')}</p>`;
       const row = !p.deck && st.bench.rows?.get(p.ref); if (row && (row.status !== 'on' || row.note)) h += `<p class="note${row.status === 'error' ? ' warn-note' : ''}">${esc(row.note || row.model)}</p>`;
     } else if (s?.node) {
-      h = `<div class="bench-head"><b>${esc(nodeName(s.node))}</b><span>線・端子</span>${s.pin && s.node !== '0' ? '<button type="button" class="btn" data-b="scope">波形に出す</button><button type="button" class="btn" data-b="attach">電源をつなぐ</button>' : ''}${s.wire && canDraw() ? '<button type="button" class="btn danger" data-b="del">線を消す</button>' : ''}${x}</div><div class="bench-live" data-live></div>`;
-    } else if (s?.src && acc) h = `<div class="bench-head"><b>${esc(s.src)}</b><span>つないだ電源（GND との間）</span><button type="button" class="btn danger" data-b="del">外す</button>${x}</div><div class="bench-live" data-live></div>${srcForm(srcOf(acc.get()), acc.u)}`;
+      h = `<div class="bench-head"><b>${esc(nodeName(s.node))}</b><span>線・端子</span>${s.pin && s.node !== '0' ? '<button type="button" class="btn" data-b="scope">波形に出す</button><button type="button" class="btn" data-b="attach">電源入力にする</button><button type="button" class="btn" data-b="attachsig">信号入力にする</button><button type="button" class="btn" data-b="asout">出力にする</button>' : ''}${s.wire && canDraw() ? '<button type="button" class="btn danger" data-b="del">線を消す</button>' : ''}${x}</div><div class="bench-live" data-live></div>`;
+    } else if (s?.src && acc) h = `<div class="bench-head"><b>${esc(s.src)}</b><span>GND との間につないだ${st.review.roles[s.src] === 'signal' ? '信号' : '電源'}</span><button type="button" class="btn danger" data-b="del">外す</button>${x}</div><div class="bench-live" data-live></div>${srcForm(srcOf(acc.get()), acc.u)}${roleForm(s.src)}`;
+    else if (s?.review) h = reviewCard(x);
     else if (s?.log) h = `<div class="bench-head"><b>実行ログ</b><span data-logn></span><button type="button" class="btn" data-log="txt">文章で保存</button><button type="button" class="btn" data-log="csv">波形を CSV で保存</button><button type="button" class="btn" data-log="copy">コピー</button>${x}</div><pre class="bench-log" data-logtext></pre>`;
     else if (s?.scope && st.scopes.includes(s.scope)) h = `<div class="bench-head"><b>${esc(target(s.scope)?.name || '')}</b><button type="button" class="btn" data-b="zoom">${s.scope.zoom ? '0V から表示' : '波だけ拡大'}</button><button type="button" class="btn danger" data-b="noscope">消す</button>${x}</div><div class="bench-live" data-live></div>`;
     el.hidden = !h; el.innerHTML = h;
@@ -437,8 +461,19 @@ export function createBenchView(ctx) {
     return true;
   }
   const show = (k, v) => { const p = selPart(), acc = srcAccess(); return k === 'duty' || k === 'pos' ? String(Math.round(v)) : formatValue(v, k === 'f' ? 'Hz' : acc ? acc.u : UNIT[p?.kind] || ''); };
+  /** 結果で押した所を、画面の見える所へ */
+  function reveal(c) {
+    const p = st.bench.drawing.parts.find((q) => (c.part ? q.id === c.part : !q.power && q.pins.some((k) => k.node === c.node))); if (!p) return;
+    const q = c.part ? { x: (p.bbox.x0 + p.bbox.x1) / 2, y: (p.bbox.y0 + p.bbox.y1) / 2 } : p.pins.find((k) => k.node === c.node), s = Math.max(st.cam.s, 5);
+    st.cam = { s, x: cv.clientWidth / 2 - q.x * s, y: Math.max(60, (cv.clientHeight - $('.bench-card').offsetHeight) / 2) - q.y * s };
+  }
   function onInput(e) {
     const d = e.target.dataset;
+    if (d.place) { const v = placesOf(st.bench).find((q) => q.node === e.target.value); if (v) { assign(d.place, v); card(); } return; }
+    if (d.limit != null && !d.bound) {
+      d.bound = '1'; e.target.addEventListener('change', () => { const v = parseValue(e.target.value.replace(/A$/i, '')); if (e.target.value.trim() && !(v > 0)) { ctx.toast('電流は 500m や 1.5 のように入れてください', true); return; } edit(() => { if (v > 0) st.review.limit[d.limit] = v; else delete st.review.limit[d.limit]; }); });
+      return;
+    }
     if (d.r === 'speed') { st.speed = Number(e.target.value); if (st.mode === 'free') { P().sim.speed = 10 ** st.speed; save(); } timing(); return; }
     if (d.r === 'flow') { st.flow = Number(e.target.value); return; }
     if (e.type === 'input' && d.k) {
@@ -456,25 +491,61 @@ export function createBenchView(ctx) {
       });
     }
   }
-  /** 選んだ線に、GND との間の電源をつなぐ */
-  function attach() {
-    const s = st.sel, sim = P().sim; if (!s?.pin) return;
-    const used = new Set([...(sim.sources || []), ...(sim.benchSources || [])].map((x) => x.name)); let n = 1; while (used.has(`VT${n}`) || st.bench.drawing.parts.some((p) => p.ref === `VT${n}`)) n++;
-    const name = `VT${n}`;
+  const ROLE = { power: '電源入力', signal: '信号入力', out: '出力' };
+  const inputs = () => inputsOf(st.bench, st.review.roles);
+  const NONE = { type: 'none', p: [] };
+  /** 場所 { node, pin } を、電源入力・信号入力・出力にする。すでに電源がつながっていれば、それを使う */
+  function assign(role, at, v) {
+    if (!at?.node || at.node === '0') { ctx.toast('GND は 0V の基準です。別の場所を選んでください', true); return false; }
+    const rv = st.review, sim = P().sim;
+    if (role === 'out') { edit(() => { if (!rv.outs.some((o) => o.node === at.node)) rv.outs.push({ node: at.node, pin: at.pin }); }); if (at.pin) addScope({ pin: at.pin }); return true; }
+    const has = inputs().find((x) => x.node === at.node && x.e.n.includes('0')) || (st.bench.elements || []).filter((e) => e.type === 'V' && e.n.includes('0') && e.n.includes(at.node) && !/[.#:]/.test(e.name)).map((e) => ({ name: e.name, e }))[0];
+    const guess = v ?? nominalOf(at.node) ?? 5, want = role === 'power' ? { dc: spiceNum(guess), acMag: '', acPh: '', wave: NONE } : { dc: '0', acMag: '', acPh: '', wave: { type: 'sin', p: ['0', '1', '1k'] } };
+    let name = has?.name;
+    if (!name) { const used = new Set([...(sim.sources || []), ...(sim.benchSources || [])].map((x) => x.name)); let n = 1; while (used.has(`VT${n}`) || st.bench.drawing.parts.some((p) => p.ref === `VT${n}`)) n++; name = `VT${n}`; }
     edit(() => {
-      if (st.bench.deck) (sim.benchSources ??= []).push({ name, node: s.node, at: s.pin, el: { dc: 5 } });
-      else sim.sources.push({ type: 'V', name, pos: s.node, neg: 'GND', dc: '5', acMag: '', acPh: '', wave: { type: 'none', p: [] }, at: s.pin });
+      rv.roles[name] = role;
+      if (!has) { if (st.bench.deck) (sim.benchSources ??= []).push({ name, node: at.node, at: at.pin, el: toEl(want) }); else sim.sources.push({ type: 'V', name, pos: at.node, neg: 'GND', ...want, at: at.pin }); }
+      else if ((role === 'power') === !!has.e.wave || (role === 'power' && !has.e.dc)) { const a = accessOf(name); a?.set(role === 'power' && has.e.wave?.type === 'pulse' ? { ...want, dc: spiceNum(Math.max(has.e.wave.p[0], has.e.wave.p[1])) } : want); }
     });
-    if (st.bench.error) { ctx.toast(st.bench.error, true); undo(); return; }
-    addScope({ pin: s.pin }); select({ src: name });
+    if (st.bench.error) { ctx.toast(st.bench.error, true); undo(); return false; }
+    if (at.pin) addScope({ pin: at.pin });
+    return name;
   }
+  function attach(role = 'power') { const name = st.sel?.pin && assign(role, st.sel); if (name === true) card(); else if (name) selectSource(name); }
+  const selectSource = (name) => { const p = st.bench.drawing.parts.find((q) => q.ref === name); select(p ? { part: p.id } : { src: name }); };
+
+  // ---------------- 審査 ----------------
+  function reviewCard(x) {
+    const l = inputs(), sel = (role) => `<select data-place="${role}"><option value="">＋ 名前から選ぶ</option>${placesOf(st.bench).map((q) => `<option value="${esc(q.node)}">${esc(nodeName(q.node))}</option>`).join('')}</select><button type="button" class="btn" data-pick="${role}">図で指す</button>`;
+    const group = (role, note) => `<div class="bench-role ${role}"><b>${ROLE[role]}</b>${role === 'out' ? st.review.outs.map((o, i) => `<span class="chip on">${esc(nodeName(o.node))}<button type="button" data-unout="${i}" aria-label="外す">✕</button></span>`).join('') : l.filter((q) => q.role === role).map((q) => `<button type="button" class="chip on" data-input="${esc(q.name)}">${esc(nodeName(q.node))}　${esc(sourceText(q.e))}</button>`).join('')}<div class="bench-place">${sel(role)}</div>${note ? `<small>${note}</small>` : ''}</div>`;
+    const rep = st.report, mark = { ok: '○', warn: '△', bad: '×', info: '・' };
+    return `<div class="bench-head"><b>審査</b><span>${st.reviewing ? esc(st.reviewing) : '場所を指定して「審査する」'}</span><button type="button" class="btn primary" data-b="${st.reviewing ? 'stopreview' : 'doreview'}">${st.reviewing ? '止める' : '審査する'}</button>${x}</div>
+      ${rep ? `<div class="bench-report${rep.old ? ' old' : ''}"><p><b>${rep.count.bad ? `× 直す所 ${rep.count.bad} 件` : rep.count.warn ? '△ 確かめる所があります' : '○ 計算に入った範囲では、問題は見つかりません'}</b>${rep.count.warn ? `　△ ${rep.count.warn} 件` : ''}${rep.old ? '　（回路か場所を変える前の結果です）' : ''}</p>${rep.sections.map((s, i) => `<h4>${esc(s.title)}</h4>${s.checks.map((c, k) => `<div class="rv ${c.s}"><i>${mark[c.s]}</i><button type="button" data-go="${i}:${k}"${c.node || c.part ? '' : ' disabled'}>${esc(c.text)}</button>${c.want ? `<button type="button" class="btn" data-want="${i}:${k}">ここを電源入力 ${formatValue(c.v, 'V')} にする</button>` : ''}</div>`).join('')}`).join('')}</div>` : ''}
+      ${group('power', '押すと電圧と、出せる電流の上限を決められます')}${group('signal', '押すと大きさ・周波数・波の形を決められます')}${group('out', '指定すると、信号の倍率・歪み・通る周波数を調べます')}`;
+  }
+  async function doReview() {
+    if (!st.bench.live) { ctx.toast(st.bench.error || '計算できる回路がありません', true); return; }
+    if (!inputs().length) { ctx.toast('先に、電源入力か信号入力の場所を指定してください', true); return; }
+    const b = st.bench, edits = st.undo.length, run = st.run; st.stopReview = false; st.reviewing = '準備しています'; st.run = false; card();
+    const say = (t) => { st.reviewing = t; const el = $('.bench-head > span'); if (el && st.sel?.review) el.textContent = t; };
+    try {
+      const r = await runReview(b, { roles: st.review.roles, limit: st.review.limit, outs: st.review.outs.map((o) => o.node) }, { onProgress: say, shouldStop: () => st.stopReview || st.bench !== b || ctx.root.hidden });
+      if (st.bench !== b) return;
+      r.old = st.undo.length !== edits; st.report = r; st.log.event(now(), `審査した: × ${r.count.bad} 件、△ ${r.count.warn} 件`);
+    } catch (e) { if (st.bench === b) ctx.toast(e.message, e.message !== '止めました'); } finally { if (st.bench === b) { st.reviewing = false; st.run = run; if (st.sel?.review) card(); } }
+  }
+
   /** 図に描かれていない電源の印の場所 */
   function markers() {
     const d = st.bench.drawing, sim = P().sim, out = [];
     for (const s of [...(st.bench.deck ? sim.benchSources || [] : sim.sources || [])]) {
       const node = s.node ?? (s.pos === 'GND' ? '0' : s.pos), p = d.parts.find((q) => q.id === s.at?.compId) || d.parts.find((q) => !q.power && q.pins.some((k) => k.node === node)), q = p?.pins.find((k) => k.num === s.at?.pin) || p?.pins.find((k) => k.node === node);
-      if (q) out.push({ name: s.name, x: q.x, y: q.y - 2.6, px: q.x, py: q.y });
+      if (q) out.push({ name: s.name, node, x: q.x, y: q.y - 2.6, px: q.x, py: q.y });
     }
+    const io = inputs(), names = new Set(out.map((m) => m.name));
+    for (const m of out) m.role = io.find((x) => x.name === m.name)?.role || 'power';
+    for (const o of st.review.outs) { const p = d.parts.find((q) => !q.power && q.pins.some((k) => k.node === o.node)), q = d.parts.find((z) => z.id === o.pin?.compId)?.pins.find((k) => k.num === o.pin.pin && k.node === o.node) || p?.pins.find((k) => k.node === o.node); if (q && !names.has(o.node)) out.push({ out: o.node, role: 'out', x: q.x, y: q.y - 2.6, px: q.x, py: q.y }); }
     return out;
   }
 
@@ -484,6 +555,16 @@ export function createBenchView(ctx) {
     if (t) { st.tool = t.dataset.tool === '' || String(st.tool) === t.dataset.tool ? null : Number(t.dataset.tool); ctx.root.querySelectorAll('.bench-tools .tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === String(st.tool ?? ''))); if (st.tool != null) select(null); return; }
     const sw = e.target.closest('[data-sw]');
     if (sw) { const p = selPart(); if (sw.dataset.sw === 'push') edit(() => setModel(p.id, { push: !p.params.push, state: 'open' })); else edit(() => setModel(p.id, { state: sw.dataset.sw })); card(); return; }
+    const d = e.target.closest('[data-pick],[data-input],[data-unout],[data-go],[data-want],[data-role]')?.dataset;
+    if (d?.pick) { st.pick = d.pick; st.tool = null; select(null); banner(); return; }
+    if (d?.input) { selectSource(d.input); return; }
+    if (d?.unout) { edit(() => { st.review.outs.splice(Number(d.unout), 1); }); card(); return; }
+    if (d?.role) { edit(() => { st.review.roles[d.name] = d.role; }); card(); return; }
+    if (d?.go || d?.want) {
+      const [i, k] = (d.go || d.want).split(':'), c = st.report.sections[i].checks[k], pin = placesOf(st.bench).find((q) => q.node === c.node)?.pin;
+      if (d.want) { if (assign('power', { node: c.node, pin }, c.v)) card(); return; }
+      select(c.part ? { part: c.part } : { node: c.node, pin }); reveal(c); return;
+    }
     const lg = e.target.closest('[data-log]'); if (lg?.tagName === 'BUTTON') { await saveLog(lg.dataset.log); return; }
     const src = e.target.closest('[data-src]');
     if (src) {
@@ -514,10 +595,16 @@ export function createBenchView(ctx) {
       case 'rot': edit(() => rotateSelection(sheet(), new Set([`c:${s.part}`]))); break;
       case 'flip': edit(() => mirrorSelection(sheet(), new Set([`c:${s.part}`]))); break;
       case 'del':
-        edit(() => { if (s.part) deleteSelection(sheet(), new Set([`c:${s.part}`])); else if (s.wire) deleteSelection(sheet(), new Set([`w:${s.wire}`])); else if (st.bench.deck) P().sim.benchSources = P().sim.benchSources.filter((x) => x.name !== s.src); else P().sim.sources = P().sim.sources.filter((x) => x.name !== s.src); });
+        edit(() => { if (s.part) deleteSelection(sheet(), new Set([`c:${s.part}`])); else if (s.wire) deleteSelection(sheet(), new Set([`w:${s.wire}`])); else if (st.bench.deck) P().sim.benchSources = P().sim.benchSources.filter((x) => x.name !== s.src); else P().sim.sources = P().sim.sources.filter((x) => x.name !== s.src); if (s.src) { delete st.review.roles[s.src]; delete st.review.limit[s.src]; } });
         st.scopes = st.scopes.filter((x) => target(x)); layout(); select(null); break;
       case 'scope': addScope(s.part ? { part: s.part } : { pin: s.pin }); select(null); break;
       case 'attach': attach(); break;
+      case 'attachsig': attach('signal'); break;
+      case 'asout': attach('out'); break;
+      case 'review': st.pick = null; banner(); select(st.sel?.review ? null : { review: true }); break;
+      case 'doreview': await doReview(); break;
+      case 'stopreview': st.stopReview = true; break;
+      case 'nopick': st.pick = null; banner(); select({ review: true }); break;
       case 'zoom': s.scope.zoom = !s.scope.zoom; card(); break;
       case 'noscope': st.scopes = st.scopes.filter((x) => x !== s.scope); layout(); select(null); break;
       case 'acsin': {
@@ -652,7 +739,10 @@ export function createBenchView(ctx) {
       }
     }
     for (const l of d.labels) txt(l.text, l.x + 0.3, l.y - fs * 0.7, fs, 'left', '#9fd3ff');
-    for (const m of markers()) { const sel = st.sel?.src === m.name; g.strokeStyle = sel ? '#3fb6a8' : '#ffd83d'; g.lineWidth = lw; g.beginPath(); g.moveTo(m.px, m.py); g.lineTo(m.px, m.y + 1.3); g.moveTo(m.x + 1.3, m.y); g.arc(m.x, m.y, 1.3, 0, 7); g.stroke(); txt('+', m.x, m.y, 1.8, 'center', '#ffd83d'); txt(m.name, m.x + 1.7, m.y, fs, 'left', '#ffd83d'); }
+    for (const m of markers()) {
+      const c = { power: '#ff9d3d', signal: '#5ab8ff', out: '#c792ff' }[m.role], sel = m.name && st.sel?.src === m.name; g.strokeStyle = sel ? '#3fb6a8' : c; g.lineWidth = lw; g.beginPath(); g.moveTo(m.px, m.py); g.lineTo(m.px, m.y + 1.3); g.moveTo(m.x + 1.3, m.y); g.arc(m.x, m.y, 1.3, 0, 7); g.stroke();
+      txt({ power: '+', signal: '~', out: '▷' }[m.role], m.x, m.y, 1.8, 'center', c); txt(`${ROLE[m.role]}${m.name ? ` ${m.name}` : ''}`, m.x + 1.7, m.y, fs, 'left', c);
+    }
     if (st.sel?.node) { g.strokeStyle = '#3fb6a8'; g.lineWidth = lw * 0.8; for (const w of d.wires) if (w.node === st.sel.node) { const n = { x: (w.b.y - w.a.y), y: -(w.b.x - w.a.x) }, l = Math.hypot(n.x, n.y) || 1; for (const z of [-1, 1]) { g.beginPath(); g.moveTo(w.a.x + (n.x / l) * lw * 1.6 * z, w.a.y + (n.y / l) * lw * 1.6 * z); g.lineTo(w.b.x + (n.x / l) * lw * 1.6 * z, w.b.y + (n.y / l) * lw * 1.6 * z); g.stroke(); } } }
     if (st.ghost) { const { a, b: e } = st.ghost, kind = TOOLS[st.tool]?.[1]; g.strokeStyle = '#3fb6a8'; g.lineWidth = lw * 1.4; g.setLineDash(kind === 'wire' ? [] : [0.8, 0.8]); g.beginPath(); const pts = routeL(a, e, Math.abs(e.x - a.x) >= Math.abs(e.y - a.y)); pts.forEach((q, k) => (k ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.stroke(); g.setLineDash([]); for (const q of [a, e]) { g.beginPath(); g.arc(q.x, q.y, 0.7, 0, 7); g.stroke(); } }
   }
@@ -689,6 +779,7 @@ export function createBenchView(ctx) {
   /** 端末の戻る操作。中で戻る所があれば true */
   function back() {
     const m = $('.bench-menu'); if (m && !m.hidden) { m.hidden = true; return true; }
+    if (st.pick) { st.pick = null; banner(); return true; }
     if (st.tool != null) { $('[data-tool=""]').click(); return true; }
     if (st.sel) { select(null); return true; }
     stop(); return false;

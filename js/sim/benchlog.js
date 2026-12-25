@@ -69,6 +69,7 @@ export class BenchLog {
     L.push('', `■ 結果（${this.mark > 0 ? `最後の操作 ${T(this.mark)} の後` : '記録の全体'}。動き始めの変化も含む）`);
     if (!r.length) L.push('まだ記録がありません');
     for (const x of r) L.push(x.unit === 'W' ? `${x.name}  平均 ${formatValue(x.avg, 'W')}  最大 ${formatValue(x.hi, 'W')}` : `${x.name}  最大 ${formatValue(x.hi, x.unit)}  最小 ${formatValue(x.lo, x.unit)}  平均 ${formatValue(x.avg, x.unit)}  実効値 ${formatValue(x.rms, x.unit)}${x.f ? `  周波数 ${formatValue(x.f, 'Hz')}` : ''}`);
+    if (info.review) L.push('', '■ 審査（○ 良い・△ 確かめる・× 直す・・ 参考）', ...info.review);
     L.push('', '■ 部品（いまの値）', ...info.parts);
     if (info.notes.length) L.push('', '■ 計算の注意', ...info.notes);
     return `${L.join('\n')}\n`;

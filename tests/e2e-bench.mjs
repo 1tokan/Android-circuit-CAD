@@ -129,6 +129,23 @@ await step('開いている回路図（電源なし）: 線に触れて電源を
   assert.deepEqual(await ev(() => { const p = window.pocketEDA.state.project; return [p.schematic.sheets[0].components[0].props.value, p.sim.sources.length]; }), ['470', 1]);
 });
 
+await step('審査: 電源入力・信号入力・出力を図と名前で指定して、結果が出る。押すとその場所へ。次に開いても残る', async () => {
+  await loadFile('amp.net', '* amp\nRc vcc out 4.7k\nQ1 out b e QX\nRe e 0 1k\nR1 vcc b 47k\nR2 b 0 10k\nC1 in b 10u\n.model QX NPN(IS=1e-14 BF=200)\n.op\n.end\n');
+  await page.click('[data-b="review"]'); await page.click('[data-pick="power"]'); assert.match(await page.textContent('.bench-banner'), /電源入力/);
+  const at = await ev(() => { const w = window.pocketEDA.state.benchView.state.bench.drawing.wires.filter((q) => q.node.toLowerCase() === 'vcc'); return [(w[0].a.x + w[0].b.x) / 2, (w[0].a.y + w[0].b.y) / 2]; });
+  await ev(() => document.querySelector('[data-b="fit"]').click()); await tap(...at);
+  assert.equal(await page.locator('.bench-role.power [data-input]').count(), 1);
+  await page.click('.bench-role.power [data-input]'); await page.fill('[data-t="v"]', '9'); await page.press('[data-t="v"]', 'Enter'); await page.fill('[data-limit]', '500m'); await page.press('[data-limit]', 'Enter');
+  await page.click('[data-b="review"]'); await page.selectOption('[data-place="signal"]', { label: 'in' }); await page.selectOption('[data-place="out"]', { label: 'out' });
+  await page.click('.bench-role.signal [data-input]'); await page.fill('[data-t="v"]', '100m'); await page.press('[data-t="v"]', 'Enter'); await page.click('[data-b="review"]'); await shot('review-set');
+  await page.click('[data-b="doreview"]'); await page.waitForSelector('.bench-report', { timeout: 30000 }); const x = await page.textContent('.bench-report');
+  assert.match(x, /9V.*上限 500mA 以内/); assert.match(x, /出力 out に届きます。山の高さ 4\d\dmV（入口の 4\.\d+ 倍/); assert.match(x, /通る周波数/); await shot('review');
+  await page.click('.rv.ok > button:not([disabled])'); assert.ok(await page.locator('.bench-card').isVisible());
+  await page.click('[data-b="log"]'); await page.waitForTimeout(200); assert.match(await page.textContent('[data-logtext]'), /■ 審査/);
+  await page.click('[data-b="close"]'); await page.click('[data-act="bench"]'); await page.waitForTimeout(300); await page.click('[data-b="review"]');
+  assert.deepEqual([await page.locator('.bench-role.power [data-input]').count(), await page.locator('.bench-role.signal [data-input]').count(), await page.locator('[data-unout]').count()], [1, 1, 1]);
+});
+
 await step('同梱の見本（USB DAC アンプ）を開いても止まらない', async () => {
   await page.click('[data-b="close"]'); await ev(() => window.pocketEDA.openSample('usb-dac-amp')); await page.waitForTimeout(1500);
   await ev(() => window.pocketEDA.openBench()); await page.waitForTimeout(3000); const i = await info(); console.log('   ', JSON.stringify(i)); await shot('sample');
