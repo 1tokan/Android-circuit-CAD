@@ -3,7 +3,7 @@
 // ② 信号入力を 1 つずつ足す → 出力までの倍率・歪み・通る周波数・途切れる所
 // 計算に入らない部品（モデルの無い IC・コネクタ）の先は審査できないので、そう書く。
 import { Simulator } from './engine.js';
-import { Live, autoTime, periodOf } from './live.js';
+import { Live, autoTime, hush, periodOf } from './live.js';
 import { danger } from './bench.js';
 import { waveStats } from './benchlog.js';
 import { fourier } from './measure.js';
@@ -37,7 +37,7 @@ const show = (n) => (n === '0' ? 'GND' : /^Net-\(/.test(n || '') ? n.slice(5, -1
 
 /**
  * @param bench Bench（build 済み）
- * @param cfg { roles: { 名前: 'power'|'signal' }, limit: { 名前: A }, outs: [ネット名] }
+ * @param cfg { roles: { 名前: 'power'|'signal' }, limit: { 名前: A }, outs: [ネット名], pairs: { 信号の名前: [その信号で見る出力のネット名] }（無い信号は全部の出力を見る） }
  * @param opt { shouldStop(), onProgress(文), limitMs: 1 段の計算時間の上限 }
  * @returns { sections: [{ title, checks: [{ s: 'ok'|'warn'|'bad'|'info', text, part?, node?, want? }] }], count: { bad, warn } }
  */
@@ -51,8 +51,7 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
   const circuit = (on, ac) => {
     const quiet = new Set(signal.filter((x) => x !== on).map((x) => x.name));
     return { ...bench.circuit, elements: bench.elements.map((e) => {
-      const c = { ...e };
-      if (quiet.has(e.name) && e.wave) { c.dc = ['sin', 'pulse', 'exp', 'sffm'].includes(e.wave.type) ? e.wave.p[0] || 0 : e.dc || 0; c.wave = undefined; }
+      const c = quiet.has(e.name) && e.wave ? hush(e) : { ...e };
       if (ac && (e.type === 'V' || e.type === 'I')) c.ac = e.name === on.name ? { mag: 1, ph: 0 } : undefined;
       return c;
     }) };
@@ -126,7 +125,7 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
     }
   }
 
-  const heat = [A], outs = cfg.outs.filter((n) => nodes.includes(n));
+  const heat = [A], outs = cfg.outs.filter((n) => nodes.includes(n)), outsOf = (x) => { const l = cfg.pairs?.[x.name]; return l ? outs.filter((n) => l.includes(n)) : outs; };
   // 出力に出ている直流（信号が無いとき）。信号の審査をするときは、そちらで見る
   if (outs.length && !signal.length) {
     const O = add('出力');
@@ -138,10 +137,13 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
   for (const n of cfg.outs) if (!nodes.includes(n)) add(`出力 ${show(n)}`).push({ s: 'warn', node: n, text: 'つながる部品がどれも計算に入らないので、審査できません' });
 
   // ---------------- ② 信号 ----------------
-  // 部品（計算に入る物）を 1 個ずつたどる。GND と電源入力は通らない
-  const stopAt = new Set(['0', ...power.map((x) => x.node)]), next = (n) => bench.drawing.parts.filter((p) => !p.power && p.els?.length && !inputs.some((x) => x.name === p.ref) && p.pins.some((q) => q.node === n)).flatMap((p) => p.pins.filter((q) => q.node !== n && !stopAt.has(q.node)).map((q) => [p.ref, q.node]));
+  // 部品（計算に入る物）を 1 個ずつたどる。GND・電源入力・+3V3 のような電源の線は通らない（IC の電源ピン伝いに、信号の通らない道をたどってしまうため）
+  const stopAt = new Set(['0', ...power.map((x) => x.node), ...nodes.filter((n) => nominalOf(n) && !outs.includes(n) && !signal.some((x) => x.node === n))]), next = (n) => bench.drawing.parts.filter((p) => !p.power && p.els?.length && !inputs.some((x) => x.name === p.ref) && p.pins.some((q) => q.node === n)).sort((a, b) => a.pins.length - b.pins.length).flatMap((p) => p.pins.filter((q) => q.node !== n && !stopAt.has(q.node)).map((q) => [p.ref, q.node]));
   if (!signal.length) add('信号入力').push({ s: 'info', text: '信号入力の場所が指定されていないので、電源だけを審査しました' });
+  // どの信号の相手にもなっていない出力は、黙って飛ばさない
+  if (signal.length) for (const n of outs) if (!signal.some((x) => outsOf(x).includes(n))) add(`出力 ${show(n)}`).push({ s: 'warn', node: n, text: 'どの信号でも見る出力に選ばれていないので、審査していません' });
   for (const x of signal) {
+    const outs = outsOf(x);
     const S = add(`信号入力 ${show(x.node)}（${x.name}）`), T = periodOf(x.e); onProgress(`${show(x.node)} に信号を入れています`); await rest();
     if (!T) { S.push({ s: 'info', text: 'くり返す波ではないので審査できません。サイン波か方形波にしてください' }); continue; }
     const z = new Live(calmC, { sim: bench.opt, tmax: stepA }); // ① の続きから
@@ -154,15 +156,17 @@ export async function runReview(bench, cfg, { shouldStop = () => false, onProgre
     S.push({ s: 'info', node: x.node, text: `入口は ${word} ${f(inA, 'V')}・${f(F, 'Hz')}` });
     if (!ok) S.push({ s: 'warn', text: '信号を入れても平均の電圧がまだ動いています。下の数値は途中のものです' });
     // 波が届く範囲と、そこから先が計算に入らない部品
-    const from = new Map([[x.node, null]]), q = [x.node]; while (q.length) { const a = q.shift(); for (const [ref, b] of next(a)) if (!from.has(b)) { from.set(b, [a, ref]); q.push(b); } }
-    const live = new Set([...from.keys()].filter((n) => (amp.get(n) || 0) > inA * 0.01)), stops = out.map((c) => [c, [...new Set(c.pins.filter((p) => live.has(p.net)).map((p) => p.net))]]).filter(([, l]) => l.length);
+    // 信号の乗っている線から先にたどる（IC の制御線などを通り道と取り違えない）
+    const from = new Map([[x.node, null]]), q = [x.node], dead = [], carries = (n) => (amp.get(n) || 0) > inA * 0.01;
+    while (q.length || dead.length) { const a = q.length ? q.shift() : dead.shift(); for (const [ref, b] of next(a)) if (!from.has(b)) { from.set(b, [a, ref]); (carries(b) ? q : dead).push(b); } }
+    const live = new Set([...from.keys()].filter(carries)), stops = out.map((c) => [c, [...new Set(c.pins.filter((p) => live.has(p.net)).map((p) => p.net))]]).filter(([, l]) => l.length);
     for (const [c, l] of stops.slice(0, 6)) S.push({ s: 'info', node: l[0], text: `${l.map(show).join('・')} で ${c.ref}${c.value ? `（${c.value}）` : ''} につながります（${f(amp.get(l[0]), 'V')}）。${c.ref} は計算に入らないので、その中と先は審査していません` });
     if (!outs.length) S.push({ s: 'info', text: '出力の場所を指定すると、倍率・歪み・通る周波数も審査します' });
     for (const n of outs) {
       const a = amp.get(n) ?? 0, g = a / inA, name = show(n), at = { node: n }, st = waveStats(B.t, y(n));
       const path = []; for (let k = n; from.get(k); k = from.get(k)[0]) path.unshift([from.get(k)[1], k]);
       if (g < 0.01) {
-        const lost = path.find(([, k]) => (amp.get(k) || 0) < inA * 0.01);
+        const at0 = path.find(([, k]) => !carries(k)), lost = at0 && refs.get(at0[0].toLowerCase())?.pins.length <= 3 ? at0 : null; // 足の多い IC は、どの足の先か当てにならない
         S.push({ s: 'bad', ...at, text: `出力 ${name} に信号が届いていません（${f(a, 'V')}）。${lost ? `${lost[0]} の先 ${show(lost[1])} で消えています` : from.has(n) ? '' : stops.length ? `間に計算に入らない部品（${stops.map(([c]) => c.ref).slice(0, 4).join('・')}）があります。その出力側も信号入力に指定すると、先を審査できます` : '入口から出力まで部品がつながっていません'}` });
         continue;
       }

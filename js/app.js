@@ -32,7 +32,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.23.0';
 
 const state = {
   project: null,

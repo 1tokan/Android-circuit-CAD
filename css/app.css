@@ -729,6 +729,9 @@ button { font: inherit; color: inherit; }
 .bench-key .p { background: #28eb64; } .bench-key .n { background: #ff5050; } .bench-key .c { background: #ffd83d; }
 .bench-ctl label i { font-style: normal; color: var(--fg); margin-left: 6px; }
 .bench-ctl input { width: 100%; height: 26px; margin: 0; accent-color: var(--accent); }
+.bench-ctl label[data-out="play"] { flex: 1 1 100%; }
+.bench-ctl label[data-out="play"][hidden] { display: none; }
+.bench-ctl [data-play] { width: 100%; min-width: 0; min-height: 36px; }
 .bench-sc { width: 100%; height: 0; flex: none; display: block; }
 .bench-log { margin: 8px 0 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .bench-role { border-left: 4px solid #ff9d3d; padding: 2px 0 2px 8px; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

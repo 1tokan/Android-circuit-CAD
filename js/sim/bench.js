@@ -9,7 +9,7 @@ import { createProject } from '../core/project.js';
 import { circuitOf } from './run.js';
 import { sourceShort } from './waveform.js';
 import { formatValue } from './units.js';
-import { Live, periodOf } from './live.js';
+import { Live, hush, periodOf } from './live.js';
 
 // ---------------- 描く ----------------
 // 2 端子の部品: 引き始めの側になるピン（ダイオードはアノード、電源は −）
@@ -107,7 +107,7 @@ export function sheetDrawing(project, netlist, index = 0) {
   const parts = sh.components.map((c) => {
     const sym = getSymbol(c), m = matOf(c), set = models[c.id] || {};
     const pins = sym.pins.map((p) => { const q = xform(p, c); return { num: p.num, name: p.name, x: q.x, y: q.y, node: sym.isPower ? nodeOf(c.props?.net || p.name) : netOf.has(`${c.id}:${p.num}`) ? nodeOf(netOf.get(`${c.id}:${p.num}`)) : `${c.ref}#${p.num}` }; });
-    return { id: c.id, ref: c.ref, kind: c.kind, power: !!sym.isPower, value: kindInfo(c.kind)?.virtual ? sourceShort(c.props?.value, c.kind) : c.props?.value ?? '', raw: c.props?.value ?? '', params: set.params || {}, prims: sym.graphics, m, pins, bbox: boxOf(m, sym.bbox) };
+    return { id: c.id, comp: c, ref: c.ref, kind: c.kind, power: !!sym.isPower, value: kindInfo(c.kind)?.virtual ? sourceShort(c.props?.value, c.kind) : c.props?.value ?? '', raw: c.props?.value ?? '', params: set.params || {}, prims: sym.graphics, m, pins, bbox: boxOf(m, sym.bbox) };
   });
   return { type: 'sheet', parts, wires: sh.wires.map((w) => ({ id: w.id, a: w.a, b: w.b, node: wn.get(w.id) ?? null })), labels: sh.labels.map((l) => ({ x: l.x, y: l.y, text: l.name })) };
 }
@@ -240,7 +240,7 @@ export function flatDrawing(base, elements) {
   const ground = (X, y) => { const m = [1, 0, 0, 1, X, y]; parts.push({ id: `gnd${parts.length}`, ref: '', kind: 'gnd', power: true, value: '', prims: g.graphics, m, bbox: boxOf(m, g.bbox), params: {}, pins: [{ num: '1', x: X, y, node: '0' }] }); };
   let x = 6;
   for (const p of order) {
-    const sym = getSymbol({ kind: p.kind, props: { ...kindInfo(p.kind).props } }), two = p.pins.length === 2 && isTwo(p.kind), ys = p.pins.map((q) => row.get(q.node)).filter((y) => y != null);
+    const sym = getSymbol(p.comp), two = p.pins.length === 2 && isTwo(p.kind), ys = p.pins.map((q) => row.get(q.node)).filter((y) => y != null);
     const lo = ys.length ? Math.min(...ys) : 0, hi = Math.max(lo, ...ys);
     let m;
     if (two) {
@@ -345,9 +345,16 @@ export class Bench {
     this.flow = wireFlow(this.drawing);
     if (this.error) { this.live = null; return; }
     try {
-      if (this.live && !reset) { this.live.opt.sim = this.opt; this.live.load(b.circuit); } else this.live = new Live(b.circuit, { sim: this.opt, tmax: this.live?.tmax || 1e-4 });
+      if (this.live && !reset) { this.live.opt.sim = this.opt; this.live.load(this.playing()); } else this.live = new Live(this.playing(), { sim: this.opt, tmax: this.live?.tmax || 1e-4 });
     } catch (e) { this.error = e.message; this.live = null; return; }
     this.bind();
+  }
+
+  /** 動かす回路。動かす信号を 1 つに決めてあれば（sim.review.play）、ほかの信号は止める */
+  playing() {
+    const rv = this.project.sim?.review, on = rv?.play, sig = (e) => (e.type === 'V' || e.type === 'I') && e.wave && !/[.#:]/.test(e.name) && rv.roles?.[e.name] !== 'power';
+    if (!on || !this.elements.some((e) => e.name === on && sig(e))) return this.circuit;
+    return { ...this.circuit, elements: this.elements.map((e) => (sig(e) && e.name !== on ? hush(e) : e)) };
   }
 
   /** 部品の端子 → 素子の端子 */

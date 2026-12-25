@@ -4,6 +4,7 @@ import { EXAMPLES, exampleBench, emptyBench, Bench, drawTwo } from '../js/sim/be
 import { autoTime } from '../js/sim/live.js';
 import { ascToNetlist, ascDrawing } from '../js/sim/asc.js';
 import { addWirePath, addComponent } from '../js/schematic/model.js';
+import { getSymbol } from '../js/schematic/symbols.js';
 
 const part = (b, ref) => b.drawing.parts.find((p) => p.ref === ref);
 const run = (b, T, n = 60, f = () => {}) => { b.live.tmax = Math.min(autoTime(b.elements).T / 50, T / n); for (let i = 0; i < n; i++) { b.live.advance(T / n, 1e9); f(); } };
@@ -79,4 +80,11 @@ test('電源の無い回路に電源をつなぐ。つないだ端子のネッ�
   b.build(); p.sim.sources.push({ type: 'V', name: 'VT1', pos: 'x', neg: 'GND', dc: '5', wave: { type: 'none', p: [] }, at: { compId: c.id, pin: pin.num } });
   b.build(); assert.equal(b.error, ''); run(b, 0.01); assert.ok(Math.abs(b.read(part(b, 'R1')).i - 5e-3) < 1e-6);
   sh.labels.push({ id: 'l1', x: 10, y: 0, name: 'OUT', rot: 0 }); b.build(); run(b, 0.001); assert.equal(p.sim.sources[0].pos, 'OUT'); assert.ok(Math.abs(b.read(part(b, 'R1')).i - 5e-3) < 1e-6);
+});
+
+test('ラベルだけの図で足の多い IC にモデルがあっても、つながりの図にできる', () => {
+  const p = emptyBench(), sh = p.schematic.sheets[0], c = addComponent(sh, 'ic', 0, 0, { value: 'X', pinCount: 12 });
+  const sym = getSymbol(c); for (const [n, net] of [[1, 'A'], [12, 'GND']]) { const q = sym.pins.find((k) => k.num === String(n)); sh.labels.push({ id: `l${n}`, x: q.x + c.x, y: q.y + c.y, name: net }); }
+  p.sim = { models: { [c.id]: { mode: 'spice', spice: 'Z' } }, sources: [], lib: `.subckt Z ${Array.from({ length: 12 }, (_, i) => `p${i + 1}`).join(' ')}\nR1 p1 p12 1k\n.ends` };
+  const b = new Bench(p, { flat: true }); assert.equal(b.error, ''); assert.equal(b.drawing.parts.find((x) => x.ref === c.ref).pins.length, 12);
 });

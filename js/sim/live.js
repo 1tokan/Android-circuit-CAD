@@ -39,6 +39,9 @@ export function periodOf(e) {
  * 見やすい時間の進み方: 信号源があれば一番遅い信号の 1 周期、無ければ R・C・L の時定数を、およそ 1 秒で見せる。
  * @returns { T: 見せる 1 くぎり（秒）, fast: 一番速い周期（秒。無ければ 0） }
  */
+/** 波を止めて中心の電圧にした信号源（ほかの信号だけを見るとき） */
+export const hush = (e) => ({ ...e, wave: undefined, dc: ['sin', 'pulse', 'exp', 'sffm'].includes(e.wave?.type) ? e.wave.p[0] || 0 : e.dc || 0 });
+
 export function autoTime(elements) {
   const per = elements.map(periodOf).filter((x) => x > 0);
   if (per.length) return { T: Math.max(...per), fast: Math.min(...per) };

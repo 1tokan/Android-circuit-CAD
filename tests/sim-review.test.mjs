@@ -51,3 +51,19 @@ test('役の初期値: 直流は電源、波は信号、50Hz だけの回路で�
   const was = JSON.stringify(b.elements.map((e) => [e.name, e.dc, e.wave])), t = b.live.t; await go(b, { outs: [placesOf(b)[0].node] });
   assert.equal(JSON.stringify(b.elements.map((e) => [e.name, e.dc, e.wave])), was); assert.equal(b.live.t, t);
 });
+
+test('信号ごとに見る出力を決められる。相手の無い出力は黙って飛ばさない', async () => {
+  const src = [{ name: 'VT1', node: 'a', el: sin(1, 1000) }, { name: 'VT2', node: 'b', el: sin(1, 100) }], t = 'R1 a x 1k\nR2 x 0 1k\nR3 b y 1k\nR4 y 0 1k';
+  assert.equal((await go(deck(t, src), { outs: ['x', 'y'] })).count.bad, 2); // 組を決めなければ、無関係な組も「届いていない」
+  let r = await go(deck(t, src), { outs: ['x', 'y'], pairs: { VT1: ['x'], VT2: ['y'] } });
+  assert.equal(r.count.bad, 0); assert.equal(r.text.match(/○ 出力 [xy] に届きます/g).length, 2);
+  r = await go(deck(t.replace('R3 b y 1k\n', ''), src), { outs: ['x', 'y'], pairs: { VT1: ['x'], VT2: ['y'] } }); assert.match(r.text, /× 出力 y に信号が届いていません/);
+  r = await go(deck(t, src), { outs: ['x', 'y'], pairs: { VT1: ['x'], VT2: [] } }); assert.match(r.text, /〔出力 y〕\n△ どの信号でも見る出力に選ばれていない/);
+});
+
+test('動かす信号を 1 つに決めると、ほかの信号は止まる（審査は全部の信号を見る）', async () => {
+  const b = deck('R1 a 0 1k\nR2 b 0 1k', [{ name: 'VT1', node: 'a', el: sin(1, 1000) }, { name: 'VT2', node: 'b', el: sin(1, 1e6, 2) }]);
+  b.project.sim.review = { roles: {}, play: 'VT1' }; b.build({ reset: true });
+  const e = b.playing().elements; assert.ok(e.find((x) => x.name === 'VT1').wave); assert.deepEqual([e.find((x) => x.name === 'VT2').wave, e.find((x) => x.name === 'VT2').dc], [undefined, 2]);
+  assert.equal(inputsOf(b).filter((x) => x.role === 'signal').length, 2);
+});
