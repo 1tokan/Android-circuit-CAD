@@ -46,6 +46,20 @@ await step('抵抗のつまみで、その場で電流が変わる。元に戻�
   assert.ok(Math.abs((await read('D1')).i - a) < 1e-4);
 });
 
+await step('ログ: 操作・警告・結果が残り、文章と CSV で保存できる。CSV の電流は画面と同じ', async () => {
+  await example('switch'); await page.waitForTimeout(400); await tap(...await centre('SW1')); await tap(...await centre('R1'));
+  await page.fill('[data-t="val"]', '33'); await page.press('[data-t="val"]', 'Enter'); await page.waitForTimeout(2500);
+  await page.click('[data-b="log"]'); await page.waitForTimeout(300); const x = await page.textContent('[data-logtext]');
+  assert.match(x, /SW1: 切 → 入/); assert.match(x, /R1: 330 → 33/); assert.match(x, /警告 D1: LED が焼けます/); assert.match(x, /I\(D1\) {2}最大/); await shot('log');
+  await page.click('[data-b="run"]'); await page.waitForTimeout(100);
+  const save = async (k) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click(`[data-log="${k}"]`)]); const { readFileSync } = await import('node:fs'); return [d.suggestedFilename(), readFileSync(await d.path(), 'utf8')]; };
+  const [n1, txt] = await save('txt'), [n2, csv] = await save('csv'); assert.match(n1, /^pocketeda-run-\d{8}-\d{6}\.txt$/); assert.match(n2, /\.csv$/); assert.match(txt, /■ 部品/);
+  const rows = csv.trim().split('\n').map((r) => r.split(',')), k = rows[0].indexOf('I(D1)[A]'); assert.ok(k > 0 && rows.length > 50, rows[0].join());
+  assert.ok(rows.every((r) => r.length === rows[0].length)); assert.ok(Math.abs(Number(rows.at(-1)[k]) - (await read('D1')).i) < 1e-6);
+  await page.click('[data-b="reset"]'); await page.waitForTimeout(150); assert.doesNotMatch(await page.textContent('[data-logtext]'), /330 → 33/);
+  await page.click('[data-b="run"]');
+});
+
 await step('すべての例が、エラーなく動いて波形が出る', async () => {
   for (const id of await page.locator('[data-ex]').evaluateAll((l) => l.map((x) => x.dataset.ex).filter((x) => x !== 'empty'))) {
     await example(id); await page.waitForTimeout(700); const i = await info();
@@ -107,6 +121,7 @@ await step('開いている回路図（電源なし）: 線に触れて電源を
   await ws('schematic'); await ws('sim'); await page.click('[data-act="bench"]'); await page.waitForTimeout(200);
   assert.match(await page.textContent('.bench-banner'), /電源がつながっていません/);
   await tap(2, 10); await page.click('[data-b="attach"]'); await page.waitForTimeout(300);
+  assert.ok(await ev(() => window.pocketEDA.state.benchView.state.log.events.some((e) => /VT1 5V を足した/.test(e.text))));
   assert.ok((await read('D1')).i > 0.001); await shot('attach');
   await page.click('[data-b="unsel"]'); await tap(...await centre('R1')); await page.fill('[data-t="val"]', '470'); await page.press('[data-t="val"]', 'Enter');
   assert.equal(await ev(() => window.pocketEDA.state.project.schematic.sheets[0].components[0].props.value), '1k');

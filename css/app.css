@@ -730,3 +730,4 @@ button { font: inherit; color: inherit; }
 .bench-ctl label i { font-style: normal; color: var(--fg); margin-left: 6px; }
 .bench-ctl input { width: 100%; height: 26px; margin: 0; accent-color: var(--accent); }
 .bench-sc { width: 100%; height: 0; flex: none; display: block; }
+.bench-log { margin: 8px 0 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

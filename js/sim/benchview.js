@@ -4,8 +4,9 @@ import { esc } from '../core/util.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
 import { addComponent, addWirePath, cleanupWires, moveSelection, rotateSelection, mirrorSelection, deleteSelection, snapTarget, routeL } from '../schematic/model.js';
 import { distToSegment } from '../schematic/geom.js';
-import { Bench, EXAMPLES, apply, danger, drawTwo, emptyBench, exampleBench, isTwo } from './bench.js';
+import { Bench, sourceText, EXAMPLES, apply, danger, drawTwo, emptyBench, exampleBench, isTwo } from './bench.js';
 import { autoTime } from './live.js';
+import { BenchLog, logChanges, partState, waveStats } from './benchlog.js';
 import { builtinChoices } from './models.js';
 import { sourceFromSpice, sourceToSpice } from './waveform.js';
 import { formatValue, parseValue, spiceNum } from './units.js';
@@ -69,8 +70,49 @@ export function createBenchView(ctx) {
   function restart() {
     const b = st.bench; b.build({ reset: true });
     st.avg.clear(); st.phase.clear(); st.vmax = 1; st.imax = 1e-3; for (const s of st.scopes) s.t = [], s.v = [], s.i = [];
+    st.log = new BenchLog(); st.parts = extParts(); st.wires = wireKey(); st.warned = new Map(); st.lastErr = ''; st.logAt = 0; logError(); if (b.live) record();
     timing(); banner();
   }
+
+  // ---------------- 記録 ----------------
+  const now = () => st.bench.live?.t ?? st.log.t[st.log.t.length - 1] ?? 0;
+  /** 部品と、線につないだ電源の今の値 */
+  function extParts() {
+    const m = partState(st.bench.drawing), sim = P().sim;
+    for (const e of st.bench.elements || []) if ((sim.benchSources || []).some((x) => x.name === e.name) || (!st.bench.deck && (sim.sources || []).some((x) => x.name === e.name))) m.set(`src:${e.name}`, { name: e.name, text: sourceText(e) });
+    return m;
+  }
+  const wireKey = () => (st.bench.deck ? '' : JSON.stringify(P().schematic.sheets.map((s) => s.wires.map((w) => [w.a, w.b]))));
+  function logEdit() {
+    if (st.bench.error && !st.bench.elements) return void logError();
+    const b = extParts(), w = wireKey(), t = now();
+    if (!logChanges(st.log, t, st.parts, b) && w !== st.wires) st.log.event(t, '線か配置を変えた', 'wire');
+    st.parts = b; st.wires = w; st.log.cut(t); logError();
+  }
+  function logError() { const e = st.bench.error || st.bench.live?.error || ''; if (e && e !== st.lastErr) st.log.event(now(), `エラー: ${e}`); st.lastErr = e; }
+  /** 記録する列。図に出ている端子の電圧と、部品の電流・電力 */
+  function logCols() {
+    const b = st.bench, d = b.drawing; if (d.logCols) return d.logCols;
+    const nodes = new Map(), parts = []; for (const p of d.parts) { if (p.power || !p.idx) continue; p.pins.forEach((q, k) => { if (p.idx[k] > 0) nodes.set(p.idx[k], `V(${nodeName(q.node)})`); }); if (p.els?.length) parts.push([p, p.pins.length === 2 ? null : p.pins.map((q) => `I(${p.ref}:${q.name && q.name !== '~' ? q.name : q.num})`)]); }
+    return (d.logCols = { nodes: [...nodes], parts });
+  }
+  function record() {
+    const b = st.bench, L = b.live; if (!st.log.wants(L.t)) return;
+    const { nodes, parts } = logCols(), row = nodes.map(([i, n]) => [n, b.v(i)]);
+    for (const [p, names] of parts) { const r = b.read(p); if (names) names.forEach((n, k) => row.push([n, r.I[k]])); else row.push([`I(${p.ref})`, r.i]); row.push([`P(${p.ref})`, r.P]); }
+    st.log.add(L.t, row);
+  }
+  function logText() {
+    const b = st.bench;
+    return st.log.text({ app: ctx.version, name: b.deck ? P().sim.deckName || 'ネットリスト' : P().name, parts: [...extParts().values()].map((x) => `${x.name}  ${x.text}`), notes: b.warnings, error: b.error || b.live?.error || '' });
+  }
+  async function saveLog(kind) {
+    if (!st.log.t.length && kind === 'csv') { ctx.toast('まだ記録がありません。「動かす」を押してください', true); return; }
+    if (kind === 'copy') { try { await navigator.clipboard.writeText(logText()); ctx.toast('ログをコピーしました'); } catch { ctx.toast('コピーできませんでした。「文章で保存」を使ってください', true); } return; }
+    const d = new Date(), z = (n) => String(n).padStart(2, '0'), base = `pocketeda-run-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+    if (kind === 'csv') await ctx.download(`${base}.csv`, st.log.csv(), 'text/csv'); else await ctx.download(`${base}.txt`, logText());
+  }
+
   function timing() {
     const b = st.bench; if (!b.elements) return;
     const a = autoTime(b.elements); st.T = a.T; st.rate = a.T * 10 ** st.speed;
@@ -123,7 +165,7 @@ export function createBenchView(ctx) {
         <div class="bench-banner" hidden></div>
         <div class="bench-card" hidden></div></div>
       ${canDraw() ? `<div class="bench-tools"><button type="button" class="tool${st.tool ? '' : ' on'}" data-tool="">${icon('hand')}<span>触る</span></button>${TOOLS.map(([n, k, v, q], i) => `<button type="button" class="tool" data-tool="${i}">${icon(k, v, q)}<span>${n}</span></button>`).join('')}</div>` : ''}
-      <div class="bench-ctl"><button type="button" class="btn primary" data-b="run">${st.run ? '⏸ 止める' : '▶ 動かす'}</button><button type="button" class="btn" data-b="reset">最初から</button>${canEdit() ? '<button type="button" class="btn" data-b="undo" disabled>戻す</button>' : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
+      <div class="bench-ctl"><button type="button" class="btn primary" data-b="run">${st.run ? '⏸ 止める' : '▶ 動かす'}</button><button type="button" class="btn" data-b="reset">最初から</button><button type="button" class="btn" data-b="log">ログ</button>${canEdit() ? '<button type="button" class="btn" data-b="undo" disabled>戻す</button>' : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
         <label><span>時間の速さ<i data-out="speed"></i></span><input type="range" data-r="speed" min="-3" max="3" step="0.1" value="${st.speed}"></label>
         <label><span>点の速さ</span><input type="range" data-r="flow" min="0.1" max="3" step="0.1" value="${st.flow}"></label></div>
       <canvas class="bench-sc" aria-label="波形"></canvas></div>`;
@@ -191,7 +233,7 @@ export function createBenchView(ctx) {
     changed();
   }
   function changed() {
-    st.dirty = true; st.bench.build(); timing(); banner(); save();
+    st.dirty = true; st.bench.build(); logEdit(); timing(); banner(); save();
     const u = $('[data-b="undo"]'); if (u) u.disabled = !st.undo.length;
   }
   function undo() {
@@ -356,6 +398,7 @@ export function createBenchView(ctx) {
     } else if (s?.node) {
       h = `<div class="bench-head"><b>${esc(nodeName(s.node))}</b><span>線・端子</span>${s.pin && s.node !== '0' ? '<button type="button" class="btn" data-b="scope">波形に出す</button><button type="button" class="btn" data-b="attach">電源をつなぐ</button>' : ''}${s.wire && canDraw() ? '<button type="button" class="btn danger" data-b="del">線を消す</button>' : ''}${x}</div><div class="bench-live" data-live></div>`;
     } else if (s?.src && acc) h = `<div class="bench-head"><b>${esc(s.src)}</b><span>つないだ電源（GND との間）</span><button type="button" class="btn danger" data-b="del">外す</button>${x}</div><div class="bench-live" data-live></div>${srcForm(srcOf(acc.get()), acc.u)}`;
+    else if (s?.log) h = `<div class="bench-head"><b>実行ログ</b><span data-logn></span><button type="button" class="btn" data-log="txt">文章で保存</button><button type="button" class="btn" data-log="csv">波形を CSV で保存</button><button type="button" class="btn" data-log="copy">コピー</button>${x}</div><pre class="bench-log" data-logtext></pre>`;
     else if (s?.scope && st.scopes.includes(s.scope)) h = `<div class="bench-head"><b>${esc(target(s.scope)?.name || '')}</b><button type="button" class="btn" data-b="zoom">${s.scope.zoom ? '0V から表示' : '波だけ拡大'}</button><button type="button" class="btn danger" data-b="noscope">消す</button>${x}</div><div class="bench-live" data-live></div>`;
     el.hidden = !h; el.innerHTML = h;
     if (h && p) { // カードに隠れたら、見える所まで図を上げる
@@ -368,6 +411,8 @@ export function createBenchView(ctx) {
     const el = $('[data-live]'), now = performance.now(); if (!force && now - (st.liveAt || 0) < 125) return; st.liveAt = now;
     const tm = $('[data-out="time"]'); if (tm && st.bench.live) tm.textContent = `経過 ${formatValue(st.bench.live.t, 's')}`;
     const lg = $('[data-out="lag"]'); if (lg) lg.textContent = st.run && st.lag < 0.8 ? `計算が追いつかず ${Math.max(1, Math.round(st.lag * 100))}% の速さ` : '';
+    const lt = $('[data-logtext]');
+    if (lt && (force || now - (st.logAt || 0) > 1000)) { st.logAt = now; lt.textContent = logText().split('\n').slice(4).join('\n'); $('[data-logn]').textContent = `${st.log.t.length} 点 × ${st.log.cols.size} 項目`; }
     if (!el || !st.bench.live) return;
     const s = st.sel, p = selPart(), b = st.bench, cell = (k, v) => `<span><small>${k}</small>${v}</span>`;
     if (p?.idx) {
@@ -378,14 +423,7 @@ export function createBenchView(ctx) {
     else if (s?.scope) { const m = measure(s.scope); if (m) el.innerHTML = cell('最大', formatValue(m.hi, 'V')) + cell('最小', formatValue(m.lo, 'V')) + cell('波の大きさ', formatValue(m.hi - m.lo, 'V')) + cell('平均', formatValue(m.avg, 'V')) + cell('実効値', formatValue(m.rms, 'V')) + (m.f ? cell('周波数', formatValue(m.f, 'Hz')) : '') + (m.ihi != null ? cell('電流の最大', formatValue(m.ihi, 'A')) : ''); }
   }
   function measure(s) {
-    const { t, v, i } = s, n = t.length; if (n < 3) return null;
-    let a = 0;
-    let hi = -Infinity, lo = Infinity, ihi = -Infinity; for (let k = 0; k < n; k++) { hi = Math.max(hi, v[k]); lo = Math.min(lo, v[k]); if (i.length) ihi = Math.max(ihi, Math.abs(i[k])); }
-    // 周期の整数倍で平均する（真ん中を上向きに横切る時刻）
-    const mid = (hi + lo) / 2, cr = []; if (hi - lo > 1e-6 + Math.abs(hi) * 1e-4) for (let k = 1; k < n; k++) if (v[k - 1] < mid && v[k] >= mid) { if (!cr.length || t[k] - cr[cr.length - 1][0] > 0) cr.push([t[k], k]); }
-    let b = n - 1, f = 0; if (cr.length >= 2) { a = cr[0][1]; b = cr[cr.length - 1][1]; const dt = (cr[cr.length - 1][0] - cr[0][0]) / (cr.length - 1), gaps = cr.slice(1).map((c, k) => c[0] - cr[k][0]); if (gaps.every((x) => Math.abs(x - dt) < dt * 0.2)) f = 1 / dt; }
-    let s1 = 0, s2 = 0; for (let k = a + 1; k <= b; k++) { const d = t[k] - t[k - 1]; s1 += (d * (v[k] + v[k - 1])) / 2; s2 += (d * (v[k] ** 2 + v[k - 1] ** 2)) / 2; }
-    const D = t[b] - t[a] || 1; return { hi, lo, avg: s1 / D, rms: Math.sqrt(s2 / D), f, ihi: i.length ? ihi : null };
+    const w = waveStats(s.t, s.v); return w && { ...w, ihi: s.i.length ? s.i.reduce((a, x) => Math.max(a, Math.abs(x)), 0) : null };
   }
 
   function setKey(k, v, text) {
@@ -446,6 +484,7 @@ export function createBenchView(ctx) {
     if (t) { st.tool = t.dataset.tool === '' || String(st.tool) === t.dataset.tool ? null : Number(t.dataset.tool); ctx.root.querySelectorAll('.bench-tools .tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === String(st.tool ?? ''))); if (st.tool != null) select(null); return; }
     const sw = e.target.closest('[data-sw]');
     if (sw) { const p = selPart(); if (sw.dataset.sw === 'push') edit(() => setModel(p.id, { push: !p.params.push, state: 'open' })); else edit(() => setModel(p.id, { state: sw.dataset.sw })); card(); return; }
+    const lg = e.target.closest('[data-log]'); if (lg?.tagName === 'BUTTON') { await saveLog(lg.dataset.log); return; }
     const src = e.target.closest('[data-src]');
     if (src) {
       const acc = srcAccess(), o = srcOf(acc.get()), type = src.dataset.src, was = o.type;
@@ -468,6 +507,7 @@ export function createBenchView(ctx) {
       case 'fit': fitView(); break;
       case 'run': st.run = !st.run; e.target.textContent = st.run ? '⏸ 止める' : '▶ 動かす'; break;
       case 'reset': restart(); break;
+      case 'log': select(st.sel?.log ? null : { log: true }); break;
       case 'undo': undo(); break;
       case 'nobanner': st.note = ''; $('.bench-banner').hidden = true; break;
       case 'unsel': select(null); break;
@@ -509,9 +549,9 @@ export function createBenchView(ctx) {
     if (L && st.run && !L.error && dt) {
       const want = dt * st.rate, tg = st.scopes.map((s) => [s, target(s)]).filter(([, x]) => x);
       try {
-        const got = L.advance(want, 14, () => { for (const [s, x] of tg) { let v, i = null; if (x.k != null) v = b.v(x.part.idx[x.k]); else { const r = b.read(x.part); v = r.v ?? r.V[0]; i = r.i ?? r.I[0]; } s.t.push(L.t); s.v.push(v); if (i != null) s.i.push(i); } });
+        const got = L.advance(want, 14, () => { record(); for (const [s, x] of tg) { let v, i = null; if (x.k != null) v = b.v(x.part.idx[x.k]); else { const r = b.read(x.part); v = r.v ?? r.V[0]; i = r.i ?? r.I[0]; } s.t.push(L.t); s.v.push(v); if (i != null) s.i.push(i); } });
         st.lag = st.lag * 0.9 + 0.1 * (got / want);
-      } catch (e) { L.error = e.message; banner(); }
+      } catch (e) { L.error = e.message; logError(); banner(); }
       const keep = L.t - 5 * st.rate;
       for (const s of st.scopes) if (s.t.length > 64 && s.t[Math.floor(s.t.length / 4)] < keep) { const k = s.t.findIndex((x) => x >= keep); if (k > 0) { s.t.splice(0, k); s.v.splice(0, k); if (s.i.length) s.i.splice(0, k); } }
     }
@@ -607,7 +647,8 @@ export function createBenchView(ctx) {
       if (q) {
         // ならした値。切り替わりの一瞬の尖りで警告が出ないように、1 回の動きを抑える
         const a = st.avg.get(p.id) || { P: 0, i: 0, v: 0 }, k = 1 - Math.exp(-dt * 3), go = (o, x, m) => o + clamp(x - o, -(Math.abs(o) * 3 + m), Math.abs(o) * 3 + m) * k; a.P = go(a.P, q.P, 1); if (q.i != null) { a.i = go(a.i, q.i, 0.1); a.v = go(a.v, q.v, 20); } st.avg.set(p.id, a);
-        const w = danger(p, a); if (w) { const ts = clamp(11 / cam.s, 0.9, 2.2); g.font = `bold ${ts}px sans-serif`; const tw = g.measureText(w).width, x = clamp((r.x0 + r.x1) / 2, (-cam.x + 4) / cam.s + tw / 2, (W - cam.x - 4) / cam.s - tw / 2), y = r.y1 + ts; g.fillStyle = '#7a1f1b'; g.fillRect(x - tw / 2 - 0.4, y - ts * 0.7, tw + 0.8, ts * 1.4); txt(w, x, y, ts, 'center', '#fff'); }
+        const w = danger(p, a), kind = w.replace(/ [\d.].*/, ''); if (kind !== (st.warned.get(p.id) || '')) { st.warned.set(p.id, kind); st.log.event(now(), kind ? `警告 ${p.ref}: ${w}` : `${p.ref} の警告が消えた`); }
+        if (w) { const ts = clamp(11 / cam.s, 0.9, 2.2); g.font = `bold ${ts}px sans-serif`; const tw = g.measureText(w).width, x = clamp((r.x0 + r.x1) / 2, (-cam.x + 4) / cam.s + tw / 2, (W - cam.x - 4) / cam.s - tw / 2), y = r.y1 + ts; g.fillStyle = '#7a1f1b'; g.fillRect(x - tw / 2 - 0.4, y - ts * 0.7, tw + 0.8, ts * 1.4); txt(w, x, y, ts, 'center', '#fff'); }
       }
     }
     for (const l of d.labels) txt(l.text, l.x + 0.3, l.y - fs * 0.7, fs, 'left', '#9fd3ff');

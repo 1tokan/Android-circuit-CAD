@@ -32,7 +32,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.21.0';
 
 const state = {
   project: null,
@@ -1050,6 +1050,7 @@ async function boot() {
   });
   state.benchView = createBenchView({
     root: $('#bench-view'),
+    download, version: APP_VERSION,
     getProject: () => state.project,
     loadDeck: () => state.simView.loadDeck(),
     openJudge: () => { closeOverlay('#bench-view'); openLab('own'); },
