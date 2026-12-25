@@ -1,9 +1,10 @@
-# HANDOFF — Pocket EDA（2026-12-25、0.24.0）
+# HANDOFF — Pocket EDA（2026-12-25、0.25.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
+- 枝 handoff-20261225 = 0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し。main へはまだ入れていない）
 - main = 0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
 - 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）
 - 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 294 件・ngspice との照合が成功
@@ -18,13 +19,14 @@
 - KiCad から読んだ基板は、形を変えるまで KiCad の塗りで調べる（`kicadFillKey`）
 
 ## 次の一手（上から）
-1. KiCad 読み込みの残り: 塗り直しでベタの優先度を使う（値は js/io/kicad-pcb-read.js の `priority`、使う側は js/pcb/zonefill.js）→ 長方形でない外形・反対面の SMD パッド・禁止領域
+1. KiCad 読み込みの残り: 長方形でない外形 → 反対面の SMD パッド → 禁止領域（js/io/kicad-pcb-read.js・js/pcb/zonefill.js。塗りの差は `node tests/tools/zone-fill-verify.mjs <塗り済み.kicad_pcb>` で測る。StickHub の GND がまだ合わない）
    - 完了条件: tests/kicad-import.test.mjs に試験を足し、`node tests/tools/kicad-import-verify.mjs` で KiCad と照合、registry の note を直す
 2. 大きな基板の DRC が遅い（KiCad デモ video で約 2 分半）: js/check/drc.js
 3. 基板どうしの審査の残り: 電圧レベル・電流とコネクタの定格・差動（js/check/interboard.js）
 4. シミュレータの残り（js/sim/。一覧は registry.js の `sim` の note の「未実装」）: 損失のある線路 O・U、SAMPLEHOLD・COUNTER などの A 素子、非線形の L（Flux・Chan）、IGBT。.asc を Pocket EDA の回路図にする変換は js/sim/asc.js を土台に。極零・感度は LTspice に無いので対象外
 
 ## 利用者の返事待ち
+- 基板は未発注（2026-12-25）。設計はまだ直せる
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm

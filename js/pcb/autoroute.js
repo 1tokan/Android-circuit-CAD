@@ -259,6 +259,8 @@ export async function autoroute(pcb, rules, opt = {}) {
     for (const z of pcb.zones) {
       if (!z.net || LAY.includes(z.layer) || !cu.includes(z.layer)) continue;
       const ring = z.polygon.map((q) => ({ x: toMm(q.x), y: toMm(q.y) }));
+      // 優先度の高い別ネットのベタの範囲は、この面の銅が無い
+      const over = pcb.zones.filter((o) => o.layer === z.layer && o.net !== z.net && (o.priority || 0) > (z.priority || 0)).map((o) => o.polygon.map((q) => ({ x: toMm(q.x), y: toMm(q.y) })));
       const m = planeMask.get(z.net) || new Uint16Array(N);
       planeZones.push(z);
       const pz = planeZones.length;
@@ -270,6 +272,7 @@ export async function autoroute(pcb, rules, opt = {}) {
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = X(i), y = Y(j);
         if (!pointInRing({ x, y }, ring)) continue;
+        if (over.some((r) => pointInRing({ x, y }, r) || r.some((a, q) => segD({ x, y }, a, r[(q + 1) % r.length]) < inset))) continue;
         // 外周から inset 以上内側
         let near = false;
         for (let q = 0; q < ring.length && !near; q++) { const a = ring[q], b = ring[(q + 1) % ring.length]; if (segD({ x, y }, a, b) < inset) near = true; }

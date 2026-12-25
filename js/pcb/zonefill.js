@@ -140,16 +140,19 @@ export function spokeGeom(p, P, angle = 0) {
 
 /**
  * 1つのベタを塗る
+ * @param higher 優先度が高く、範囲がかかるベタの塗り [{ z, raw }]（fillAllZones が渡す。raw は島を取り除く前）
  * @returns {{ polygons, islandsRemoved, params }}
  */
-export function fillZone(pcb, z, rules = {}) {
+export function fillZone(pcb, z, rules = {}) { return finishZone(z, rawFill(pcb, z, rules)); }
+
+function rawFill(pcb, z, rules, higher = []) {
   const P = zoneParams(z, withDefaults(rules));
   const br = boardRect(pcb);
   const e = P.edge;
   const boardArea = [[[br.x0 + e, br.y0 + e], [br.x1 - e, br.y0 + e], [br.x1 - e, br.y1 - e], [br.x0 + e, br.y1 - e], [br.x0 + e, br.y0 + e]]];
   const zonePoly = [close(z.polygon.map((q) => [toMm(q.x), toMm(q.y)]))];
   let area = pc.intersection(zonePoly, boardArea);
-  if (!area.length) return { polygons: [], islandsRemoved: 0, params: P };
+  if (!area.length) return { fill: [], anchors: [], thermal: [], P };
 
   const obstacles = [];
   const gaps = [];
@@ -185,6 +188,9 @@ export function fillZone(pcb, z, rules = {}) {
     obstacles.push([capsulePoly(c, c, holeClearRadiusMm(h, P.npth))]); // ネジの頭の範囲（keepout）にもベタを入れない
   }
 
+  // 優先度の高い別ネットのベタの塗りから、間隔を空ける（間隔は両方のベタの大きい方。KiCad と同じ）
+  for (const h of higher) if (!z.net || h.z.net !== z.net) obstacles.push(...fillObstacles(h.raw.fill, Math.max(P.clearance, h.raw.P.clearance), bboxOf([zonePoly]), z.net ? anchors : null));
+
   let fill = obstacles.length ? safeDifference(area, obstacles) : area;
   if (gaps.length && fill.length) {
     const cut = safeDifference(fill, gaps);
@@ -203,17 +209,66 @@ export function fillZone(pcb, z, rules = {}) {
     const sp = spokes.length ? pc.intersection(pc.union(...spokes), fill) : [];
     fill = sp.length ? pc.union(cut, sp) : cut;
   }
-  // 島の除去（ネット無しのベタは島を残す）
+  // 優先度の高い同じネットのベタの範囲は、そのベタが受け持つ（間隔は空けずに範囲だけ引く。KiCad と同じ）
+  const same = higher.filter((h) => z.net && h.z.net === z.net).map((h) => zoneRing(h.z));
+  if (same.length && fill.length) {
+    fill = safeDifference(fill, same.map((r) => [r]));
+    for (const t of thermal) t.other = same.some((r) => inRing(t, r)); // スポークは受け持つベタの方で数える
+  }
+  return { fill, anchors, thermal, P };
+}
+
+const zoneRing = (z) => close(z.polygon.map((q) => [toMm(q.x), toMm(q.y)]));
+const boxHit = (a, b, d = 0) => a.x0 <= b.x1 + d && b.x0 <= a.x1 + d && a.y0 <= b.y1 + d && b.y0 <= a.y1 + d;
+
+/**
+ * 塗り（穴あき多角形）を gap だけ太らせた障害物: 塗りそのもの ＋ 輪郭の各辺のカプセル。
+ * 穴の中に避ける側のつながる点（anchors）が無ければ、そこに塗っても島として消えるので、穴を埋めて計算を減らす
+ */
+function fillObstacles(fill, gap, box, anchors) {
+  const out = [];
+  for (const poly of fill) {
+    if (!boxHit(bboxOf([poly]), box, gap)) continue;
+    const rings = poly.filter((r, i) => i === 0 || !anchors || anchors.some((a) => inRing(a, r)));
+    out.push([rings]);
+    for (const r of rings) for (let i = 1; i < r.length; i++) {
+      const a = { x: r[i - 1][0], y: r[i - 1][1] }, b = { x: r[i][0], y: r[i][1] };
+      if (boxHit({ x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) }, box, gap)) out.push([capsulePoly(a, b, gap)]);
+    }
+  }
+  return out;
+}
+
+/** 同じネット・同じ層の 2 つの塗りが、幅 minLen 以上で接している（または重なっている）か。辺の両側 0.01mm を調べる */
+export function polysTouch(pa, pb, minLen = 0.25) {
+  const box = bboxOf([pb]);
+  if (!boxHit(bboxOf([pa]), box, 0.01)) return false;
+  const step = 0.05;
+  let len = 0;
+  for (const r of pa) for (let i = 1; i < r.length; i++) {
+    const [ax, ay] = r[i - 1], [bx, by] = r[i], l = Math.hypot(bx - ax, by - ay);
+    if (!l || !boxHit({ x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) }, box, 0.01)) continue;
+    const n = Math.ceil(l / step), nx = (-(by - ay) / l) * 0.01, ny = ((bx - ax) / l) * 0.01;
+    for (let k = 0; k < n; k++) {
+      const x = ax + ((bx - ax) * (k + 0.5)) / n, y = ay + ((by - ay) * (k + 0.5)) / n;
+      if (pointInPolyWithHoles({ x: x + nx, y: y + ny }, pb) || pointInPolyWithHoles({ x: x - nx, y: y - ny }, pb)) { len += l / n; if (len >= minLen - 1e-9) return true; }
+    }
+  }
+  return pointInPolyWithHoles({ x: pb[0][0][0], y: pb[0][0][1] }, pa); // pb が pa の中に入りきっている
+}
+
+/** 島の除去（ネット無しのベタは島を残す）。keep: 残す島（同じネットのベタどうしがかかるとき。無ければ、つながる点のある島を残す） */
+function finishZone(z, { fill, anchors, thermal, P }, keep = null) {
   let islandsRemoved = 0;
   if (z.net) {
-    const kept = fill.filter((poly) => anchors.some((a) => pointInPolyWithHoles(a, poly)));
+    const kept = fill.filter((poly) => (keep ? keep.has(poly) : anchors.some((a) => pointInPolyWithHoles(a, poly))));
     islandsRemoved = fill.length - kept.length;
     fill = kept;
   }
   const r6 = (v) => Math.round(v * 1e5) / 1e5;
   const polygons = fill.map((poly) => poly.map((ring) => ring.map(([x, y]) => [r6(x), r6(y)])));
   // パッドごとの、ベタにつながったスポークの数（KiCad の「サーマルのスポーク不足」と同じ考え方。配線でのつながりは数えない）
-  const spokeCount = thermal.map((t) => ({ ref: t.ref, pad: t.pad, x: t.x, y: t.y, angle: t.angle, spokes: (t.tips || []).filter((q) => fatIn(q, fill, P.minWidth / 2)).length }));
+  const spokeCount = thermal.filter((t) => !t.other).map((t) => ({ ref: t.ref, pad: t.pad, x: t.x, y: t.y, angle: t.angle, spokes: (t.tips || []).filter((q) => fatIn(q, fill, P.minWidth / 2)).length }));
   return { polygons, islandsRemoved, spokeCount, params: P };
 }
 
@@ -274,6 +329,19 @@ function grow(poly, d) {
   });
 }
 
+/** つながる点のある島と、そこから接してたどれる島（同じネット・同じ層のベタの集まり）→ Set(多角形) */
+function linkedIslands(raws) {
+  const rest = new Set(raws.flatMap((r) => r.fill.map((poly) => ({ poly, r }))));
+  const queue = [...rest].filter((q) => q.r.anchors.some((a) => pointInPolyWithHoles(a, q.poly)));
+  for (const q of queue) rest.delete(q);
+  const keep = new Set(queue.map((q) => q.poly));
+  for (const q of queue) for (const o of rest) {
+    if (o.r === q.r || !polysTouch(o.poly, q.poly, Math.min(o.r.P.minWidth, q.r.P.minWidth))) continue;
+    rest.delete(o); keep.add(o.poly); queue.push(o);
+  }
+  return keep;
+}
+
 /** 塗りつぶし結果に影響する情報のハッシュ */
 export function fillHash(pcb, rules = {}) {
   const geo = {
@@ -312,8 +380,21 @@ function fromKicadFill(z, rules) {
 export function fillAllZones(pcb, rules = {}) {
   const out = new Map();
   const key = pcb.zones.some((z) => z.kicadFill) ? kicadFillKey(pcb) : null;
-  for (const z of pcb.zones) out.set(z.id, key && z.kicadFill && z.kicadKey === key ? fromKicadFill(z, rules) : fillZone(pcb, z, rules));
-  return out;
+  const raws = new Map();
+  const box = new Map(pcb.zones.map((z) => [z, bboxOf([[zoneRing(z)]])]));
+  // 優先度の高い順に塗り、低いベタはかかっている高いベタを避ける
+  const order = pcb.zones.slice().sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  for (const z of order) {
+    if (key && z.kicadFill && z.kicadKey === key) { out.set(z.id, fromKicadFill(z, rules)); continue; }
+    const higher = [...raws].filter(([h]) => h.layer === z.layer && (h.priority || 0) > (z.priority || 0) && boxHit(box.get(h), box.get(z), 2)).map(([h, raw]) => ({ z: h, raw }));
+    raws.set(z, rawFill(pcb, z, rules, higher));
+  }
+  for (const [z, raw] of raws) {
+    // 同じネットのベタがほかにもあれば、つながる点のある島から、接している島へたどって残す
+    const group = [...raws].filter(([h]) => z.net && h.net === z.net && h.layer === z.layer).map(([, r]) => r);
+    out.set(z.id, finishZone(z, raw, group.length > 1 ? (group[0].keep ||= linkedIslands(group)) : null));
+  }
+  return new Map(pcb.zones.map((z) => [z.id, out.get(z.id)]));
 }
 
 // 直近の結果を覚えておく（同じ形なら計算し直さない）

@@ -8,7 +8,7 @@
 // 配線のネットは「始点のネット」で付けるが、接続はすべて形状から計算し直す。
 
 import { allPads, pointInPad, distToSeg, toMm } from './model.js';
-import { cachedFills, pointInPolyWithHoles } from './zonefill.js';
+import { cachedFills, pointInPolyWithHoles, polysTouch } from './zonefill.js';
 import { DSU } from '../core/util.js';
 
 
@@ -52,6 +52,19 @@ export function computePcbConnectivity(pcb, { rules = {}, allowStaleFill = false
       for (const tr of tracks) if (tr.t.layer === z.layer && tr.t.net === z.net && (pointInPolyWithHoles(tr.a, poly) || pointInPolyWithHoles(tr.b, poly))) dsu.union(key, `t:${tr.t.id}`);
     });
   }
+
+  // 同じ層・同じネットのベタどうしが接している所（優先度の違うベタの境目など）
+  pcb.zones.forEach((a, i) => {
+    for (const b of pcb.zones.slice(i + 1)) {
+      if (!a.net || a.net !== b.net || a.layer !== b.layer) continue;
+      const A = fills.get(a.id), B = fills.get(b.id);
+      const w = Math.min(A?.params.minWidth ?? 0.25, B?.params.minWidth ?? 0.25);
+      A?.polygons.forEach((pa, m) => B?.polygons.forEach((pb, n) => {
+        const ka = `z:${a.id}:${m}`, kb = `z:${b.id}:${n}`;
+        if (dsu.find(ka) !== dsu.find(kb) && polysTouch(pa, pb, w)) dsu.union(ka, kb);
+      }));
+    }
+  });
 
   // ネットごとにパッドの島を作り、島どうしを最短で結ぶ（最小全域木）
   const byNet = new Map();

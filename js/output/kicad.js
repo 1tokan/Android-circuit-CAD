@@ -288,7 +288,8 @@ export function kicadPcb(project, opt = {}) {
     const minW = z.minWidth ? toMm(z.minWidth) : 0.25;
     const solid = z.padConnection === 'solid';
     L.push(`  (zone (net ${nets.num(z.net)}) (net_name ${q(nets.rename(z.net) || '')}) (layer ${q(z.layer)}) (tstamp ${uuidFrom(z.id || `zone${i}`)}) (hatch edge 0.5)`);
-    L.push(`    (connect_pads${solid ? ' yes' : ''} (clearance ${n(clr)}))`);
+    if (z.priority) L.push(`    (priority ${z.priority})`);
+    L.push(`    (connect_pads${solid ? ' yes' : z.padConnection === 'none' ? ' no' : ''} (clearance ${n(clr)}))`);
     L.push(`    (min_thickness ${n(minW)}) (filled_areas_thickness no)`);
     L.push(`    (fill yes (thermal_gap ${n(gap)}) (thermal_bridge_width ${n(spoke)}))`);
     L.push(`    (polygon (pts ${z.polygon.map((p) => `(xy ${n(toMm(p.x))} ${n(toMm(p.y))})`).join(' ')}))`);

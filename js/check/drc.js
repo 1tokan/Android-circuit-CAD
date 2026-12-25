@@ -399,12 +399,17 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
     const a = pcb.zones[i], b = pcb.zones[j];
     if (a.layer !== b.layer || a.net === b.net) continue;
     const ba = polyBox(a.polygon), bb = polyBox(b.polygon);
+    const fa = fills.get(a.id), fb = fills.get(b.id);
+    // 塗った結果どうしの間隔（優先度での塗り分けの検算も兼ねる）
+    const at = fa && fb ? fillsTooClose(fa.polygons, fb.polygons, R.minClearanceMm - 0.002) : null;
+    if (at) add('error', 'zone_fill', `${a.layer} で ${netName(a.net)} と ${netName(b.net)} のベタの塗りの間隔が不足しています（${R.minClearanceMm}mm 以上）`, [], at);
+    if ((a.priority || 0) !== (b.priority || 0) || (fa?.kicad && fb?.kicad)) continue; // 優先度の高い方を残して塗り分けている
     if (!(ba.x0 < bb.x1 && bb.x0 < ba.x1 && ba.y0 < bb.y1 && bb.y0 < ba.y1)) continue;
     // 外接矩形が重なっても、多角形どうしが重ならなければよい（L 字のベタなど）
     const ring = (z) => [z.polygon.map((q) => [toMm(q.x), toMm(q.y)])];
     let inter = [];
     try { inter = pc.intersection(ring(a), ring(b)); } catch { inter = [[[]]]; }
-    if (inter.some((poly) => Math.abs(ringAreaMm(poly[0] || [])) > 1e-6)) add('error', 'zone_overlap', `${a.layer} で ${a.net || 'ネットなし'} と ${b.net || 'ネットなし'} のベタの範囲が重なっています（重なるベタの塗り分けは未対応のため、範囲を分けてください）`, [], null);
+    if (inter.some((poly) => Math.abs(ringAreaMm(poly[0] || [])) > 1e-6)) add('error', 'zone_overlap', `${a.layer} で ${a.net || 'ネットなし'} と ${b.net || 'ネットなし'} のベタの範囲が重なっています（優先度が同じベタは塗り分けられないので、範囲を分けてください）`, [], null);
   }
 
   for (const i of checkCurrent(project, pcb)) add(i.level, i.rule, i.message, i.refs, i.at);
@@ -435,6 +440,28 @@ export function drcStatus(project, pcb) {
 
 function mid(t) { return { x: toMm(t.a.x + t.b.x) / 2, y: toMm(t.a.y + t.b.y) / 2 }; }
 function midPt(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+/** 2 つの塗り（mm の穴あき多角形）が min より近い所を 1 つ返す（無ければ null） */
+function fillsTooClose(A, B, min) {
+  const boxOf = (r) => ({ x0: Math.min(...r.map((p) => p[0])), y0: Math.min(...r.map((p) => p[1])), x1: Math.max(...r.map((p) => p[0])), y1: Math.max(...r.map((p) => p[1])) });
+  const segs = (poly, box) => {
+    const out = [];
+    for (const r of poly) for (let k = 1; k < r.length; k++) {
+      const s = { a: { x: r[k - 1][0], y: r[k - 1][1] }, b: { x: r[k][0], y: r[k][1] }, box: boxOf([r[k - 1], r[k]]) };
+      if (boxesNear(s.box, box, min)) out.push(s);
+    }
+    return out;
+  };
+  const inside = (p, poly) => pointInRing(p, poly[0]) && !poly.slice(1).some((h) => pointInRing(p, h));
+  for (const pa of A) for (const pb of B) {
+    const xa = boxOf(pa[0]), xb = boxOf(pb[0]);
+    if (!boxesNear(xa, xb, min)) continue;
+    for (const [p, q] of [[pa, pb], [pb, pa]]) { const c = { x: p[0][0][0], y: p[0][0][1] }; if (inside(c, q)) return c; }
+    const sb = segs(pb, xa);
+    for (const s of segs(pa, xb)) for (const t of sb) if (boxesNear(s.box, t.box, min) && segSegDist(s.a, s.b, t.a, t.b) < min) return s.a;
+  }
+  return null;
+}
 
 function polyBox(poly) {
   const xs = poly.map((q) => toMm(q.x)), ys = poly.map((q) => toMm(q.y));

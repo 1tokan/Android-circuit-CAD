@@ -185,3 +185,38 @@ test('KiCad のベタの塗り（filled_polygon）・優先度・直結を読み
   project.pcb.tracks[0] = { ...project.pcb.tracks[0], a: { x: project.pcb.tracks[0].a.x + 1000, y: project.pcb.tracks[0].a.y } };
   assert.notEqual(fillAllZones(project.pcb).get(zz.id).kicad, true, '形を変えたら塗り直す');
 });
+
+test('ベタの優先度: 塗り直しが KiCad の塗りと同じになり、同じネットのベタは境目でつながる', async () => {
+  const { compareFills } = await import('./tools/zone-fill-verify.mjs');
+  const { fillAllZones } = await import('../js/pcb/zonefill.js');
+  const { computePcbConnectivity } = await import('../js/pcb/connectivity.js');
+  const text = fs.readFileSync(new URL('./fixtures/zone-priority.kicad_pcb', import.meta.url), 'utf8'); // KiCad 7.0.11 で塗った 5 つの重なるベタ
+  const rows = compareFills(text);
+  assert.equal(rows.length, 5);
+  for (const r of rows) {
+    // 余分 1.12mm² は、離れ小島の GND パッドの銅の真下にできる十字（パッドと重なるので銅は増えない）
+    const pad = r.net === 'GND' && !r.priority ? 1.12 : 0;
+    assert.ok(r.extra - pad < 0.3 && r.missing < 0.3, `${r.net} 優先度 ${r.priority}: 余分 ${r.extra}・不足 ${r.missing}`);
+  }
+  const load = () => {
+    const { project } = importKicadProject([{ name: 'a.kicad_pcb', text }], { now: 0 });
+    for (const z of project.pcb.zones) delete z.kicadFill;
+    return project;
+  };
+  const errs = (p) => runDrc(p, p.pcb).issues.filter((i) => i.level === 'error' && /^zone_/.test(i.rule));
+  const p = load();
+  const gnd = computePcbConnectivity(p.pcb).ratsnest.filter((e) => e.net === 'GND');
+  assert.equal(gnd.length, 1, 'GND は VCC の中のパッドだけが離れている（優先度 3 の GND とは境目でつながる）');
+  assert.deepEqual(errs(p), []);
+  // 優先度をなくすと、重なりを誤りとして出す
+  const q = load();
+  for (const z of q.pcb.zones) delete z.priority;
+  assert.ok(errs(q).some((i) => i.rule === 'zone_overlap'));
+  assert.ok(errs(q).some((i) => i.rule === 'zone_fill'), '塗りどうしの間隔も調べる');
+  // 書き出しで優先度を残す
+  const out = kicadFiles(p).find((f) => f.name.endsWith('.kicad_pcb')).content;
+  const back = priorities(typeof out === 'string' ? out : new TextDecoder().decode(out));
+  assert.deepEqual(back, [1, 2, 3, 4]);
+  assert.equal(fillAllZones(p.pcb).size, 5);
+});
+function priorities(t) { return [...t.matchAll(/\(priority (\d+)\)/g)].map((m) => +m[1]).sort(); }
