@@ -23,6 +23,7 @@
 // 解析: op()・dc(源, 値の並び)・ac(周波数の並び)・tran(tstep, tstop, opt)・noise(出力, 入力の源, 周波数)・tf(出力, 入力の源)
 // 結果の信号名: V(ノード名)、I(素子名)（V・L・E・OA は枝電流、R・C・D・Q・M は素子の電流）
 
+import { noiseAt } from './noise.js';
 import { compileExpr } from './expr.js';
 import { prepareElements, logicNext, logicThresholds, logicInputs } from './devices.js';
 
@@ -109,6 +110,7 @@ export function waveValue(src, t) {
     if (t < td) return vo + va * Math.sin((Math.PI * ph) / 180);
     return vo + va * Math.exp(-(t - td) * th) * Math.sin(2 * Math.PI * f * (t - td) + (Math.PI * ph) / 180);
   }
+  if (w.type === 'noise') return p[0] + noiseAt(w.lines, t); // 直流 ＋ 細かい波（js/sim/noise.js）
   if (w.type === 'pulse') {
     const [v1 = 0, v2 = 0, td = 0, tr0 = 0, tf0 = 0, pw = Infinity, per = Infinity, nc = 0] = p;
     const tr = tr0 || 1e-12, tf = tf0 || 1e-12;

@@ -9,6 +9,7 @@ import { Bench, sourceText, EXAMPLES, apply, danger, drawTwo, emptyBench, exampl
 import { autoTime } from './live.js';
 import { inputsOf, placesOf, reviewLines, runReview } from './review.js';
 import { PHONE_USB } from './supply.js';
+import { PROFILES, WORST, kindOf, noiseAt, noiseLines } from './noise.js';
 import { BenchLog, logChanges, partState, waveStats } from './benchlog.js';
 import { builtinChoices } from './models.js';
 import { sourceFromSpice, sourceToSpice } from './waveform.js';
@@ -91,7 +92,7 @@ export function createBenchView(ctx) {
   /** 部品と、線につないだ電源の今の値 */
   function extParts() {
     const m = partState(st.bench.drawing), sim = P().sim;
-    for (const e of st.bench.elements || []) if ((sim.benchSources || []).some((x) => x.name === e.name) || (!st.bench.deck && (sim.sources || []).some((x) => x.name === e.name))) m.set(`src:${e.name}`, { name: e.name, text: sourceText(e) });
+    for (const e of st.bench.elements || []) if ((sim.benchSources || []).some((x) => x.name === e.name) || (!st.bench.deck && (sim.sources || []).some((x) => x.name === e.name))) m.set(`src:${e.name}`, { name: e.name, text: sourceText(e) + (!e.wave && st.review.supply?.[e.name]?.noise > 0 ? `＋ノイズ ${formatValue(st.review.supply[e.name].noise, 'V')}` : '') });
     return m;
   }
   const wireKey = () => (st.bench.deck ? '' : JSON.stringify(P().schematic.sheets.map((s) => s.wires.map((w) => [w.a, w.b]))));
@@ -127,25 +128,27 @@ export function createBenchView(ctx) {
 
   function timing() {
     const b = st.bench; if (!b.elements) return;
-    const a = autoTime(b.playing().elements); st.T = a.T; st.rate = a.T * 10 ** st.speed;
-    if (b.live) b.live.tmax = Math.min((a.fast || a.T) / 50, st.rate / 40);
+    // 電源ノイズだけを見るときは、切り替えの波が 4 個入る時間にし、ひげも描ける細かさで計算する
+    const only = st.review.play?.startsWith('noise:') && st.review.supply?.[st.review.play.slice(6)], fsw = only && kindOf(only) !== WORST && PROFILES[kindOf(only)].fsw;
+    const a = fsw ? { T: 4 / fsw, fast: 0.25 / fsw } : autoTime(b.playing().elements); st.T = a.T; st.rate = a.T * 10 ** st.speed;
+    b.setStep(Math.min((a.fast || a.T) / 50, st.rate / 40));
     const l = inputs().filter((x) => x.role === 'signal' && x.e.wave), box = $('[data-out="play"]');
-    const nz = inputs().filter((x) => x.role === 'power' && !x.e.wave && (st.review.supply?.[x.name]?.noise > 0 || st.review.supply?.[x.name]?.swing > 0)), few = l.length < 2 && !nz.length;
-    if (box) { box.hidden = few; box.innerHTML = few ? '' : `<span>動かす信号</span><select data-play><option value="">全部</option>${l.map((x) => `<option value="${esc(x.name)}"${st.review.play === x.name ? ' selected' : ''}>${esc(nodeName(x.node))}　${esc(sourceText(x.e))}</option>`).join('')}${nz.map((x) => `<option value="noise:${esc(x.name)}"${st.review.play === `noise:${x.name}` ? ' selected' : ''}>電源ノイズ　${esc(nodeName(x.node))}　${formatValue(st.review.supply[x.name].f || 1000, 'Hz')}</option>`).join('')}</select>`; }
-    const el = $('[data-out="speed"]'); if (el) el.textContent = `1 秒で ${formatValue(st.rate, 's')}`;
+    const nz = inputs().filter((x) => x.role === 'power' && !x.e.wave).flatMap((x) => [['noise', '電源ノイズだけ'], ['swing', '負荷の電流の揺れ']].filter(([k]) => st.review.supply?.[x.name]?.[k] > 0).map(([k, t]) => ({ v: `${k}:${x.name}`, t: `${t}　${nodeName(x.node)}　${formatValue(st.review.supply[x.name][k], k === 'noise' ? 'V' : 'A')}` }))), few = l.length < 2 && !nz.length;
+    if (box) { box.hidden = few; box.innerHTML = few ? '' : `<span>動かす信号</span><select data-play><option value="">全部</option>${l.map((x) => `<option value="${esc(x.name)}"${st.review.play === x.name ? ' selected' : ''}>${esc(nodeName(x.node))}　${esc(sourceText(x.e))}</option>`).join('')}${nz.map((x) => `<option value="${esc(x.v)}"${st.review.play === x.v ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>`; }
+    const el = $('[data-out="speed"]'); if (el) { const cut = Object.values(st.review.supply || {}).some((s) => s.noise > 0 && kindOf(s) !== WORST && noiseLines(kindOf(s), s.noise).at(-1).f > b.band); el.textContent = `1 秒で ${formatValue(st.rate, 's')}`; const c = $('[data-out="cut"]'); c.hidden = !cut; if (cut) c.textContent = `電源ノイズは ${formatValue(Number(b.band.toPrecision(2)), 'Hz')} までを乗せています。時間を遅くすると、速い成分も見えます`; }
   }
 
   const outsOf = (name) => st.review.outs.filter((o) => (st.review.pairs?.[name] || [o.node]).includes(o.node));
   /** 動かす信号を選ぶ（空なら全部）。波形は、その信号の入口と出力に替える */
   function play(name) {
     edit(() => { if (name) st.review.play = name; else delete st.review.play; });
-    st.log.event(now(), name.startsWith('noise:') ? `${name.slice(6)} の電源ノイズだけを動かした` : name ? `動かす信号を ${name} だけにした` : '全部の信号を動かす');
+    st.log.event(now(), /^(noise|swing):/.test(name) ? `${name.slice(6)} の${name[0] === 'n' ? '電源ノイズだけ' : '負荷の電流の揺れ'}を動かした` : name ? `動かす信号を ${name} だけにした` : '全部の信号を動かす');
     st.scopes = []; defaultScopes(); layout();
   }
   // 波形の初期の選び方: 動かす信号があればその入口と出力、無ければ電源と、出力らしい所
   function defaultScopes() {
     const on = st.review.play && inputs().find((x) => x.name === st.review.play), places = on && placesOf(st.bench);
-    if (st.review.play?.startsWith('noise:')) {
+    if (/^(noise|swing):/.test(st.review.play || '')) {
       // ノイズは直流の上の小さな波なので、上下を広げて見せる: 入口・そこから作る電源の線・最初の出力
       const x = inputs().find((q) => q.name === st.review.play.slice(6)), all = placesOf(st.bench), out = st.review.outs[0]?.node, l = x ? [x.node, ...all.map((q) => q.node).filter((n) => n !== x.node && nominalOf(n)).reverse().slice(0, 2), ...(out ? [out] : [])] : [];
       for (const n of l) { const pin = all.find((q) => q.node === n)?.pin; if (pin) addScope({ pin, zoom: true }); }
@@ -198,15 +201,15 @@ export function createBenchView(ctx) {
       <div class="bench-ctl">${iconBtn('data-b="run"', st.run ? 'pause' : 'play', st.run ? '止める' : '動かす', { cls: 'btn primary' })}${iconBtn('data-b="reset"', 'restart', '最初から')}${iconBtn('data-b="review"', 'check', '審査', { text: '審査' })}${iconBtn('data-b="log"', 'log', 'ログ')}${canEdit() ? iconBtn('data-b="undo" disabled', 'undo', '戻す') : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
         <label data-out="play" hidden></label>
         <label><span>時間の速さ<i data-out="speed"></i></span><input type="range" data-r="speed" min="-3" max="3" step="0.1" value="${st.speed}"></label>
-        <label><span>点の速さ</span><input type="range" data-r="flow" min="0.1" max="3" step="0.1" value="${st.flow}"></label></div>
+        <label><span>点の速さ</span><input type="range" data-r="flow" min="0.1" max="3" step="0.1" value="${st.flow}"></label></div><p class="note" data-out="cut" hidden></p>
       <canvas class="bench-sc" aria-label="波形"></canvas></div>`;
     cv = $('.bench-cv'); g = cv.getContext('2d'); sc = $('.bench-sc'); sg = sc.getContext('2d');
     ctx.root.querySelector('.bench').addEventListener('click', onClick);
     ctx.root.querySelector('.bench').addEventListener('input', onInput);
     ctx.root.querySelector('.bench').addEventListener('change', (e) => { if (e.target.matches('[data-play]')) play(e.target.value);
       const { sup, name } = e.target.dataset; if (!sup) return;
-      const t = e.target.value.trim(), v = sup === 'at' ? t : parseValue(t.replace(/(Hz|[VAΩ])$/i, '')); if (sup !== 'at' && t && !(v > 0)) { ctx.toast('値は 0.3 や 50m のように入れてください', true); return; }
-      edit(() => { const s = ((st.review.supply ??= {})[name] ??= {}); if (t) s[sup] = v; else delete s[sup]; }); if (sup === 'swing') card(); });
+      const t = e.target.value.trim(), word = sup === 'at' || sup === 'kind', v = word ? t : parseValue(t.replace(/(Hz|[VAΩ])$/i, '')); if (!word && t && !(v > 0)) { ctx.toast('値は 0.3 や 50m のように入れてください', true); return; }
+      edit(() => { const s = ((st.review.supply ??= {})[name] ??= {}); if (t) s[sup] = v; else delete s[sup]; if (sup === 'kind' && PROFILES[t]) s.noise = PROFILES[t].pp; }); if (['swing', 'kind', 'noise'].includes(sup)) card(); });
     $('[data-b-sheet]')?.addEventListener('change', (e) => { st.sheet = Number(e.target.value); st.bench.sheet = st.sheet; st.sel = null; st.scopes = []; st.bench.build(); defaultScopes(); fitView(); card(); });
     cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
@@ -425,13 +428,23 @@ export function createBenchView(ctx) {
     const role = inputs().find((x) => x.name === name)?.role || 'power', lim = st.review.limit[name];
     return `<div class="bench-row"><span>審査では</span><div class="seg">${['power', 'signal'].map((k) => `<button type="button" class="chip${role === k ? ' on' : ''}" data-role="${k}" data-name="${esc(name)}">${ROLE[k]}</button>`).join('')}</div></div>${role === 'power' ? `<label class="bench-row"><span>出せる上限</span><input type="text" data-limit="${esc(name)}" value="${lim ? esc(formatValue(lim, 'A')) : ''}" placeholder="例 500m"><small>空なら判定しません（USB 2.0 の機器は 500mA）</small></label>${supplyForm(name)}` : pairForm(name)}`;
   }
+  /** 直流に乗ったノイズの絵（切り替えの波 6 個ぶん）と、元にした測定値 */
+  function noisePic(s, dc) {
+    const p = PROFILES[kindOf(s)], l = noiseLines(kindOf(s), s.noise), T = 6 / p.fsw, y = Array.from({ length: 600 }, (_, i) => noiseAt(l, (T * i) / 600)), top = s.noise * 0.75;
+    const at = (v) => (40 - (v / top) * 34).toFixed(1), z = formatValue(s.noise / 2, 'V');
+    return `<figure class="noise-pic"><svg viewBox="0 0 300 80" role="img" aria-label="直流に乗ったノイズの波形"><path class="mid" d="M0 40H300"/><path d="M${y.map((v, i) => `${i / 2} ${at(v)}`).join('L')}"/></svg>
+      <figcaption>真ん中の線が ${formatValue(dc, 'V')}、上下は ±${z} ほど。横幅 ${formatValue(T, 's')}・切り替え ${formatValue(p.fsw, 'Hz')}</figcaption>
+      <details><summary>元にした測定値</summary><p>山から谷 ${formatValue(p.pp, 'V')}・実効 ${formatValue(p.rms, 'V')}。${esc(p.note)}。出典: ${esc(p.src)}。大きさと周波数は測定値、成分の割り振りは仮定です。実物で大きく違うので、測った値があれば「ノイズ」に入れてください。</p></details></figure>`;
+  }
   /** 電源の質: 出口の抵抗・最低の電圧・ノイズ・負荷の電流の揺れ。入れた物だけ審査する */
   function supplyForm(name) {
     const x = inputs().find((q) => q.name === name); if (!x || x.e.type !== 'V' || x.e.wave) return '';
     const s = st.review.supply?.[name] || {}, row = (k, label, u, ph, note) => `<label class="bench-row"><span>${label}</span><input type="text" data-sup="${k}" data-name="${esc(name)}" value="${s[k] ? esc(formatValue(s[k], u)) : ''}" placeholder="${ph}"><small>${note}</small></label>`;
     return `<div class="bench-row"><span>電圧ロスとノイズ</span><button type="button" class="btn" data-phone="${esc(name)}">スマホの USB を想定</button><small>目安の値が入ります。測った値があれば直してください</small></div>`
       + row('r', '出口の抵抗', 'Ω', '例 0.3', 'スマホの出口・コネクタ・ケーブル（往復）の合計') + row('min', '最低の電圧', 'V', '例 4.75', '下がったときも動くかを見ます')
-      + row('noise', 'ノイズ', 'V', '例 50m', '山から谷まで') + row('f', '動かして見る周波数', 'Hz', '例 1k', '審査では 10Hz から上を全部見ます')
+      + `<label class="bench-row"><span>ノイズの種類</span><select data-sup="kind" data-name="${esc(name)}">${[...Object.entries(PROFILES).map(([k, p]) => [k, p.name]), [WORST, '厳しめ（どの周波数でも同じ大きさ）']].map(([k, t]) => `<option value="${k}"${kindOf(s) === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`
+      + row('noise', 'ノイズ', 'V', '例 50m', '山から谷まで。空ならノイズなし') + (s.noise > 0 && kindOf(s) !== WORST ? noisePic(s, Math.abs(x.e.dc || 0)) : '')
+      + (kindOf(s) === WORST || s.swing ? row('f', '揺れの周波数', 'Hz', '例 1k', '動かして見るときの速さ。審査では 10Hz から上を全部見ます') : '')
       + row('swing', '負荷の電流の揺れ', 'A', '例 50m', 'マイコンなどの電流が増減する幅')
       + (s.swing ? `<label class="bench-row"><span>揺れる負荷の場所</span><select data-sup="at" data-name="${esc(name)}">${placesOf(st.bench).filter((q) => q.node === x.node || nominalOf(q.node)).map((q) => `<option value="${esc(q.node)}"${q.node === (s.at || x.node) ? ' selected' : ''}>${esc(nodeName(q.node))}</option>`).join('')}</select></label>` : '');
   }

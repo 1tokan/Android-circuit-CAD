@@ -160,11 +160,14 @@ await step('信号が 2 つあるとき: 動かす信号を選ぶと波形がそ
 await step('電圧ロスと電源ノイズ: スマホの USB を想定した値を入れて審査し、ノイズを動かして見る', async () => {
   await loadFile('sup.net', '* sup\nR1 VBUS +3V3 5\nC1 +3V3 0 10u\nR2 +3V3 0 9.7\nR3 in 0 1k\n.op\n.end\n');
   await page.click('[data-b="review"]'); await page.selectOption('[data-place="power"]', { label: 'VBUS' }); await page.click('.bench-role.power [data-input]'); await page.fill('[data-t="v"]', '5'); await page.press('[data-t="v"]', 'Enter');
-  await page.click('[data-phone]'); assert.equal(await page.inputValue('[data-sup="r"]'), '300mΩ'); await page.fill('[data-sup="r"]', '0.5'); await page.press('[data-sup="r"]', 'Enter'); await shot('supply-set');
+  await page.click('[data-phone]'); assert.equal(await page.inputValue('[data-sup="r"]'), '300mΩ'); await page.fill('[data-sup="r"]', '0.5'); await page.press('[data-sup="r"]', 'Enter');
+  assert.equal(await page.inputValue('[data-sup="kind"]'), 'phone'); assert.equal(await page.locator('.noise-pic svg path').count(), 2); assert.match(await page.textContent('.noise-pic details'), /出典: goughlui\.com/);
+  await page.selectOption('[data-sup="kind"]', 'usual'); assert.equal(await page.inputValue('[data-sup="noise"]'), '516mV'); await page.selectOption('[data-sup="kind"]', 'phone');
+  await page.locator('.noise-pic').scrollIntoViewIfNeeded(); await shot('supply-set');
   await page.click('[data-b="review"]'); await page.click('[data-b="doreview"]'); await page.waitForSelector('.bench-report', { timeout: 30000 }); const x = await page.textContent('.bench-report');
-  assert.match(x, /着くまでに .* 失われ/); assert.match(x, /電源のノイズ 50mV/); assert.match(x, /負荷の電流の揺れ 50mA/);
-  await page.selectOption('[data-play]', { index: 1 }); await page.waitForTimeout(1500);
-  const v = await ev(() => window.pocketEDA.state.benchView.state.scopes.map((s) => Math.max(...s.v) - Math.min(...s.v.slice(-50)))); assert.ok(v.length >= 2 && v[0] > 0.02, JSON.stringify(v));
+  assert.match(x, /着くまでに .* 失われ/); assert.match(x, /電源のノイズ 44mV/); assert.match(x, /負荷の電流の揺れ 50mA/);
+  assert.match(await page.textContent('[data-out="play"]'), /電源ノイズだけ.*負荷の電流の揺れ/); await page.selectOption('[data-play]', { index: 1 }); await page.waitForTimeout(1500);
+  const v = await ev(() => window.pocketEDA.state.benchView.state.scopes.map((s) => Math.max(...s.v.slice(-300)) - Math.min(...s.v.slice(-300)))); assert.ok(v.length >= 2 && v[0] > 0.02, JSON.stringify(v));
   assert.ok(await ev(() => document.querySelector('.bench').scrollWidth <= innerWidth)); await shot('supply-live');
 });
 

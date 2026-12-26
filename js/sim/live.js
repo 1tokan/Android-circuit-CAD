@@ -40,7 +40,7 @@ export function periodOf(e) {
  * @returns { T: 見せる 1 くぎり（秒）, fast: 一番速い周期（秒。無ければ 0） }
  */
 /** 波を止めて中心の電圧にした信号源（ほかの信号だけを見るとき） */
-export const hush = (e) => ({ ...e, wave: undefined, dc: ['sin', 'pulse', 'exp', 'sffm'].includes(e.wave?.type) ? e.wave.p[0] || 0 : e.dc || 0 });
+export const hush = (e) => ({ ...e, wave: undefined, dc: ['sin', 'pulse', 'exp', 'sffm', 'noise'].includes(e.wave?.type) ? e.wave.p[0] || 0 : e.dc || 0 });
 
 export function autoTime(elements) {
   const per = elements.map(periodOf).filter((x) => x > 0);

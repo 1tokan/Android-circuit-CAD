@@ -739,6 +739,10 @@ button { font: inherit; color: inherit; }
 .bench-log { margin: 8px 0 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .bench-role { border-left: 4px solid #ff9d3d; padding: 2px 0 2px 8px; margin: 10px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .bench-role.signal { border-color: #5ab8ff; } .bench-role.out { border-color: #c792ff; }
+
+.bench [data-out="cut"] { margin: 2px 8px; font-size: 11px; }
+.noise-pic { margin: 4px 0; font-size: 11px; color: var(--fg2); } .noise-pic svg { display: block; width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.noise-pic path { fill: none; stroke: #ffd43b; stroke-width: 1; } .noise-pic .mid { stroke: var(--line); } .noise-pic summary { min-height: 32px; line-height: 32px; }
 .bench-role > b { flex-basis: 100%; font-size: 14px; } .bench-role small, .bench-row small { color: var(--fg2); font-size: 11px; }
 .bench-role .chip { display: inline-flex; align-items: center; gap: 6px; } .bench-role .chip button { background: none; border: 0; color: inherit; padding: 6px; }
 .bench-place { display: flex; gap: 6px; } .bench-place select { min-height: 38px; max-width: 170px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; }

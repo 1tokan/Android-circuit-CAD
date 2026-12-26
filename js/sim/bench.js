@@ -351,11 +351,21 @@ export class Bench {
     this.bind();
   }
 
-  /** 動かす回路。動かす信号を 1 つに決めてあれば（sim.review.play）、ほかの信号は止める。'noise:電源' なら信号を全部止めて、その電源のノイズを動かす */
+  /**
+   * 動かす回路。電源のノイズは、いつも直流に乗せる（this.band の周波数まで）。
+   * 動かす信号を 1 つに決めてあれば（sim.review.play）、ほかの信号は止める。'noise:電源' なら信号を全部止めてノイズだけ、'swing:電源' なら負荷の電流の揺れも動かす
+   */
   playing() {
     const rv = this.project.sim?.review, on = rv?.play, sig = (e) => (e.type === 'V' || e.type === 'I') && e.wave && !/[.#:]/.test(e.name) && rv.roles?.[e.name] !== 'power';
-    const tone = on?.startsWith('noise:') && rv.supply?.[on.slice(6)] ? on.slice(6) : '', all = !tone && (!on || !this.elements.some((e) => e.name === on && sig(e)));
-    return withSupply(all ? this.circuit : { ...this.circuit, elements: this.elements.map((e) => (sig(e) && e.name !== on ? hush(e) : e)) }, rv?.supply, { tone });
+    const [, what, name] = on?.match(/^(noise|swing):(.*)$/) || [], only = name && rv.supply?.[name], all = !only && (!on || !this.elements.some((e) => e.name === on && sig(e)));
+    return withSupply(all ? this.circuit : { ...this.circuit, elements: this.elements.map((e) => (sig(e) && e.name !== on ? hush(e) : e)) }, rv?.supply, { band: this.band, swing: what === 'swing' ? name : '' });
+  }
+  /** 1 刻みの上限（秒）。1 周期を 10 点で描ける速さまでのノイズを乗せる（それより速い成分は、粗く拾って別の波に化けるので省く） */
+  setStep(tmax) {
+    if (!this.live) return;
+    this.live.tmax = tmax; const band = 0.1 / tmax; if (band === this.band) return;
+    this.band = band;
+    if (Object.values(this.project.sim?.review?.supply || {}).some((x) => x.noise > 0)) { try { this.live.load(this.playing()); this.bind(); } catch (e) { this.error = e.message; this.live = null; } }
   }
 
   /** 部品の端子 → 素子の端子 */
