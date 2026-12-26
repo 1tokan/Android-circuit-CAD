@@ -1,9 +1,10 @@
-# HANDOFF — Pocket EDA（2026-12-26、0.28.1）
+# HANDOFF — Pocket EDA（2026-12-26、0.28.2）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
+- 枝 sample-dac-20261226 = 0.28.2（サンプル USB DAC アンプの DAC を在庫切れの PCM5102A → PCM5100A C131154。直流カット 0.22µF は帯域の決定どおり据え置き。main へのマージと APK は利用者の返事待ち。main に入れて push すると CI が APK を作る → `ship.sh`）
 - main = 0.28.1（mini USB DAC を発注版に差し替え = DAC PCM5100A・R12・R17・C29/C30、CPL の QFN の回転補正を 90° → 270°）。0.28.0（検査タブに「電波の干渉」= js/check/radio.js。結合は桁の見当で、実機の測定とは未照合）。0.27.0（USB の 5V をノイズ込みの直流に: js/sim/noise.js。測定値は出典つき。スマホの実測は 1 台だけなので、利用者が測ったら PROFILES.phone を直す）。0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
 - 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）
 - 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 294 件・ngspice との照合が成功
@@ -25,7 +26,7 @@
 4. シミュレータの残り（js/sim/。一覧は registry.js の `sim` の note の「未実装」）: 損失のある線路 O・U、SAMPLEHOLD・COUNTER などの A 素子、非線形の L（Flux・Chan）、IGBT。.asc を Pocket EDA の回路図にする変換は js/sim/asc.js を土台に。極零・感度は LTspice に無いので対象外
 
 ## 利用者の返事待ち
-- mini-usb-dac は発注データを渡した（枝 order-20261226、2026-12-26）。発注したか・main へのマージは返事待ち
+- mini-usb-dac は発注データを渡した（2026-12-26、main にマージ済み）。発注したかは返事待ち
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm

@@ -33,7 +33,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.28.1';
+const APP_VERSION = '0.28.2';
 
 const state = {
   project: null,
@@ -637,7 +637,7 @@ export const SAMPLES = [
   { id: 'mini-usb-dac', file: './samples/mini-usb-dac.json', name: 'mini USB DAC',
     desc: 'USB-C（ESP32-S3 SuperMini）→ PCM5100A → 3.5mm ヘッドホン。Si4732 のラジオ・JJY 付き。42.9×18mm・4層・配線済み。シミュ →「動かして試す」→「審査」で、スマホの USB 電源の電圧ロスとノイズまで調べられる' },
   { id: 'usb-dac-amp', file: './samples/usb-dac-amp.json', name: 'USB DAC アンプ',
-    desc: 'USB-C（バスパワー）→ ESP32-S3（USB オーディオ）→ 32bit DAC。3.5mm ヘッドホンと 8Ω スピーカー 2ch。60×20mm・4層・配線済み' },
+    desc: 'USB-C（バスパワー）→ ESP32-S3（USB オーディオ）→ 32bit DAC。3.5mm ヘッドホンと 8Ω スピーカー 2ch。60×34mm・4層・配線済み' },
 ];
 
 async function openSample(id = null) {

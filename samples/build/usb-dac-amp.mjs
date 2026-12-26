@@ -8,7 +8,7 @@
 //  - 60×34mm・4層（In1 = GND、In2 = 電源の分割）・片面実装（JLCPCB のエコノミー PCBA は片面だけ）・四隅に M3 の取付穴
 //  - 表の GND のベタ: IC・USB-C は直結、チップ部品はサーマル（スポーク 2 本以上の通り道を空けて置き、ふさいだ配線は引き直す）
 //  - USB-C → P-ch MOSFET でゆっくり入れる（突入電流の制限）→ LDO ×2（デジタル／アナログの 3.3V）・ロードスイッチ（スピーカー用 5V）
-//  - ESP32-S3 → I2S を GPIO マトリクスで 3 組に出す → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A ×2（スピーカー）
+//  - ESP32-S3 → I2S を GPIO マトリクスで 3 組に出す → PCM5100A＋PAM8908（ヘッドホン）／MAX98357A ×2（スピーカー）
 //  - 部品のフットプリントはすべてアプリ内蔵（KiCad 公式の寸法）
 import fs from 'node:fs';
 import { loadModules } from '../../tests/scenarios.js';
@@ -59,7 +59,7 @@ const P = {
     symbol: { kind: 'ic', pinCount: 57, pinNames: names(ESP_PINS) }, pinMap: nc(57, ESP_USED) }),
   xtal: part({ name: '水晶 40MHz 15pF 3225', kind: 'ic', value: '40MHz', manufacturer: 'YXC', mpn: 'X322540MPB4SI', lcsc: 'C9010', verified: true, jlcType: 'extended', package: 'SMD3225-4P', footprint: 'Crystal_SMD_3225-4Pin_3.2x2.5mm',
     symbol: { kind: 'ic', pinCount: 4, pinNames: names(['XIN', 'GND', 'XOUT', 'GND']) } }),
-  dac: part({ name: 'DAC PCM5102APWR（32bit/384kHz）', kind: 'ic', value: 'PCM5102A', manufacturer: 'Texas Instruments', mpn: 'PCM5102APWR', lcsc: 'C107671', verified: true, jlcType: 'extended', package: 'TSSOP-20', footprint: 'TSSOP-20',
+  dac: part({ name: 'DAC PCM5100APWR（32bit/384kHz）', kind: 'ic', value: 'PCM5100A', manufacturer: 'Texas Instruments', mpn: 'PCM5100APWR', lcsc: 'C131154', verified: true, jlcType: 'extended', package: 'TSSOP-20', footprint: 'TSSOP-20',
     symbol: { kind: 'ic', pinCount: 20, pinNames: names(['CPVDD', 'CAPP', 'CPGND', 'CAPM', 'VNEG', 'OUTL', 'OUTR', 'AVDD', 'AGND', 'DEMP', 'FLT', 'SCK', 'BCK', 'DIN', 'LRCK', 'FMT', 'XSMT', 'LDOO', 'DGND', 'DVDD']) } }),
   // TPA6132A2RTER（C69901）は JLCPCB で在庫 0（2026-11-30）→ ピン配置が同じ PAM8908JER に。G0/G1 の利得・入力インピーダンスも同じ（Diodes DS36456 で照合）
   hp: part({ name: 'ヘッドホンアンプ PAM8908JER（キャップレス）', kind: 'ic', value: 'PAM8908', manufacturer: 'Diodes Incorporated', mpn: 'PAM8908JER', lcsc: 'C33233', verified: true, jlcType: 'extended', package: 'QFN-16-EP(3x3)', footprint: 'WQFN-16-1EP_3x3mm_P0.5mm_EP1.75x1.75mm',
@@ -109,7 +109,7 @@ const res = {
   R10: PV.r390k, R11: PV.r1k,
 };
 // 再生帯域は 20Hz〜20kHz に絞る（市販のスピーカーユニット・ヘッドホンが平坦に鳴らせる範囲）。部品はすべて Basic
-//  - 高域: R5/R6 33kΩ＋C24/C25 220pF のローパス 21.9kHz（PCM5102A のデジタルフィルタの外の雑音も落とす）
+//  - 高域: R5/R6 33kΩ＋C24/C25 220pF のローパス 21.9kHz（PCM5100A のデジタルフィルタの外の雑音も落とす）
 //  - 低域: C26/C27 0.22µF と（33kΩ＋U6 の入力インピーダンス 26.4kΩ）のハイパス 12.2Hz
 //  - 33kΩ は U6 の入力インピーダンスと分圧し、最大音量で 0.47Vrms（PAM8908 は 32Ω・1% 歪みで 25mW ≈ 0.89Vrms、16Ω で 0.75Vrms まで）
 res.R12 = PV.r100k; res.R13 = PV.r100k; res.R14 = PV.r100k; res.R15 = PV.r100k;
@@ -166,7 +166,7 @@ const nets = {
 };
 // C30 は HPVDD（2.2µF）、C29 は HPVSS、C31 は VDD（2.2µF）、C28 はフライング（1µF）
 const spec = {
-  title: 'USB-C DAC・ヘッドホン／2ch スピーカーアンプ', summary: 'USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）',
+  title: 'USB-C DAC・ヘッドホン／2ch スピーカーアンプ', summary: 'USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5100A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）',
   requirements: ['入力: USB-C（バスパワー 5V）', '32bit の USB 音声をアナログに変換', '3.5mm ジャック（ヘッドホン）と 2ch スピーカー 8Ω', 'ダンピングファクター 40 以上（出力インピーダンスを低く）', '再生帯域 20Hz〜20kHz（ヘッドホンは回路の RC、スピーカーは I2S 入力のためファームウェアで制限）', '大きさ: USB メモリ程度'],
   parts, nets: Object.entries(nets).map(([name, pins]) => ({ name, pins })), nc: [],
   notes: [],

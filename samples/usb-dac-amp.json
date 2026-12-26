@@ -221,15 +221,15 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "PCM5102A",
+              "value": "PCM5100A",
               "footprint": "TSSOP-20",
               "pinCount": 20,
               "pinNames": "CPVDD,CAPP,CPGND,CAPM,VNEG,OUTL,OUTR,AVDD,AGND,DEMP,FLT,SCK,BCK,DIN,LRCK,FMT,XSMT,LDOO,DGND,DVDD",
-              "lcsc": "C107671",
-              "mpn": "PCM5102APWR",
+              "lcsc": "C131154",
+              "mpn": "PCM5100APWR",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C107671"
+              "partId": "lcsc:C131154"
             }
           },
           {
@@ -4119,15 +4119,15 @@
         "source": "user"
       },
       {
-        "id": "lcsc:C107671",
-        "name": "DAC PCM5102APWR（32bit/384kHz）",
+        "id": "lcsc:C131154",
+        "name": "DAC PCM5100APWR（32bit/384kHz）",
         "kind": "ic",
         "manufacturer": "Texas Instruments",
-        "mpn": "PCM5102APWR",
-        "lcsc": "C107671",
+        "mpn": "PCM5100APWR",
+        "lcsc": "C131154",
         "description": "",
         "package": "TSSOP-20",
-        "value": "PCM5102A",
+        "value": "PCM5100A",
         "specs": {},
         "symbol": {
           "kind": "ic",
@@ -4760,7 +4760,7 @@
     "format": "pocket-eda-netlist",
     "version": 1,
     "generatedAt": "2026-11-23T00:00:00.000Z",
-    "sourceHash": "9a339343",
+    "sourceHash": "7cad7b7b",
     "components": [
       {
         "ref": "C1",
@@ -7920,14 +7920,14 @@
         "ref": "U5",
         "compId": "c_s0000e",
         "kind": "ic",
-        "value": "PCM5102A",
+        "value": "PCM5100A",
         "footprint": "TSSOP-20",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C107671",
-        "mpn": "PCM5102APWR",
+        "lcsc": "C131154",
+        "mpn": "PCM5100APWR",
         "manufacturer": "Texas Instruments",
-        "partId": "lcsc:C107671",
+        "partId": "lcsc:C131154",
         "dnp": false,
         "pins": [
           {
@@ -15202,8 +15202,8 @@
         "id": "f_s000b4",
         "compId": "c_s0000e",
         "ref": "U5",
-        "value": "PCM5102A",
-        "lcsc": "C107671",
+        "value": "PCM5100A",
+        "lcsc": "C131154",
         "dnp": false,
         "fpDef": {
           "id": "TSSOP-20",
@@ -29827,7 +29827,7 @@
       "layers": 4,
       "angleMode": "45"
     },
-    "netlistHash": "9a339343"
+    "netlistHash": "7cad7b7b"
   },
   "board": {
     "fab": {
@@ -29870,7 +29870,7 @@
   "ai": {
     "spec": {
       "title": "USB-C DAC・ヘッドホン／2ch スピーカーアンプ",
-      "summary": "USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5102A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）",
+      "summary": "USB オーディオ（UAC2・32bit）→ ESP32-S3 → I2S → PCM5100A＋PAM8908（ヘッドホン）／MAX98357A×2（8Ω スピーカー）",
       "requirements": [
         "入力: USB-C（バスパワー 5V）",
         "32bit の USB 音声をアナログに変換",
@@ -30178,22 +30178,22 @@
         {
           "ref": "U5",
           "kind": "ic",
-          "value": "PCM5102A",
+          "value": "PCM5100A",
           "package": "TSSOP-20",
-          "lcsc": "C107671",
-          "mpn": "PCM5102APWR",
+          "lcsc": "C131154",
+          "mpn": "PCM5100APWR",
           "description": "",
           "pins": [],
           "_part": {
-            "id": "lcsc:C107671",
-            "name": "DAC PCM5102APWR（32bit/384kHz）",
+            "id": "lcsc:C131154",
+            "name": "DAC PCM5100APWR（32bit/384kHz）",
             "kind": "ic",
             "manufacturer": "Texas Instruments",
-            "mpn": "PCM5102APWR",
-            "lcsc": "C107671",
+            "mpn": "PCM5100APWR",
+            "lcsc": "C131154",
             "description": "",
             "package": "TSSOP-20",
-            "value": "PCM5102A",
+            "value": "PCM5100A",
             "specs": {},
             "symbol": {
               "kind": "ic",
