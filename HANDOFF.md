@@ -1,10 +1,11 @@
-# HANDOFF — Pocket EDA（2026-12-26、0.30.0）
+# HANDOFF — Pocket EDA（2026-12-26、0.31.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- 0.30.0: 斜め（pad.rot）・特殊形状・台形・角落とし・穴からずれた銅のパッド（shape 'poly'・pad.ring。形は js/pcb/padring.js、向きと大きさは geom2d.js の padPoint・padBox・padReach・padExit）。画面・Gerber（FreePoly マクロ）・ベタ・DRC・自動配線・KiCad への書き戻しに使う。照合: KiCad 7 のデモ 14 件＋tests/fixtures/pad-shapes で銅の形（`node tests/tools/pad-shape-verify.mjs`）、Gerber の絵、DRC の間隔が一致。塗り直しのスポークの向き（円のアンカーは KiCad では 45°）と、ずれた銅でのスポークの位置は KiCad と違う。**main には未マージ**（枝 handoff-20261226 = kicad-pads-20261226。0.29.0 も含む）。APK は配布済み。実機テスト: 試行 3 で API 30・34・35 とも成功（試行 1・2 は毎回違う項目が 2 件ずつ失敗 = 共有シート・戻るボタン・KiCanvas の時間切れ。試験の不安定さとみられるが、原因は未調査）
+- 0.31.0: 「JLCPCB 用に保存」（js/output/view.js の exportJlc、js/app.js の save。端末の「ダウンロード」へ直接・英数字の名前 = util.js の fabFileBase）。電波の干渉の基準面に裏面・内層の GND（radio.js の gndCover）。ファームの静かなモードは 1tokan/mini-usb-dac の枝 quiet-radio。枝は kicad-pads-20261226 → jlc-save-20261226（handoff-20261226 も同じ）、**main には未マージ**
+- 0.30.0: 斜め（pad.rot）・特殊形状・台形・角落とし・穴からずれた銅のパッド（shape 'poly'・pad.ring。形は js/pcb/padring.js、向きと大きさは geom2d.js の padPoint・padBox・padReach・padExit）。画面・Gerber（FreePoly マクロ）・ベタ・DRC・自動配線・KiCad への書き戻しに使う。照合: KiCad 7 のデモ 14 件＋tests/fixtures/pad-shapes で銅の形（`node tests/tools/pad-shape-verify.mjs`）、Gerber の絵、DRC の間隔が一致。塗り直しのスポークの向き（円のアンカーは KiCad では 45°）と、ずれた銅でのスポークの位置は KiCad と違う。**main には未マージ**（0.29.0 も含む）。APK は配布済み。実機テスト: 試行 3 で API 30・34・35 とも成功（試行 1・2 は毎回違う項目が 2 件ずつ失敗 = 共有シート・戻るボタン・KiCanvas の時間切れ。試験の不安定さとみられるが、原因は未調査）
 - 0.29.0: KiCad の長方形でない外形・切り抜き（outline.type 'poly'。形は model.js の `boardShape`）、反対面のパッド（pad.opp）、禁止領域（pcb.keepouts・fpDef.keepouts、`boardKeepouts`、DRC の keepout_area）。KiCad 7.0.11 と照合済み（tests/fixtures の outline-cutout・keepout）。StickHub の GND の残りの差は、縁の間隔（KiCad 側 0、こちらは最小 0.5mm）が主で、残り 16〜26mm² は未調査。APK は配布済み。実機テスト: API 30・35 は成功、API 34 は 3 回とも失敗（戻るボタン・Gerber ZIP の保存。落ちる項目は毎回少し違い、0.28.2 は API 34 が成功していたので、エミュレータのせいとは言い切れない）
 - main = 0.28.2（サンプル USB DAC アンプの DAC を在庫切れの PCM5102A → PCM5100A C131154。直流カット 0.22µF は帯域の決定どおり据え置き）。APK は配布済み。実機テストは API 30・34 が成功、API 35 は共有シートが閉じず 3 件失敗（再実行でも同じ。次の出荷でも出るなら tests の端末試験を調べる）
 - main = 0.28.1（mini USB DAC を発注版に差し替え = DAC PCM5100A・R12・R17・C29/C30、CPL の QFN の回転補正を 90° → 270°）。0.28.0（検査タブに「電波の干渉」= js/check/radio.js。結合は桁の見当で、実機の測定とは未照合）。0.27.0（USB の 5V をノイズ込みの直流に: js/sim/noise.js。測定値は出典つき。スマホの実測は 1 台だけなので、利用者が測ったら PROFILES.phone を直す）。0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
@@ -26,7 +27,7 @@
 4. シミュレータの残り（js/sim/。一覧は registry.js の `sim` の note の「未実装」）: 損失のある線路 O・U、SAMPLEHOLD・COUNTER などの A 素子、非線形の L（Flux・Chan）、IGBT。.asc を Pocket EDA の回路図にする変換は js/sim/asc.js を土台に。極零・感度は LTspice に無いので対象外
 
 ## 利用者の返事待ち
-- mini-usb-dac は発注データを渡した（2026-12-26、main にマージ済み）。発注したかは返事待ち
+- mini-usb-dac は発注データを渡した（main にマージ済み）。利用者の端末のログでは、20:52〜20:54 に**修正前の古いサンプル**（部品 55・PCM5102A）から書き出していた。注意は伝えた。発注したかは返事待ち
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm

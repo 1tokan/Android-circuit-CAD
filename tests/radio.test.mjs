@@ -16,12 +16,18 @@ test('倍音: 周波数の重なりと強さが手計算と合う', () => {
 
 test('配線の結合: 平行な長い線は Lm ∝ ln(1+4h²/D²) の式と合い、GND の面をはさむと 0', () => {
   const mm = (v) => Math.round(v * 1e6), T = (net, layer, y) => ({ net, layer, width: mm(0.2), a: { x: 0, y: mm(y) }, b: { x: mm(100), y: mm(y) } });
-  const pcb = (l2, D) => ({ settings: { layers: 4 }, tracks: [T('A', 'F.Cu', 0), T('B', l2, D)], footprints: [], zones: [{ layer: 'In1.Cu', net: 'GND' }] }), p = { board: { fab: { thicknessMm: 1.6 } } };
+  const Z = (layer) => ({ id: layer, layer, net: 'GND', polygon: [[0, -20], [100, -20], [100, 20], [0, 20]].map(([x, y]) => ({ x: mm(x), y: mm(y) })) });
+  const pcb = (l2, D) => ({ settings: { layers: 4 }, tracks: [T('A', 'F.Cu', 0), T('B', l2, D)], footprints: [], zones: [Z('In1.Cu')], outline: { type: 'rect', x: 0, y: mm(-20), w: mm(100), h: mm(40) }, vias: [], holes: [], keepouts: [] }), p = { board: { fab: { thicknessMm: 1.6 } } };
   for (const D of [0.5, 1, 2]) {
     const h = 0.2, eps = 2.7, c1 = (2 * Math.PI * 8.854e-15 * eps) / Math.log((5.98 * h) / (0.8 * 0.2 + 0.035)), want = ((c1 * c1) / (4 * Math.PI * 8.854e-15 * eps)) * Math.log(1 + (4 * h * h) / (D * D)) * 100;
     const got = mutualC(p, pcb('F.Cu', D), ['A'], ['B']).C; assert.ok(Math.abs(got / want - 1) < 0.08, `D=${D} ${got} ${want}`);
   }
   assert.equal(mutualC(p, pcb('B.Cu', 0.5), ['A'], ['B']).C, 0);
+  // 内層 2 どうし: 裏面を GND で埋めると、別の信号の線が裏面にあっても（全面の層でなくても）結合が減る。入れ替えても同じ値
+  const In2 = (more) => { const q = pcb('In2.Cu', 3); q.vias.push({ id: 'v', net: 'GND', x: mm(50), y: mm(-15), diameter: mm(0.6), drill: mm(0.3) }); // つながらないベタは塗られない
+    q.tracks[0].layer = 'In2.Cu'; q.tracks.push(T('S', 'B.Cu', 15)); q.zones.push(...more); return q; };
+  const open = mutualC(p, In2([]), ['A'], ['B']).C, filled = mutualC(p, In2([Z('B.Cu')]), ['A'], ['B']).C, back = mutualC(p, In2([Z('B.Cu')]), ['B'], ['A']).C;
+  assert.ok(filled > 0 && filled < open / 3, `${open} → ${filled}`); assert.ok(Math.abs(back / filled - 1) < 0.05);
 });
 
 test('聞く局の読み取り', () => {

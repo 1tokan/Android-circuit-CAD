@@ -3,6 +3,15 @@
 /** HTML に埋め込む文字列のエスケープ */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * 製造データのファイル名の頭（英数字と _ . - だけ。JLCPCB などのアップロードで、全角文字の名前が通らないため）。
+ * 「mini USB DAC（サンプル）」→ mini_USB_DAC。英数字の残らない名前は board-<プロジェクト番号の頭 6 文字>（別の基板と混ざらないように）
+ */
+export function fabFileBase(name, id = '') {
+  const s = String(name ?? '').normalize('NFKC').replace(/\(サンプル\)/g, '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^[_.-]+|[_.-]+$/g, '').slice(0, 50).replace(/[_.-]+$/, '');
+  return s || ['board', String(id).replace(/^prj_/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6)].filter(Boolean).join('-');
+}
+
 /** Union-Find（接続の計算用） */
 export class DSU {
   constructor() { this.p = new Map(); }

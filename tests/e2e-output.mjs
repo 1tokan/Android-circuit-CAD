@@ -132,6 +132,22 @@ await step('部品実装: BOM 3行・CPL 3行を表示し、CSV を書き出す'
   fs.writeFileSync(`${OUT}/LED_Test-BOM.csv`, bom); fs.writeFileSync(`${OUT}/LED_Test-CPL.csv`, cpl);
 });
 
+await step('「JLCPCB 用に保存」: 全角の名前でも英数字の 3 つになり、案内を出す', async () => {
+  await page.evaluate(() => { window.pocketEDA.state.project.name = 'LED 基板（サンプル）v1&2'; });
+  await page.locator('#output-view [data-tab="gerber"]').click();
+  const got = []; page.on('download', (d) => got.push(d));
+  await page.locator('#output-view [data-jlc]').click();
+  await page.waitForFunction(() => /保存しました/.test(document.querySelector('#dialog-title').textContent), null, { timeout: 15000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/output-jlc-phone.png` });
+  assert.deepEqual(got.map((d) => d.suggestedFilename()), ['LED_v1_2-gerber.zip', 'LED_v1_2-BOM.csv', 'LED_v1_2-CPL.csv']);
+  const zip = fs.readFileSync(await got[0].path()).toString('latin1');
+  assert.match(zip, /LED_v1_2-F_Cu\.gtl/);
+  await page.locator('#dialog button[value=""]').click();
+  await page.evaluate(() => { window.pocketEDA.state.project.name = 'LED Test'; });
+  await page.locator('#output-view [data-tab="asm"]').click();
+});
+
 await step('部品実装: 「在庫を確かめる」で在庫切れを誤りにし、代わりを探す ボタンを出す', async () => {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
   await page.route('https://jlcsearch.tscircuit.com/**', (route) => {

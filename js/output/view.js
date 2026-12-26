@@ -9,9 +9,12 @@ import { kicanvasPage, compareCounts } from './kicanvas.js';
 import { drcStatus } from '../check/drc.js';
 import { buildAssembly, bomCsv, cplCsv, pcbaService } from './assembly.js';
 import { lcscUrl } from '../library/parts.js';
-import { esc } from '../core/util.js';
+import { esc, fabFileBase } from '../core/util.js';
 import { iconBtn } from '../ui/icons.js';
 
+
+/** JLCPCB の見積もりのページ */
+const JLC_QUOTE_URL = 'https://jlcpcb.com/quote';
 
 // プレビューの色（基板を上から見た色に近づける）
 const PREVIEW = {
@@ -123,7 +126,7 @@ export function createOutputView(ctx) {
       <div class="check-card on">
         <div class="check-card-head"><b>Gerber・ドリル（JLCPCB 向け）</b>${drcLine}</div>
         <small>基板 ${plot.board.w.toFixed(1)} × ${plot.board.h.toFixed(1)} mm・${nL}層・部品 ${pcb.footprints.length}・穴 ${holes}${minDrill < Infinity ? `（最小 φ${minDrill.toFixed(2)}）` : ''}${minTrack < Infinity ? `・最小配線幅 ${minTrack.toFixed(3)} mm` : ''}</small>
-        <div class="check-card-actions">${iconBtn('data-export', 'down', 'Gerber の ZIP を書き出す', { cls: 'btn primary', text: 'ZIP' })}${iconBtn('data-3d', 'cube', '3D で見る', { text: '3D' })}${ds !== 'current' ? iconBtn('data-drc', 'check', 'DRC を実行', { text: 'DRC' }) : ''}</div>
+        <div class="check-card-actions">${iconBtn('data-jlc', 'down', 'JLCPCB 用に Gerber・BOM・CPL をまとめて保存', { cls: 'btn primary', text: 'JLCPCB 用に保存' })}${iconBtn('data-export', 'down', 'Gerber の ZIP だけ保存', { text: 'ZIP' })}${iconBtn('data-3d', 'cube', '3D で見る', { text: '3D' })}${ds !== 'current' ? iconBtn('data-drc', 'check', 'DRC を実行', { text: 'DRC' }) : ''}</div>
       </div>
       ${fabHtml(nL, fab, fabIssues)}
       <h3>プレビュー（書き出す図形そのもの・上から見た向き）</h3>
@@ -132,7 +135,7 @@ export function createOutputView(ctx) {
       ${plot.notes.length ? `<ul class="uncovered">${plot.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       ${files}
       <details><summary>JLCPCB への注文</summary>
-        <ol class="howto"><li>上の「ZIP」で保存</li><li>JLCPCB の見積もりページ（jlcpcb.com）で「Add gerber file」から ZIP をアップロード</li><li>表示された基板の画像と寸法を確認し、下の一覧のとおりに注文フォームを選ぶ${nL >= 4 ? '（4・6層は内層の順序 G1→L2… の確認を求められることがあります）' : ''}</li></ol>
+        <ol class="howto"><li>上の「JLCPCB 用に保存」で、Gerber の ZIP・BOM・CPL を端末の「ダウンロード」に保存（名前は英数字だけ）</li><li>続けて出る「JLCPCB を開く」で見積もりページへ。「Add gerber file」から ZIP をアップロード</li><li>表示された基板の画像と寸法を確認し、下の一覧のとおりに注文フォームを選ぶ${nL >= 4 ? '（4・6層は内層の順序 G1→L2… の確認を求められることがあります）' : ''}</li></ol>
         <pre class="order-sheet">${esc(sheet.text)}</pre><button class="btn small-btn" data-copy-sheet>一覧をコピー</button>
         <p class="note">部品実装（PCBA）を頼むときは、上の「部品実装」で BOM・CPL を書き出し、注文画面の「PCB Assembly」で BOM と CPL をアップロードします。</p>
       </details>
@@ -145,6 +148,7 @@ export function createOutputView(ctx) {
     ctx.root.querySelector('[data-3d]').onclick = () => ctx.open3d();
     ctx.root.querySelector('[data-copy-sheet]').onclick = async () => { try { await navigator.clipboard.writeText(sheet.text); ctx.toast('コピーしました'); } catch { ctx.toast('コピーできませんでした', true); } };
     ctx.root.querySelector('[data-export]').onclick = () => exportZip();
+    ctx.root.querySelector('[data-jlc]').onclick = () => exportJlc();
     ctx.root.querySelector('[data-drc]')?.addEventListener('click', () => { ctx.runDrc(); render(); });
   }
 
@@ -410,8 +414,8 @@ export function createOutputView(ctx) {
     });
   }
 
-  async function exportAssembly(kind) {
-    const p = ctx.getProject();
+  /** 実装できない部品があれば確かめる。続けるなら BOM・CPL の元、やめるなら null */
+  async function assemblyChecked() {
     const a = assembly();
     if (!a.cpl.length) { ctx.toast('PCB に部品がありません', true); return null; }
     const errs = a.problems.filter((x) => x.level === 'error');
@@ -420,18 +424,22 @@ export function createOutputView(ctx) {
         [{ label: 'やめる', value: '' }, { label: 'それでも書き出す', value: 'ok', cls: 'danger' }]);
       if (ok !== 'ok') return null;
     }
-    const base = String(p.name).replace(/[\\/:*?"<>|\s]+/g, '_') || 'board';
-    const name = `${base}-${kind === 'bom' ? 'BOM' : 'CPL'}.csv`;
-    const text = kind === 'bom' ? bomCsv(a) : cplCsv(a);
-    await ctx.download(name, text, 'text/csv');
-    ctx.toast(`${name} を書き出しました`);
+    return a;
+  }
+  const assemblyFile = (kind, a) => { const p = ctx.getProject(); return { name: `${fabFileBase(p.name, p.id)}-${kind === 'bom' ? 'BOM' : 'CPL'}.csv`, text: kind === 'bom' ? bomCsv(a) : cplCsv(a), type: 'text/csv' }; };
+
+  async function exportAssembly(kind) {
+    const a = await assemblyChecked();
+    if (!a) return null;
+    const { name, text, type } = assemblyFile(kind, a);
+    await ctx.save([{ name, data: text, type }]);
     return { name, text };
   }
 
-  async function exportZip() {
+  /** 書き出す直前の状態で DRC をやり直し、Gerber の ZIP を作る。やめるなら null */
+  async function gerberChecked() {
     const p = ctx.getProject(), pcb = ctx.getPcb();
     if (!pcb.footprints.length) { ctx.toast('PCB に部品がありません', true); return null; }
-    // 書き出す直前の状態で DRC をやり直す
     const r = ctx.runDrc();
     if (r.summary.errors) {
       const list = r.issues.filter((i) => i.level === 'error').slice(0, 6).map((i) => `<li>${esc(i.message)}</li>`).join('');
@@ -440,16 +448,37 @@ export function createOutputView(ctx) {
       if (ok !== 'ok') return null;
     }
     memo.key = null;
-    const plot = getPlot();
-    const files = gerberFiles(plot, { project: p.name, version: ctx.version });
-    const zip = makeZip(files);
-    const name = `${String(p.name).replace(/[\\/:*?"<>|\s]+/g, '_') || 'board'}-gerber.zip`;
-    await ctx.download(name, zip, 'application/zip');
-    st.last = { files, size: zip.length, at: Date.now() };
-    render();
-    ctx.toast(`${name} を書き出しました（${files.length} ファイル）`);
-    return { files, zip };
+    const base = fabFileBase(p.name, p.id);
+    const files = gerberFiles(getPlot(), { project: base, version: ctx.version });
+    return { files, zip: makeZip(files), name: `${base}-gerber.zip` };
   }
 
-  return { render, exportZip, exportAssembly, exportKicad, openKicanvas, getPlot, setTab(t) { st.tab = t; render(); } };
+  async function exportZip() {
+    const g = await gerberChecked();
+    if (!g) return null;
+    await ctx.save([{ name: g.name, data: g.zip, type: 'application/zip' }]);
+    st.last = { files: g.files, size: g.zip.length, at: Date.now() };
+    render();
+    return { files: g.files, zip: g.zip };
+  }
+
+  /** JLCPCB に渡す 3 つ（Gerber の ZIP・BOM・CPL）を 1 度に保存し、注文のページを開けるようにする */
+  async function exportJlc() {
+    const g = await gerberChecked();
+    if (!g) return null;
+    const a = await assemblyChecked();
+    if (!a) return null;
+    const list = [{ name: g.name, data: g.zip, type: 'application/zip' }, ...['bom', 'cpl'].map((k) => { const f = assemblyFile(k, a); return { name: f.name, data: f.text, type: f.type }; })];
+    const r = await ctx.save(list, { quiet: true });
+    st.last = { files: g.files, size: g.zip.length, at: Date.now() };
+    render();
+    if (r?.saved) {
+      const n = r.names, go = await ctx.ask('JLCPCB 用の 3 つを保存しました', `<p>${esc(r.where)}に入っています。</p><ol class="howto"><li>「Add gerber file」で <b>${esc(n[0])}</b></li><li>PCB Assembly を選んで進み、BOM に <b>${esc(n[1])}</b></li><li>CPL に <b>${esc(n[2])}</b></li></ol>`,
+        [{ label: '閉じる', value: '' }, { label: 'JLCPCB を開く', value: 'ok', cls: 'primary' }]);
+      if (go === 'ok') window.open(JLC_QUOTE_URL, '_blank', 'noopener');
+    }
+    return { names: list.map((f) => f.name), saved: r };
+  }
+
+  return { render, exportZip, exportJlc, exportAssembly, exportKicad, openKicanvas, getPlot, setTab(t) { st.tab = t; render(); } };
 }

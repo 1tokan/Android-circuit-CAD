@@ -33,7 +33,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.30.0';
+const APP_VERSION = '0.31.0';
 
 const state = {
   project: null,
@@ -316,6 +316,47 @@ async function download(name, text, type = 'text/plain') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/**
+ * 製造データの保存（[{ name, data, type }]）。Android アプリ版は端末の「ダウンロード」へ直接書く（Android 11 以降は許可が要らない）。
+ * 書けないときは、まとめて共有シートを開く。同じ名前のファイルは新しい内容で上書きする
+ * @returns {{ saved, names, where }}  names = 実際の名前（前のアプリが作ったファイルは上書きできないので、日時を付けて保存する）
+ */
+async function save(list, { quiet = false } = {}) {
+  if (!NATIVE) {
+    for (const [i, f] of list.entries()) { if (i) await new Promise((r) => setTimeout(r, 400)); await download(f.name, f.data, f.type); }
+    const names = list.map((f) => f.name);
+    if (!quiet) toast(`${names.join('・')} を書き出しました`);
+    return { saved: true, names, where: 'ブラウザのダウンロード先' };
+  }
+  const { Filesystem, Share } = globalThis.Capacitor.Plugins;
+  const write = (path, data, directory) => Filesystem.writeFile(data instanceof Uint8Array ? { path, data: toBase64(data), directory } : { path, data, directory, encoding: 'utf8' });
+  const names = [];
+  try {
+    for (const f of list) {
+      let name = f.name;
+      try { await write(`Download/${name}`, f.data, 'EXTERNAL_STORAGE'); } catch {
+        const d = new Date(), z = (v) => String(v).padStart(2, '0');
+        name = f.name.replace(/(\.[a-z]+)$/, `-${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}$1`);
+        await write(`Download/${name}`, f.data, 'EXTERNAL_STORAGE');
+      }
+      names.push(name);
+      alog('io', `「ダウンロード」に保存 ${name}（${f.data.length} ${f.data instanceof Uint8Array ? 'バイト' : '文字'}）`);
+    }
+    if (!quiet) toast(`${names.join('・')} を「ダウンロード」に保存しました`);
+    return { saved: true, names, where: '端末の「ダウンロード」' };
+  } catch (e) {
+    logError(e, '「ダウンロード」への保存（共有シートに切り替え）');
+    try {
+      const files = [];
+      for (const f of list) files.push((await write(f.name, f.data, 'CACHE')).uri);
+      await Share.share({ title: list[0].name, files, dialogTitle: '保存・共有' });
+    } catch (e2) {
+      if (!/cancel/i.test(String(e2?.message))) { logError(e2, '書き出し'); toast('書き出せませんでした: ' + (e2?.message || e2), true); }
+    }
+    return { saved: false, names: list.map((f) => f.name) };
+  }
 }
 
 // ---------------- ネットリスト ----------------
@@ -964,7 +1005,7 @@ async function boot() {
     getProject: () => state.project,
     getPcb: () => ensurePcb(state.project),
     version: APP_VERSION,
-    toast, ask, download, fmtTime,
+    toast, ask, download, save, fmtTime,
     log: (kind, msg, data) => alog(kind, msg, data),
     runDrc: () => state.checkView.run('drc', { quiet: true }),
     editPcb: (fn, label) => editPcb(fn, label),

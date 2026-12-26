@@ -265,19 +265,39 @@ await step('Android の戻るボタン: ドロワーを閉じる → 回路図�
   return { retried: r1 + r2, idleMs, anrClosed, refocused };
 });
 
-await step('Gerber ZIP を書き出す（Filesystem に保存して共有画面を開く）', async () => {
+await step('JLCPCB 用の 3 つを端末の「ダウンロード」に、英数字の名前で保存する', async () => {
+  await tapSelector('#ws-nav button[data-ws="output"]');
+  await sleep(800);
+  adb('shell', 'rm', '-f', '/sdcard/Download/*-gerber.zip', '/sdcard/Download/*-BOM.csv', '/sdcard/Download/*-CPL.csv');
+  evaluate('window.pocketEDA.state.outputView.exportJlc().then((r) => { window.__jlc = r; })').catch(() => {});
+  // DRC・部品の確認が出たら「それでも書き出す」、保存できたら案内が出る
+  let title = '';
+  for (let i = 0; i < 60; i++) {
+    await sleep(500);
+    title = await evaluate("document.querySelector('#dialog').open ? document.querySelector('#dialog-title').textContent : ''");
+    if (/保存しました/.test(title)) break;
+    if (title) await tapSelector('#dialog button[value="ok"]');
+  }
+  if (!/保存しました/.test(title)) throw new Error('保存の案内が出ない: ' + title + ' / ' + topActivity().trim());
+  await shot('05-jlc');
+  await tapSelector('#dialog button[value=""]');
+  const ls = adb('shell', 'ls', '-l', '/sdcard/Download').split('\n').filter((l) => /-(gerber\.zip|BOM\.csv|CPL\.csv)\s*$/.test(l)).map((l) => l.trim().split(/\s+/));
+  const names = ls.map((l) => l.at(-1));
+  if (names.length !== 3 || names.some((n) => !/^[A-Za-z0-9_.-]+$/.test(n)) || ls.some((l) => !(Number(l[4]) > 20))) throw new Error('「ダウンロード」の中身が違う: ' + JSON.stringify(ls));
+  return names;
+});
+
+await step('KiCad の ZIP を書き出す（Filesystem に保存して共有画面を開く）', async () => {
   await tapSelector('#ws-nav button[data-ws="output"]');
   await sleep(800);
   await shot('04-output');
-  // DRC エラー（未配線）の確認ダイアログが出るので「それでも書き出す」
-  evaluate('window.pocketEDA.state.outputView.exportZip()').catch(() => {});
+  evaluate('window.pocketEDA.state.outputView.exportKicad()').catch(() => {});
   await sleep(1500);
-  if (await evaluate("document.querySelector('#dialog').open")) await tapSelector('#dialog button[value="ok"]');
   await sleep(3000);
   adb('exec-out', 'screencap', '-p'); // 共有シートが出ているはず
   fs.writeFileSync(`${OUT}/05-share.png`, execFileSync('adb', ['exec-out', 'screencap', '-p']));
   const files = await evaluate(`Capacitor.Plugins.Filesystem.readdir({ path: '', directory: 'CACHE' }).then((r) => r.files.map((f) => ({ name: f.name, size: f.size })))`);
-  const zip = files.find((f) => /-gerber\.zip$/.test(f.name));
+  const zip = files.find((f) => /-kicad\.zip$/.test(f.name));
   if (!zip || zip.size < 1000) throw new Error('ZIP が書かれていない: ' + JSON.stringify(files));
   // 共有シートを閉じて、アプリが前面に戻るのを確かめる
   clearSystemDialogs();

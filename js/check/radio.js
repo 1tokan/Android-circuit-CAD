@@ -6,8 +6,9 @@
 import { padPoint } from '../core/geom2d.js';
 import { toMm } from '../pcb/model.js';
 import { fpToBoard, padLayers } from '../pcb/model.js';
+import { cachedFills, pointInPolyWithHoles } from '../pcb/zonefill.js';
 import { PROFILES, WORST, kindOf } from '../sim/noise.js';
-import { drcHash } from './drc.js';
+import { drcHash, drcRules } from './drc.js';
 import { parseValue, railVoltage } from './signal.js';
 
 const E0 = 8.854e-15; // F/mm
@@ -112,18 +113,39 @@ function bitsOf(pcb, nets, H, step) {
   return out;
 }
 
-/** 2 組のネットの間の容量（F）と、いちばん効いている所（mm） */
+const CELL = 0.25; // GND があるかを覚えておくマス（mm）
+const covers = new WeakMap(); // ベタの塗り → 覚えたもの
+/** 点の真上・真下の層に GND のベタが塗られているか: (層, x, y) → true/false */
+function gndCover(p, pcb) {
+  const { fills } = cachedFills(pcb, drcRules(p));
+  let c = covers.get(fills);
+  if (!c) { c = { memo: new Map(), polys: new Map() }; for (const z of pcb.zones) if (/GND/i.test(z.net || '')) c.polys.set(z.layer, [...(c.polys.get(z.layer) || []), ...(fills.get(z.id)?.polygons || [])]); covers.set(fills, c); }
+  return (layer, x, y) => {
+    const list = c.polys.get(layer); if (!list) return false;
+    const i = Math.floor(x / CELL), j = Math.floor(y / CELL), k = `${layer}:${i}:${j}`;
+    if (!c.memo.has(k)) c.memo.set(k, list.some((q) => pointInPolyWithHoles({ x: (i + 0.5) * CELL, y: (j + 0.5) * CELL }, q)));
+    return c.memo.get(k);
+  };
+}
+
+/**
+ * 2 組のネットの間の容量（F）と、いちばん効いている所（mm）。
+ * 基準面は、信号の線が無い GND の層（全面にあるとみなす）と、線の各点の真上・真下に実際に塗られている GND
+ * （裏面や内層の、配線の間を埋めた GND）のうち近い方。2 つの線の基準面が違うときは、よく効く方で見る。
+ * 同じ層の GND は数えない（大きめの見積もり）。全面の層にあるアンテナのまわりなどの抜けは、小さいとみて数えない
+ */
 export function mutualC(p, pcb, netsA, netsB, step = 0.25) {
   const H = layerHeights(p, pcb), A = bitsOf(pcb, netsA, H, step), B = bitsOf(pcb, netsB, H, step), er = 4.4;
-  const ref = (l) => (H.planes.length ? H.planes.reduce((a, q) => (Math.abs(H.z.get(q) - H.z.get(l)) < Math.abs(H.z.get(a) - H.z.get(l)) ? q : a)) : null);
+  const gnd = gndCover(p, pcb);
+  for (const b of [...A, ...B]) { b.gnd = H.names.filter((l) => l !== b.layer && (H.planes.includes(l) || gnd(l, b.x, b.y))); b.ref = b.gnd.reduce((a, q) => (a === null || Math.abs(H.z.get(q) - H.z.get(b.layer)) < Math.abs(H.z.get(a) - H.z.get(b.layer)) ? q : a), null); }
   const outer = (l) => l === 'F.Cu' || l === 'B.Cu', eps = (l) => (outer(l) ? (er + 1) / 2 : er);
-  const c1 = (b) => { const r = ref(b.layer), h = r ? Math.abs(H.z.get(b.layer) - H.z.get(r)) : 10; return (2 * Math.PI * E0 * eps(b.layer)) / Math.log(Math.max(1.5, (5.98 * h) / (0.8 * b.w + 0.035))); };
+  const c1 = (b) => { const r = b.ref, h = r ? Math.abs(H.z.get(b.layer) - H.z.get(r)) : 10; return (2 * Math.PI * E0 * eps(b.layer)) / Math.log(Math.max(1.5, (5.98 * h) / (0.8 * b.w + 0.035))); };
   let C = 0, top = 0, at = null;
   for (const b of B) {
-    let s = 0; const cb = c1(b) * b.len, zb = H.z.get(b.layer), rb = ref(b.layer), pz = rb ? H.z.get(rb) : zb + 10;
+    let s = 0; const cb = c1(b) * b.len, zb = H.z.get(b.layer), pz = b.ref ? H.z.get(b.ref) : zb + 10;
     for (const a of A) {
-      const za = H.z.get(a.layer); if (H.planes.some((q) => (H.z.get(q) - za) * (H.z.get(q) - zb) < 0)) continue; // 間に GND の面がある
-      const d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2, near = Math.hypot((a.w + b.w) / 4, 0.05), r = Math.sqrt(d2 + (za - zb) ** 2 + near * near * 0.25), im = Math.sqrt(d2 + (za + zb - 2 * pz) ** 2);
+      const za = H.z.get(a.layer); if (b.gnd.some((q) => (H.z.get(q) - za) * (H.z.get(q) - zb) < 0 && a.gnd.includes(q))) continue; // 両方の間に GND がある
+      const d2 = (a.x - b.x) ** 2 + (a.y - b.y) ** 2, near = Math.hypot((a.w + b.w) / 4, 0.05), r = Math.sqrt(d2 + (za - zb) ** 2 + near * near * 0.25), pa = a.ref ? H.z.get(a.ref) : pz, im = Math.sqrt(d2 + Math.min(Math.abs(za + zb - 2 * pz), Math.abs(za + zb - 2 * pa)) ** 2);
       if (im > r) s += (c1(a) * a.len * (1 / r - 1 / im)) / (4 * Math.PI * E0 * Math.sqrt(eps(a.layer) * eps(b.layer)));
     }
     s *= cb; C += s; if (s > top) { top = s; at = { x: b.x, y: b.y }; }
@@ -211,7 +233,7 @@ export function runRadio(p, pcb) {
   const worst = (k) => Math.max(0, ...k), bad = issues.some((i) => i.rule === 'rf_audio');
   const verdict = { toAudio: bad ? 'warning' : 'ok', toAudioV: worst(toAudio.map((a) => a.v)), toRadio: bands.filter((b) => b.rows.some((r) => r.v >= b.sens)).map((b) => b.name) };
   if (!laid) add('info', 'rf', 'PCB の配線が無いので、乗る量は計算していません（周波数の重なりだけ）');
-  else if (!mutualC(p, pcb, [], []).planes.length) add('info', 'rf', '信号の線が無い GND の面が無いので、結合は大きめに見積もっています');
+  else if (!pcb.zones.some((z) => /GND/i.test(z.net || ''))) add('info', 'rf', 'GND のベタが無いので、結合は大きめに見積もっています');
   for (const c of checked) c.count = issues.filter((i) => i.level !== 'info' && i.rule === c.id).length;
   return done({ bands, stations, toAudio, verdict, laid, ic: ic.ref });
 }
@@ -220,5 +242,6 @@ export const UNCHECKED = [
   '電波として空中を回り込む分（基板・USB やイヤホンのケーブル・スマホ本体からの放射）。実物ではこちらが大きいことが多い',
   'ESP32 などの IC・モジュールの中のクロックの強さ、電源を通って伝わる分',
   '放送局・スマホの Wi-Fi などの強い電波が、イヤホンの線から音の回路に入る分',
+  '基準の GND の面の抜け（アンテナの端子のまわりなど。面が続いているとみなす）、同じ層の GND が間に入る効果',
   'アンテナの線のインピーダンス（FM 75Ω・短波 1kΩ・AM は同調した 300µH・Q50 と仮定）、長波・短波の感度（AM と同じと仮定）、クロックの立ち上がり 3ns、DAC の出口 100Ω の仮定（乗る量は桁の見当）',
 ];

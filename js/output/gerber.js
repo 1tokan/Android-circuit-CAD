@@ -3,6 +3,7 @@
 // 単位 mm、座標形式 4.6（%FSLAX46Y46*%）。Y は基板座標（下向き）を反転して上向きにする。
 
 import { layerDefs } from './plot.js';
+import { fabFileBase } from '../core/util.js';
 
 /** 小数（末尾の0を省く。-0 は 0） */
 const dec = (v, n) => { const r = Math.round(v * 10 ** n) / 10 ** n; if (r === 0) return '0'; const s = r.toFixed(n); return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s; };
@@ -161,7 +162,7 @@ export function writeExcellon(holes, plated, meta, layers = 2) {
 
 /** 全ファイル（名前 → 内容） */
 export function gerberFiles(plot, { project = 'board', version = '0', date = new Date().toISOString() } = {}) {
-  const base = String(project).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) || 'board';
+  const base = fabFileBase(project);
   const meta = { version, date: isoLocal(date), project };
   const files = [];
   for (const l of plot.layerDefs || layerDefs(plot.layerCount || 2)) {

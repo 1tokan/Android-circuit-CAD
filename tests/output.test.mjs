@@ -213,3 +213,9 @@ test('DRC はベタの塗りつぶし結果を独立に検算する（壊れた�
   assert.ok(r.issues.some((i) => i.rule === 'zone_fill' && i.level === 'error'), '間隔不足・埋まりを検出');
   f.polygons.pop();
 });
+
+test('製造データのファイル名は英数字だけ（全角の名前では JLCPCB に渡せないため）', async () => {
+  const { fabFileBase } = await import('../js/core/util.js');
+  assert.deepEqual(['mini USB DAC（サンプル）', 'ＡＢＣ　１２', '../x', 'ラジオ', ''].map((n) => fabFileBase(n, 'prj_372ed528-cc')), ['mini_USB_DAC', 'ABC_12', 'x', 'board-372ed5', 'board-372ed5']);
+  assert.equal(fabFileBase('a'.repeat(80)).length, 50);
+});
