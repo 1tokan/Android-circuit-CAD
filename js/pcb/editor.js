@@ -16,6 +16,7 @@ import { cachedFills } from './zonefill.js';
 import { netWidthFor, currentSettings } from '../check/current.js';
 import { renderPcb } from './render.js';
 import { esc } from '../core/util.js';
+import { iconBtn } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
 export const PCB_MODE_TOOLS = ['select', 'route', 'via', 'zone', 'outline', 'text'];
@@ -94,39 +95,39 @@ export function createPcbEditor(ctx) {
 
   function renderCtxBar() {
     const bar = $('#ctxbar');
-    const chip = (act, label, on = false) => `<button type="button" class="chip${on ? ' on' : ''}" data-pctx="${act}">${esc(label)}</button>`;
+    const chip = (act, ic, label, on = false, text = '') => iconBtn(`data-pctx="${act}"`, ic, label, { cls: `chip${on ? ' on' : ''}`, text });
     if (!copperLayers(pcb()).includes(st.layer)) st.layer = 'F.Cu'; // 層数を減らしたとき
-    const layerChip = chip('layer', `層: ${layerName(st.layer)}`, st.layer !== 'F.Cu');
+    const layerChip = chip('layer', 'layers', `層: ${layerName(st.layer)}`, st.layer !== 'F.Cu', layerName(st.layer));
     const info = `<span class="chip-info">${esc(boardSizeText(pcb()))}・未配線 <b>${st.conn?.unrouted ?? 0}</b>${st.conn?.shorts.length ? ` ・<span class="err">短絡 ${st.conn.shorts.length}</span>` : ''}</span>`;
     const c = [];
     if (st.tool === 'select') {
-      if (!pcb().footprints.length) c.push(chip('import', 'ネットリストを読み込む', true));
-      else c.push(chip('import', 'ネットリスト再読込'));
+      if (!pcb().footprints.length) c.push(chip('import', 'sync', 'ネットリストを読み込む', true, 'ネットリストを読み込む'));
+      else c.push(chip('import', 'sync', 'ネットリスト再読込'));
       const br = boardRect(pcb());
       const outside = pcb().footprints.filter((f) => { const b = fpBox(f); return b.x1 < br.x0 || b.x0 > br.x1 || b.y1 < br.y0 || b.y0 > br.y1; }).length;
-      if (outside) c.push(chip('arrange', `基板内に並べる（${outside}）`, true));
-      if (!outside && st.conn?.unrouted) c.push(chip('autoroute', `自動配線（${st.conn.unrouted}）`, true));
+      if (outside) c.push(chip('arrange', 'arrange', `基板内に並べる（${outside}）`, true, `並べる ${outside}`));
+      if (!outside && st.conn?.unrouted) c.push(chip('autoroute', 'route', `自動配線（${st.conn.unrouted}）`, true, `自動配線 ${st.conn.unrouted}`));
       const refBad = outside ? 0 : refdesConflicts(pcb());
-      if (refBad) c.push(chip('refdes', `部品番号の位置を整える（${refBad}）`));
-      if (!outside && !st.conn?.unrouted && pcb().zones.some((z) => z.net === 'GND' && (z.layer === 'F.Cu' || z.layer === 'B.Cu'))) c.push(chip('stitch', 'GND のつなぎビア'));
+      if (refBad) c.push(chip('refdes', 'number', `部品番号の位置を整える（${refBad}）`, false, `番号 ${refBad}`));
+      if (!outside && !st.conn?.unrouted && pcb().zones.some((z) => z.net === 'GND' && (z.layer === 'F.Cu' || z.layer === 'B.Cu'))) c.push(chip('stitch', 'via', 'GND のつなぎビア', false, 'GND'));
       const closeVias = outside ? 0 : closeViaPairs(pcb(), drcRules(ctx.getProject())).length;
-      if (closeVias) c.push(chip('viamerge', `近すぎるビアをまとめる（${closeVias}）`, true));
+      if (closeVias) c.push(chip('viamerge', 'via', `近すぎるビアをまとめる（${closeVias}）`, true, `まとめる ${closeVias}`));
       // サーマルのスポークが足りないパッド（KiCad の starved thermal）。ふさいでいる配線を引き直す
       const starved = outside || st.conn?.unrouted || !pcb().zones.length ? 0 : starvedPads(pcb(), drcRules(ctx.getProject()), cachedFills(pcb(), drcRules(ctx.getProject()), { allowStale: true }).fills).length;
-      if (starved) c.push(chip('thermalfix', `スポーク不足を直す（${starved}）`, true));
-      c.push(chip('multi', st.multi ? '複数選択 ON' : '複数選択', st.multi), layerChip);
-      if (st.sel.size) c.push(chip('props', '属性'), chip('rotate', '回転'), chip('flip', '裏返す'), chip('delete', '削除'), chip('clear', '解除'));
+      if (starved) c.push(chip('thermalfix', 'alert', `スポーク不足を直す（${starved}）`, true, `スポーク ${starved}`));
+      c.push(chip('multi', 'multi', st.multi ? '複数選択 ON' : '複数選択', st.multi), layerChip);
+      if (st.sel.size) c.push(chip('props', 'edit', '属性'), chip('flip', 'flip', '裏返す'), chip('clear', 'close', '選択を解除')); // 回転・削除は下のツール
       c.push(info);
     } else if (st.tool === 'route') {
-      c.push(layerChip, chip('width', `幅 ${toMm(S().trackWidth)}mm`), chip('angle', { 45: '45°', 90: '90°', free: '自由' }[S().angleMode]), chip('posture', st.diagonalFirst ? '斜め→直線' : '直線→斜め'));
-      if (st.route.pts.length) c.push(chip('via', 'ビアで層移動'), chip('finish', '配線を終了'));
+      c.push(layerChip, chip('width', 'width', '配線の幅', false, `${toMm(S().trackWidth)}mm`), chip('angle', 'angle', '曲げる角度', false, { 45: '45°', 90: '90°', free: '自由' }[S().angleMode]), chip('posture', st.diagonalFirst ? 'diag' : 'straight', st.diagonalFirst ? '斜め→直線' : '直線→斜め'));
+      if (st.route.pts.length) c.push(chip('via', 'via', 'ビアで層移動'), chip('finish', 'done', '配線を終了', true));
       c.push(`<span class="chip-info hint">${st.route.pts.length ? `${esc(st.route.net || 'ネットなし')}: 次の点をタップ` : 'パッド・配線端・ビアをタップして開始'}</span>`, info);
     } else if (st.tool === 'via') {
       c.push(`<span class="chip-info hint">タップした位置にビア（外径${toMm(S().viaDiameter)}/穴${toMm(S().viaDrill)}mm）</span>`, info);
     } else if (st.tool === 'zone') {
       c.push(layerChip, `<span class="chip-info hint">基板をタップしてベタ（塗りつぶし）を作成</span>`);
     } else if (st.tool === 'outline') {
-      c.push(chip('size', `基板サイズ ${boardSizeText(pcb())}`), chip('hole', st.holeMode ? '取付穴: タップで配置' : '取付穴を追加', st.holeMode), chip('cornerholes', '四隅に取付穴'));
+      c.push(chip('size', 'size', '基板サイズ', false, boardSizeText(pcb())), chip('hole', 'via', '取付穴を追加', st.holeMode, st.holeMode ? 'タップで配置' : '取付穴'), chip('cornerholes', 'corners', '四隅に取付穴'));
     } else if (st.tool === 'text') {
       c.push(layerChip, `<span class="chip-info hint">タップした位置にシルク文字（${st.layer === 'F.Cu' ? '表' : '裏'}）</span>`);
     }
@@ -173,7 +174,7 @@ export function createPcbEditor(ctx) {
       case 'multi': st.multi = !st.multi; break;
       case 'layer': st.layer = nextLayer(); break;
       case 'props': await editProps(); break;
-      case 'rotate': case 'flip': case 'delete': action(a); return;
+      case 'flip': action(a); return;
       case 'clear': setSel(new Set(), false); break;
       case 'width': await pickWidth(); break;
       case 'angle': edit((p) => { p.settings.angleMode = { 45: '90', 90: 'free', free: '45' }[p.settings.angleMode]; }, '配線角度'); break;

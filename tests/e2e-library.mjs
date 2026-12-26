@@ -14,15 +14,14 @@ const toScreen = (x, y) => page.evaluate(([x, y]) => {
 }, [x, y]);
 const tapWorld = async (x, y) => { const p = await toScreen(x, y); await page.touchscreen.tap(p.x, p.y); await page.waitForTimeout(60); };
 const sheet = () => page.evaluate(() => window.pocketEDA.state.project.schematic.sheets[0]);
-const tool = (id) => page.locator(`#toolbar .tool[data-tool="${id}"]`).click();
+const tool = (id) => page.locator(`#toolbar .tool[data-tool="${id}"], #parts-view [data-pv="${id}"]`).click();
 
 await step('部品タブ: 内蔵部品が一覧に出て「未実装」表示がない', async () => {
   await ws('parts');
   assert.ok(await page.locator('#parts-view').isVisible());
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   assert.ok(await page.locator('#pv-list .pv-item').count() >= 20);
   assert.match(await page.locator('#pv-count').textContent(), /内蔵25/);
-  assert.equal(await page.locator('#toolbar .tool:not([disabled])').count(), 4);
+  assert.equal(await page.locator('#parts-view [data-pv]').count(), 3);
 });
 
 await step('検索: 値の表記ゆれ（0.1uF = 100nF）とLCSC品番', async () => {

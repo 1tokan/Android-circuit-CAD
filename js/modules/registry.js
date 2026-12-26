@@ -30,7 +30,7 @@ export const WORKSPACES = [
   { id: 'sim',       label: 'シミュ', icon: 'sim', modules: ['sim'] },
 ];
 
-// 各作業領域の下部ツール
+// キャンバスの画面（回路図・PCB）の下部ツール。ほかの画面のボタンは、それぞれの画面の中にある
 export const TOOLS = {
   schematic: [
     { id: 'select', label: '選択', icon: 'M5 3l12 8-5 1 3 6-2 1-3-6-4 4z' },
@@ -52,36 +52,4 @@ export const TOOLS = {
     { id: 'rotate', label: '回転', icon: 'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5', action: true },
     { id: 'delete', label: '削除', icon: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', action: true },
   ],
-  parts: [
-    { id: 'search', label: '検索', icon: 'M10 4a6 6 0 1 0 0 12a6 6 0 0 0 0-12zM15 15l5 5' },
-    { id: 'import', label: '取込', icon: 'M12 4v11M7 10l5 5 5-5M5 20h14' },
-    { id: 'add', label: '登録', icon: 'M12 5v14M5 12h14' },
-    { id: 'export', label: '書出', icon: 'M12 15V4M7 9l5-5 5 5M5 20h14' },
-  ],
-  check: [
-    { id: 'erc', label: 'ERC実行', icon: 'M4 12h4l2-5 4 10 2-5h4' },
-    { id: 'drc', label: 'DRC実行', icon: 'M4 4h16v16H4zM8 8h3v3H8zM13 13h3v3h-3zM11 9.5h4v3.5' },
-    { id: 'sig', label: '信号経路', icon: 'M3 12h4l3-6 4 12 3-6h4M19 9l3 3-3 3' },
-    { id: 'rules', label: 'ルール', icon: 'M5 6h14M5 12h14M5 18h14M9 4v4M15 10v4M8 16v4' },
-  ],
-  sim: [
-    { id: 'run', label: '実行', icon: 'M7 4l12 8-12 8z' },
-    { id: 'source', label: '信号源', icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM6 12c2-5 4-5 6 0s4 5 6 0' },
-    { id: 'spice', label: 'SPICE', icon: 'M12 15V4M7 9l5-5 5 5M5 20h14' },
-  ],
-  output: [
-    { id: 'gerber', label: 'Gerber書出', module: 'gerber', icon: 'M12 4v11M7 10l5 5 5-5M5 20h14' },
-    { id: 'bom', label: 'BOM', module: 'bomcpl', icon: 'M5 5h14v14H5zM5 10h14M5 15h14M10 5v14' },
-    { id: 'cpl', label: 'CPL', module: 'bomcpl', icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z' },
-    { id: 'kicad', label: 'KiCad', module: 'kicad', icon: 'M5 4h10l4 4v12H5zM9 12h6M9 16h6' },
-  ],
 };
-
-export function moduleById(id) { return MODULES.find((m) => m.id === id); }
-
-export function workspaceStatus(ws) {
-  const st = ws.modules.map((id) => moduleById(id).status);
-  if (st.every((s) => s === 'ready')) return 'ready';
-  if (st.some((s) => s !== 'planned')) return 'partial';
-  return 'planned';
-}

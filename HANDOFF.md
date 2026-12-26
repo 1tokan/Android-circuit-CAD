@@ -1,10 +1,10 @@
-# HANDOFF — Pocket EDA（2026-12-25、0.25.0）
+# HANDOFF — Pocket EDA（2026-12-26、0.26.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- main = 0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
+- main = 0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
 - 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）
 - 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 294 件・ngspice との照合が成功
 - 動く: 回路図 → PCB → 自動配線 → ERC/DRC → Gerber/BOM/CPL、KiCad 書き出し、Claude での回路設計、3D、在庫確認、信号経路・基板どうしの接続の審査
@@ -31,6 +31,7 @@
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm
 
 ## 環境の注意
+- E2E はサーバー無しで `SERVE=route node tests/e2e-xxx.mjs`
 - jlcsearch はシェルから届かない。`gh pr`・`gh issue` は不可（`gh api repos/…` を使う）
 - 実機テストは API 34 が不安定。ship.sh が 1 回だけ再実行する
 - LTspice との照合: `node tests/tools/sim-ngspice-lt.mjs`、`node tests/tools/asc-verify.mjs <フォルダ>`（組は github の nunobrum/spicelib の examples/testfiles）。LTspice の実物の波形とは比べていない

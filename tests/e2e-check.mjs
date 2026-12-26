@@ -4,7 +4,7 @@ import { openApp, OUT } from './e2e-lib.mjs';
 import assert from 'node:assert/strict';
 
 const { page, errors, step, ws, finish } = await openApp({ timeout: 6000 });
-const tool = (id) => page.locator(`#toolbar .tool[data-tool="${id}"]`).click();
+const tool = (id) => page.locator(id === 'rules' ? '#check-view [data-rules]' : `#check-view [data-run="${id}"]`).click();
 const checks = () => page.evaluate(() => window.pocketEDA.state.project.checks);
 
 // テストA（R1-D1 間の配線を1本わざと欠く）
@@ -27,11 +27,11 @@ await page.evaluate(async () => {
   }, 'setup');
 });
 
-await step('検査タブ: 「未実装」表示なし・4ツール有効・未実行表示', async () => {
+await step('検査タブ: 「未実装」表示なし・4 つの検査・未実行表示', async () => {
   await ws('check');
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   assert.ok(await page.locator('#check-view').isVisible());
-  assert.equal(await page.locator('#toolbar .tool:not([disabled])').count(), 4);
+  assert.equal(await page.locator('#check-view [data-run]').count(), 4);
+  assert.ok(!(await page.locator('#toolbar').isVisible()), '下のツールは回路図・PCB だけ');
   assert.equal(await page.locator('#check-view .badge.planned').count(), 4, 'ERC/DRC/信号経路/基板どうしの接続とも未実行');
   assert.doesNotMatch(await page.locator('#check-view').textContent(), /エラーなし/, '未実行を検査済みと表示しない');
 });
@@ -176,7 +176,7 @@ await step('ログ: DRC の結果と操作が記録され、画面で見られ�
   await page.locator('#btn-menu').click();
   await page.locator('#menu [data-act="log"]').click();
   const t = await page.locator('#dialog .log-view').textContent();
-  assert.match(t, /起動 0\.25\.0/);
+  assert.match(t, /起動 0\.26\.0/);
   assert.match(t, /DRC: エラー/);
   assert.match(t, /エラーの種類: /);
   await page.screenshot({ path: `${OUT}/check-log.png` });

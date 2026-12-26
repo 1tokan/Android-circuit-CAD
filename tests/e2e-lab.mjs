@@ -96,7 +96,7 @@ await step('開いている回路図を評価: 絵に電圧の色が付き、直
     await window.pocketEDA.applyAiSpec(rc.spec(labParams(rc)).circuit, 'new');
   });
   await ws('sim');
-  await page.click('#sim-view [data-act="own"]');
+  await page.click('#sim-view [data-act="lab"]'); await page.click('#lab-view [data-own="open"]');
   await ready();
   await page.waitForSelector('.lab-verdict.bad');
   assert.equal(await page.locator('[data-cfg="out"]').inputValue(), 'VDC');

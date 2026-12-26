@@ -13,6 +13,7 @@ import {
 import { computeConnectivity } from './connectivity.js';
 import { renderSheet, symbolPreviewSVG } from './render.js';
 import { esc } from '../core/util.js';
+import { iconBtn } from '../ui/icons.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -85,36 +86,37 @@ export function createSchematicEditor(ctx) {
   function renderCtxBar() {
     const bar = $('#ctxbar');
     const chips = [];
-    const chip = (act, label, on = false) => `<button type="button" class="chip${on ? ' on' : ''}" data-ctx="${act}">${esc(label)}</button>`;
+    const chip = (act, ic, label, on = false, text = '') => iconBtn(`data-ctx="${act}"`, ic, label, { cls: `chip${on ? ' on' : ''}`, text });
     if (st.tool === 'select') {
-      chips.push(chip('multi', st.multi ? '複数選択 ON' : '複数選択', st.multi));
+      chips.push(chip('multi', 'multi', st.multi ? '複数選択 ON' : '複数選択', st.multi));
       if (st.sel.size) {
         const d = describeSelection(sheet(), st.sel);
         const n = st.sel.size;
         chips.push(`<span class="chip-info">${n === 1 && d.comps.length ? esc(d.comps[0].ref) : `${n}個選択`}</span>`);
-        if (n === 1 && (d.comps.length || d.labels)) chips.push(chip('props', '属性'));
+        if (n === 1 && (d.comps.length || d.labels)) chips.push(chip('props', 'edit', '属性'));
         const one = n === 1 && d.comps.length === 1 ? d.comps[0] : null;
         const oi = one ? kindInfo(one.kind) : null;
-        if (one && oi && !oi.power && !oi.virtual && ctx.pickLcsc) chips.push(chip('lcsc', one.props?.lcsc ? `品番 ${one.props.lcsc}` : '品番を探す', !one.props?.lcsc));
-        chips.push(chip('rotate', '回転'), chip('mirror', 'ミラー'), chip('delete', '削除'), chip('clear', '解除'));
+        if (one && oi && !oi.power && !oi.virtual && ctx.pickLcsc) chips.push(chip('lcsc', 'tag', one.props?.lcsc ? `品番 ${one.props.lcsc}` : '品番を探す', !one.props?.lcsc, one.props?.lcsc || '品番を探す'));
+        chips.push(chip('clear', 'close', '選択を解除')); // 回転・ミラー・削除は下のツール
       } else {
-        chips.push(chip('ai', 'Claude で作る', !sheet().components.length));
+        const empty = !sheet().components.length;
+        chips.push(chip('ai', 'ai', 'Claude で作る', empty, empty ? 'Claude で作る' : ''));
         const miss = ctx.pickLcsc ? missingGroups(sheet()).reduce((a, g) => a + g.length, 0) : 0;
-        if (miss) chips.push(chip('lcscAll', `品番なし ${miss} 個`));
-        chips.push('<span class="chip-info hint">タップで選択・長押し＋ドラッグで範囲選択</span>');
+        if (miss) chips.push(chip('lcscAll', 'tag', `品番なし ${miss} 個`, false, `なし ${miss}`));
+        if (empty) chips.push('<span class="chip-info hint">タップで選択・長押し＋ドラッグで範囲選択</span>');
       }
     } else if (st.tool === 'place') {
-      chips.push(chip('pick', st.placePart ? `部品: ${st.placePart.name} ▼` : `部品: ${kindInfo(st.placeKind).label} ▼`), chip('ghostRot', `向き ${st.placeRot}°`));
-      chips.push(chip('library', 'ライブラリ'));
+      chips.push(chip('pick', 'parts', '部品を選ぶ', false, `${st.placePart ? st.placePart.name : kindInfo(st.placeKind).label} ▾`), chip('ghostRot', 'rotate', '置く向き', false, `${st.placeRot}°`));
+      chips.push(chip('library', 'book', '部品ライブラリ'));
       chips.push('<span class="chip-info hint">タップした位置に配置</span>');
     } else if (st.tool === 'wire') {
-      chips.push(chip('bend', st.wire.hFirst ? '曲げ: 横→縦' : '曲げ: 縦→横'));
-      if (st.wire.pts.length) chips.push(chip('finish', '配線を終了'));
+      chips.push(chip('bend', st.wire.hFirst ? 'hv' : 'vh', st.wire.hFirst ? '曲げ: 横→縦' : '曲げ: 縦→横'));
+      if (st.wire.pts.length) chips.push(chip('finish', 'done', '配線を終了', true));
       chips.push(`<span class="chip-info hint">${st.wire.pts.length ? '次の点をタップ（ピン・配線で自動終了）' : '始点をタップ'}</span>`);
     } else if (st.tool === 'label') {
       chips.push(`<span class="chip-info hint">配線やピンの上をタップしてネット名を付ける</span>`);
     } else if (st.tool === 'power') {
-      chips.push(chip('pickPower', `記号: ${st.powerNet} ▼`), chip('ghostRot', `向き ${st.placeRot}°`));
+      chips.push(chip('pickPower', 'bolt', '電源記号を選ぶ', false, `${st.powerNet} ▾`), chip('ghostRot', 'rotate', '置く向き', false, `${st.placeRot}°`));
     }
     bar.innerHTML = chips.join('');
   }
@@ -125,7 +127,6 @@ export function createSchematicEditor(ctx) {
       case 'props': await editProps(); break;
       case 'lcsc': { const k = [...st.sel][0]; if (k?.startsWith('c:')) await ctx.pickLcsc([findItem(sheet(), k)]); break; }
       case 'lcscAll': await ctx.pickAllMissing(); break;
-      case 'rotate': case 'mirror': case 'delete': action(act); return;
       case 'clear': setSel(new Set()); break;
       case 'pick': openPicker(); break;
       case 'library': ctx.openLibrary(); return;

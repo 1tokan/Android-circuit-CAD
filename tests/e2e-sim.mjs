@@ -4,7 +4,7 @@ import { openApp, OUT } from './e2e-lib.mjs';
 import assert from 'node:assert/strict';
 
 const { page, errors, step, ws, finish } = await openApp({ timeout: 30000 });
-const tool = (id) => page.locator(`#toolbar .tool[data-tool="${id}"]`).click();
+const tool = (id) => page.locator(`#sim-view [data-act="${{ source: 'addsrc' }[id] || id}"]`).click();
 const sim = () => page.evaluate(() => window.pocketEDA.state.project.sim);
 const dialog = async (fields, btn = 'ok') => {
   for (const [k, v] of Object.entries(fields)) {
@@ -16,12 +16,11 @@ const dialog = async (fields, btn = 'ok') => {
 
 await page.evaluate(() => window.pocketEDA.openSample('usb-dac-amp'));
 
-await step('シミュ タブ: 画面が出て、ツール 3 つが使え、一部実装の印がある', async () => {
+await step('シミュ タブ: 画面が出て、ボタン 3 つが使え、一部だけ対応と書いてある', async () => {
   await ws('sim');
   assert.ok(await page.locator('#sim-view').isVisible());
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
-  assert.equal(await page.locator('#toolbar .tool:not([disabled])').count(), 3);
-  assert.equal(await page.locator('#ws-nav button[data-ws="sim"] .badge.partial').count(), 1);
+  assert.equal(await page.locator('#sim-view .sim-actions .btn:not([disabled])').count(), 3);
+  assert.match(await page.locator('#sim-view').textContent(), /一部だけ対応/);
   // サンプルには信号源 2 つ（USB の立ち上がり・DAC の出力の AC）が入っていて、開いてすぐ計算できる
   assert.match(await page.locator('#sim-view').textContent(), /信号源（2）/);
 });

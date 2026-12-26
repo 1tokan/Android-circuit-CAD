@@ -122,7 +122,7 @@ await step('選択→回転: 配線端がピンに追従して接続を保つ', 
   await tool('select');
   await tapWorld(-10, -20);
   assert.equal(await page.locator('#ctxbar .chip-info').first().textContent(), 'R1');
-  await ctxChip('rotate');
+  await tool('rotate');
   const r1 = await comp('R1');
   assert.equal(r1.rot, 90);
   const c = await conn();
@@ -131,8 +131,8 @@ await step('選択→回転: 配線端がピンに追従して接続を保つ', 
 
 await step('ミラー・ミラーで元の形に戻る', async () => {
   const before = JSON.stringify(await comp('R1'));
-  await ctxChip('mirror');
-  await ctxChip('mirror');
+  await tool('mirror');
+  await tool('mirror');
   assert.equal(JSON.stringify(await comp('R1')), before);
 });
 

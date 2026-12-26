@@ -30,19 +30,28 @@ await step('スマホ縦画面: 上部・タブ・キャンバス・下部ツー
   await page.screenshot({ path: `${OUT}/phone-portrait.png` });
 });
 
+await step('絵のボタン: 名前が付いていて、長押しで名前が出る', async () => {
+  const bad = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.querySelector('svg') && !b.textContent.trim() && !b.getAttribute('aria-label')).map((b) => b.outerHTML.slice(0, 80)));
+  assert.deepEqual(bad, []);
+  await page.locator('#toolbar .tool[data-tool="wire"]').click({ delay: 700 });
+  assert.equal(await page.locator('#toast').textContent(), '配線');
+  assert.equal(await page.evaluate(() => window.pocketEDA.state.editor.state.tool), 'select', '長押しでは道具を替えない');
+  await page.locator('#toolbar .tool[data-tool="wire"]').click();
+  assert.equal(await page.evaluate(() => window.pocketEDA.state.editor.state.tool), 'wire');
+  await page.locator('#toolbar .tool[data-tool="select"]').click();
+});
+
 await step('全段階の機能が有効（未実装の段階なし。シミュレーションは一部実装と表示）・出力タブのツールが有効', async () => {
   await page.locator('#ws-nav button[data-ws="output"]').click();
   assert.equal(await page.locator('#ws-nav button[aria-current="page"]').getAttribute('data-ws'), 'output');
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
-  for (const id of ['gerber', 'bom', 'cpl']) assert.ok(await page.locator(`#toolbar .tool[data-tool="${id}"]`).isEnabled(), id);
+  assert.ok(await page.locator('#output-view [data-export]').isEnabled());
   // 未実装の段階は無い。回路シミュレーションと KiCad 読み込みが「一部実装」（未実装の所を説明に書く）
-  assert.equal(await page.locator('#module-status .badge.planned').count(), 0);
-  assert.equal(await page.locator('#module-status .badge.partial').count(), 2);
-  assert.match(await page.locator('#module-status').textContent(), /回路シミュレーション.*未実装: LTspice の \.asc/);
-  assert.equal(await page.locator('#ws-nav .badge').count(), 1);
-  assert.equal(await page.locator('#ws-nav button[data-ws="sim"] .badge.partial').count(), 1);
+  await page.click('#btn-menu'); await page.click('#menu [data-act="about"]');
+  assert.equal(await page.locator('#dialog .module-status .badge.planned').count(), 0);
+  assert.equal(await page.locator('#dialog .module-status .badge.partial').count(), 2);
+  assert.match(await page.locator('#dialog .module-status').textContent(), /回路シミュレーション.*未実装: \.asc を/);
+  await page.locator('#dialog-actions button').click();
   await page.locator('#ws-nav button[data-ws="schematic"]').click();
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()), '回路図はキャンバスを塞がない');
   assert.ok(await page.locator('#toolbar .tool:not([disabled])').count() >= 8);
 });
 

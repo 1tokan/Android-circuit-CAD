@@ -8,6 +8,7 @@ import { runInterboard, interboardStatus, boardSnapshot } from './interboard.js'
 import { log as alog, projectSummary } from '../core/applog.js';
 import { drcRules, projectBaseRules, layerCount } from './rules.js';
 import { esc } from '../core/util.js';
+import { iconBtn } from '../ui/icons.js';
 import { currentSettings, requiredWidthMm, viaCapacityA, layerOz, DEFAULT_TEMP_RISE } from './current.js';
 import { isPowerNet } from '../ai/spec.js';
 import { copperLayers } from '../pcb/model.js';
@@ -120,17 +121,25 @@ export function createCheckView(ctx) {
     render();
   }
 
-  function summaryCard(kind, title, desc) {
+  // まだ実行していないときに出す説明
+  const DESC = {
+    erc: '回路図の未接続ピン・電源・出力の衝突などを検査します',
+    drc: 'PCB の間隔・配線幅・穴・未配線・シルクなどを検査します',
+    sig: 'USB・I2S・アナログ音声の信号が正しく受け渡され、目的の出力まで届くか（左右・極性・設定ピン・フィルター・レベル）を検査します',
+    ib: 'ケーブル・コネクタでつなぐほかの基板の配線を取り込み、つないだピンどうしの電源・GND・信号を検査します',
+  };
+
+  function summaryCard(kind, title) {
     const p = ctx.getProject();
     const r = p.checks?.[kind];
     const s = status(kind);
     const badge = s === 'none' ? '<span class="badge planned">未実行</span>'
       : s === 'stale' ? '<span class="badge partial">古い結果</span>'
       : r.summary.errors ? `<span class="badge err">エラー ${r.summary.errors}</span>` : '<span class="badge ready">エラーなし</span>';
-    const meta = r ? `<small>${esc(ctx.fmtTime(r.ranAt))} 実行・エラー ${r.summary.errors}・警告 ${r.summary.warnings}${s === 'stale' ? '<br><b class="warn">実行後に変更されています。もう一度実行してください</b>' : ''}</small>` : `<small>${esc(desc)}</small>`;
+    const meta = r ? `<small>${esc(ctx.fmtTime(r.ranAt))} 実行・エラー ${r.summary.errors}・警告 ${r.summary.warnings}${s === 'stale' ? '<br><b class="warn">実行後に変更されています。もう一度実行してください</b>' : ''}</small>` : '';
     return `<div class="check-card${st.tab === kind ? ' on' : ''}" data-tab="${kind}">
-      <div class="check-card-head"><b>${title}</b>${badge}</div>${meta}
-      <div class="check-card-actions"><button class="btn primary" data-run="${kind}">${r ? '再実行' : '実行'}</button>${kind === 'drc' ? '<button class="btn" data-rules>ルール</button><button class="btn" data-current>電流</button>' : ''}${kind === 'ib' ? '<button class="btn" data-ib-add>基板を取り込む</button><button class="btn" data-ib-links>つなぎ方</button>' : ''}</div>
+      <div class="check-card-main"><b>${title}</b> ${badge}${meta}</div>
+      <div class="check-card-actions">${kind === 'drc' ? iconBtn('data-rules', 'sliders', 'DRC のルール') + iconBtn('data-current', 'bolt', '電流と配線幅') : ''}${kind === 'ib' ? iconBtn('data-ib-add', 'plus', '基板を取り込む') + iconBtn('data-ib-links', 'link', 'つなぎ方') : ''}${iconBtn(`data-run="${kind}"`, r ? 'sync' : 'play', `${title} を${r ? '再実行' : '実行'}`, { cls: 'btn primary' })}</div>
     </div>`;
   }
 
@@ -271,10 +280,10 @@ export function createCheckView(ctx) {
     if (!p) { ctx.root.innerHTML = ''; return; }
     const r = p.checks?.[st.tab];
     ctx.root.innerHTML = `<div class="check-wrap">
-      <div class="check-cards">${summaryCard('erc', 'ERC 電気的ルール', '回路図の未接続ピン・電源・出力の衝突などを検査します')}${summaryCard('drc', 'DRC 基板設計ルール', 'PCB の間隔・配線幅・穴・未配線・シルクなどを検査します')}${summaryCard('sig', '信号経路（USB・I2S・アナログ音声）', '信号が種類ごとに正しく受け渡され、目的の出力まで届くか（左右・極性・設定ピン・フィルター・レベル）を検査します')}${summaryCard('ib', '基板どうしの接続', 'ケーブル・コネクタでつなぐほかの基板の配線を取り込み、つないだピンどうしの電源・GND・信号を検査します')}</div>
+      <div class="check-cards">${summaryCard('erc', 'ERC 回路図')}${summaryCard('drc', 'DRC 基板')}${summaryCard('sig', '信号経路')}${summaryCard('ib', '基板どうしの接続')}</div>
       ${st.tab === 'ib' ? boardList() : ''}
       <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続' }[st.tab]} の結果</h3>
-      ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。上の「実行」を押してください。</p>`}
+      ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。▶ で実行します。</p><p class="note">${DESC[st.tab]}</p>`}
     </div>`;
     ctx.root.querySelectorAll('[data-run]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); run(b.dataset.run); }; });
     ctx.root.querySelector('[data-rules]')?.addEventListener('click', (e) => { e.stopPropagation(); editRules(); });

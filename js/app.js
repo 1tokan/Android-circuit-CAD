@@ -4,7 +4,8 @@ import {
 } from './core/project.js';
 import * as store from './core/storage.js';
 import { AutoSaver } from './core/autosave.js';
-import { MODULES, WORKSPACES, TOOLS, workspaceStatus, moduleById } from './modules/registry.js';
+import { MODULES, WORKSPACES, TOOLS } from './modules/registry.js';
+import { icon, face } from './ui/icons.js';
 import { Viewport, attachGestures } from './ui/viewport.js';
 import { createPcbEditor } from './pcb/editor.js';
 import { ensurePcb, boardRect, toMm } from './pcb/model.js';
@@ -32,7 +33,7 @@ import { esc } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.26.0';
 
 const state = {
   project: null,
@@ -55,12 +56,14 @@ const state = {
 };
 
 // ---------------- 保存まわり ----------------
-const SAVE_LABEL = { idle: '—', dirty: '未保存', saving: '保存中…', saved: '保存済み', error: '保存失敗' };
+const SAVE_LABEL = { idle: ['dirty', '—'], dirty: ['dirty', '未保存（触れると今すぐ保存）'], saving: ['sync', '保存中'], saved: ['done', '保存済み'], error: ['alert', '保存に失敗しました（触れるともう一度）'] };
 
 function setSaveState(s, err) {
   const el = $('#save-state');
   el.dataset.state = s;
-  el.textContent = SAVE_LABEL[s] ?? s;
+  el.innerHTML = icon(SAVE_LABEL[s][0]);
+  el.title = SAVE_LABEL[s][1];
+  el.setAttribute('aria-label', el.title);
   if (s === 'error') toast('保存に失敗しました: ' + (err?.message || err), true);
 }
 
@@ -171,8 +174,7 @@ async function openProject(project) {
   state.saver.dirty = false;
   setSaveState('saved');
   await store.setSetting('lastProjectId', project.id);
-  state.saver.setEnabled(project.settings.autosave !== false);
-  $('#chk-autosave').checked = project.settings.autosave !== false;
+  state.saver.setEnabled(true); // 自動保存は常に入（切る設定は 0.26.0 で廃止）
   renderAll();
 }
 
@@ -184,7 +186,7 @@ async function newProject(name) {
 }
 
 // ---------------- 描画 ----------------
-function renderAll() { renderHeader(); renderNav(); renderToolbar(); renderOverlay(); renderModuleStatus(); renderSidePanel(); renderUndo(); renderCanvas(); }
+function renderAll() { renderHeader(); renderNav(); renderToolbar(); renderOverlay(); renderSidePanel(); renderUndo(); renderCanvas(); }
 
 function renderHeader() {
   $('#project-name').textContent = state.project?.name ?? '—';
@@ -192,63 +194,31 @@ function renderHeader() {
 }
 
 function renderNav() {
-  const nav = $('#ws-nav');
-  nav.replaceChildren(...WORKSPACES.map((ws) => {
+  $('#ws-nav').replaceChildren(...WORKSPACES.map((ws) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.ws = ws.id;
     if (ws.id === state.workspace) b.setAttribute('aria-current', 'page');
-    const st = workspaceStatus(ws);
-    const stLabel = st === 'planned' ? '未実装' : st === 'partial' ? '一部実装' : '';
-    b.innerHTML = `<span>${ws.label}</span>${stLabel ? `<span class="badge ${st}">${stLabel}</span>` : ''}`;
-    b.setAttribute('aria-label', stLabel ? `${ws.label}（${stLabel}）` : ws.label);
-    b.onclick = () => { state.workspace = ws.id; state.marker = null; alog('app', `画面: ${ws.id}`); renderAll(); };
+    b.innerHTML = face(ws.icon, ws.label);
+    b.setAttribute('aria-label', ws.label);
+    b.onclick = () => { state.marker = null; switchWorkspace(ws.id); };
     return b;
   }));
 }
 
 function renderToolbar() {
-  const tb = $('#toolbar');
-  const ws = WORKSPACES.find((w) => w.id === state.workspace);
-  const enabled = workspaceStatus(ws) !== 'planned';
-  tb.replaceChildren(...(TOOLS[state.workspace] || []).map((t) => {
+  $('#toolbar').replaceChildren(...(TOOLS[state.workspace] || []).map((t) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tool';
-    const on = enabled && (!t.module || moduleById(t.module).status !== 'planned');
-    b.disabled = !on;
-    b.title = on ? t.label : `${t.label}（未実装・第${moduleById(t.module || ws.modules[0]).stage}段階）`;
+    b.title = t.label;
+    b.setAttribute('aria-label', t.label);
     b.dataset.tool = t.id;
-    if (enabled && activeEditor()?.state.tool === t.id) b.classList.add('on');
-    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24"><path d="${t.icon || 'M5 5h14v14H5z'}"/></svg>${t.label}`;
-    if (on) b.onclick = () => { onTool(t.id); };
+    if (activeEditor()?.state.tool === t.id) b.classList.add('on');
+    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${t.icon}"/></svg>`;
+    b.onclick = () => { activeEditor().setTool(t.id); renderToolbar(); };
     return b;
   }));
-}
-
-function onTool(id) {
-  if (state.workspace === 'parts') { state.partsView.action(id); return; }
-  if (state.workspace === 'output') {
-    if (id === 'gerber') state.outputView.exportZip();
-    else if (id === 'kicad') { state.outputView.setTab('kicad'); state.outputView.exportKicad(); }
-    else { state.outputView.setTab('asm'); state.outputView.exportAssembly(id); }
-    return;
-  }
-  if (state.workspace === 'sim') {
-    if (id === 'run') state.simView.run();
-    else if (id === 'source') state.simView.addSource();
-    else if (id === 'spice') state.simView.exportSpice();
-    return;
-  }
-  if (state.workspace === 'check') {
-    if (id === 'rules') state.checkView.editRules();
-    else state.checkView.run(id);
-    return;
-  }
-  const ed = activeEditor();
-  if (!ed) return;
-  ed.setTool(id);
-  renderToolbar();
 }
 
 /** PCB の表示を基板と部品が全部入るように合わせる */
@@ -390,40 +360,17 @@ async function showNetlist() {
 }
 
 function renderOverlay() {
-  const ws = WORKSPACES.find((w) => w.id === state.workspace);
-  const mods = ws.modules.map((id) => MODULES.find((m) => m.id === id));
-  const planned = mods.filter((m) => m.status === 'planned');
-  const ov = $('#stage-overlay');
-  $('#ctxbar').hidden = !activeEditor();
+  const canvas = !!activeEditor();
+  $('#ctxbar').hidden = !canvas;
+  $('#toolbar').hidden = !canvas;
+  $('#btn-zoom-fit').hidden = !canvas;
+  $('#app').classList.toggle('no-tools', !canvas);
   $('#content').style.display = state.workspace === 'schematic' ? '' : 'none';
   $('#pcb-content').style.display = state.workspace === 'pcb' ? '' : 'none';
-  const pv = $('#parts-view');
-  pv.hidden = state.workspace !== 'parts';
-  $('#check-view').hidden = state.workspace !== 'check';
-  $('#output-view').hidden = state.workspace !== 'output';
-  $('#sim-view').hidden = state.workspace !== 'sim';
-  const noCanvas = ['parts', 'check', 'output', 'sim'].includes(state.workspace);
-  document.querySelector('.zoom-ctl').hidden = noCanvas;
-  $('#coords').hidden = noCanvas;
-  if (state.workspace === 'parts') state.partsView.render();
-  if (state.workspace === 'check') state.checkView.render();
-  if (state.workspace === 'output') state.outputView.render();
-  if (state.workspace === 'sim') state.simView.render();
-  // 一部でも実装済みならキャンバスを塞がない（未実装分はサイドパネル・モジュール状況に表示）
-  if (workspaceStatus(ws) !== 'planned') { ov.hidden = true; return; }
-  ov.hidden = false;
-  ov.innerHTML = `<h3>${ws.label}：未実装</h3>` +
-    planned.map((m) => `<p>${m.name} は第${m.stage}段階で実装します</p>`).join('') +
-    `<p>キャンバスの拡大縮小（ピンチ / ホイール）とパン（ドラッグ）は試せます</p>`;
-}
-
-function renderModuleStatus() {
-  const label = { ready: '実装済み', partial: '一部', planned: '未実装' };
-  $('#module-status').replaceChildren(...MODULES.map((m) => {
-    const li = document.createElement('li');
-    li.innerHTML = `<span>${m.name}${m.note ? `<br><small class="note">${esc(m.note)}</small>` : ''}</span><span class="badge ${m.status}">${label[m.status]}</span>`;
-    return li;
-  }));
+  for (const [id, view] of [['parts', state.partsView], ['check', state.checkView], ['output', state.outputView], ['sim', state.simView]]) {
+    $(`#${id}-view`).hidden = state.workspace !== id;
+    if (state.workspace === id) view.render();
+  }
 }
 
 function renderSidePanel() {
@@ -465,7 +412,6 @@ function renderCanvas() {
   }
   // 拡大率が低いと点グリッドが密になりすぎるので隠す
   $('#grid-minor-rect').style.display = vp.scale < 4 ? 'none' : '';
-  $('#coords').textContent = state.workspace === 'pcb' ? `${(vp.scale).toFixed(1)} px/mm` : `×${vp.scale.toFixed(1)}`;
   activeEditor()?.render();
   renderMarker();
 }
@@ -688,6 +634,8 @@ async function importKicad(list) {
 // ---------------- サンプル ----------------
 // アプリに同梱した設計例。開くたびに新しいプロジェクトとして追加する（元のサンプルは変わらない）
 export const SAMPLES = [
+  { id: 'mini-usb-dac', file: './samples/mini-usb-dac.json', name: 'mini USB DAC',
+    desc: 'USB-C（ESP32-S3 SuperMini）→ PCM5102A → 3.5mm ヘッドホン。Si4732 のラジオ・JJY 付き。42.9×18mm・4層・配線済み。シミュ →「動かして試す」→「審査」で、スマホの USB 電源の電圧ロスとノイズまで調べられる（既知の問題 1 件が × で出る）' },
   { id: 'usb-dac-amp', file: './samples/usb-dac-amp.json', name: 'USB DAC アンプ',
     desc: 'USB-C（バスパワー）→ ESP32-S3（USB オーディオ）→ 32bit DAC。3.5mm ヘッドホンと 8Ω スピーカー 2ch。60×20mm・4層・配線済み' },
 ];
@@ -712,6 +660,8 @@ async function openSample(id = null) {
   }
   await store.saveProject(p);
   await openProject(p);
+  fitSchematic();
+  renderCanvas();
   closeDrawer();
   toast(`サンプル「${s.name}」を開きました`);
   return p;
@@ -857,13 +807,15 @@ function bindUI() {
   $('#save-state').onclick = manualSave;
 
   const menu = $('#menu');
+  menu.innerHTML = [['netlist', 'list', 'ネットリスト'], ['annotate', 'number', '番号の振り直し'], ['export', 'up', 'JSON 書き出し'], ['duplicate', 'copy', '複製'],
+    ['backups', 'history', '保存履歴'], ['log', 'log', 'ログ'], ['about', 'info', 'アプリについて']]
+    .map(([act, ic, label]) => `<button type="button" role="menuitem" data-act="${act}">${face(ic, label)}</button>`).join('');
   $('#btn-menu').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.hidden = true; });
   menu.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     menu.hidden = true;
-    if (act === 'save') manualSave();
     if (act === 'export') exportProject();
     if (act === 'duplicate') {
       const c = asCopy(state.project);
@@ -872,21 +824,25 @@ function bindUI() {
       toast('複製しました');
     }
     if (act === 'backups') showBackups();
-    if (act === 'ai') openAi();
     if (act === 'annotate') { state.editor.reannotate(); toast('部品番号を位置順に振り直しました'); }
     if (act === 'netlist') showNetlist();
     if (act === 'log') showLog();
     if (act === 'about') {
-      ask('Pocket EDA', `<p>${NATIVE ? 'Androidアプリ版 ' : ''}バージョン ${APP_VERSION}</p><p>データはこの端末のブラウザ内（IndexedDB）に保存されます。端末変更やブラウザのデータ削除に備えて、JSON書き出しでバックアップしてください。</p>`,
+      ask('Pocket EDA', `<p>${NATIVE ? 'Androidアプリ版 ' : ''}バージョン ${APP_VERSION}</p><p>データはこの端末のブラウザ内（IndexedDB）に保存されます。端末変更やブラウザのデータ削除に備えて、JSON書き出しでバックアップしてください。</p>
+        <details><summary>機能ごとの対応状況とできないこと</summary><ul class="module-status">${MODULES.map((m) => `<li><span>${esc(m.name)}${m.note ? `<br><small class="note">${esc(m.note)}</small>` : ''}</span><span class="badge ${m.status}">${{ ready: '実装済み', partial: '一部', planned: '未実装' }[m.status]}</span></li>`).join('')}</ul></details>`,
         [{ label: '閉じる', value: '' }]);
     }
   });
-  $('#chk-autosave').onchange = (e) => {
-    const on = e.target.checked;
-    mutateProject((p) => { p.settings.autosave = on; }, 'settings');
-    state.saver.setEnabled(on);
-    if (!on) state.saver.flush().catch(() => {}); // 設定変更自体は保存しておく
-  };
+  // 絵だけのボタンは、長押しで名前を出す（そのときは押したことにしない）
+  let holdTimer, held = false;
+  document.addEventListener('pointerdown', (e) => {
+    clearTimeout(holdTimer); held = false;
+    const b = e.target.closest?.('button[aria-label]');
+    if (b) holdTimer = setTimeout(() => { held = true; toast(b.getAttribute('aria-label')); }, 500);
+  }, true);
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => clearTimeout(holdTimer), true);
+  document.addEventListener('click', (e) => { if (held) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('button')) e.preventDefault(); });
 
   // キャンバス（ジェスチャーは回路図エディタが登録する）
   const svg = $('#canvas');
@@ -897,9 +853,7 @@ function bindUI() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   });
-  $('#btn-zoom-in').onclick = () => { const r = svg.getBoundingClientRect(); activeVp().zoomAt(r.width / 2, r.height / 2, 1.25); renderCanvas(); };
-  $('#btn-zoom-out').onclick = () => { const r = svg.getBoundingClientRect(); activeVp().zoomAt(r.width / 2, r.height / 2, 0.8); renderCanvas(); };
-  $('#btn-zoom-fit').onclick = () => { if (state.workspace === 'pcb') fitPcb(); else centerOrigin(); renderCanvas(); };
+  $('#btn-zoom-fit').onclick = () => { if (state.workspace === 'pcb') fitPcb(); else fitSchematic(); renderCanvas(); };
   // ジェスチャーは1か所で登録し、作業中の画面のエディタへ振り分ける
   attachGestures(svg, () => activeVp(), new Proxy({}, {
     get: (_, name) => (name === 'onChange' ? scheduleCanvas : activeEditor()?.gestures?.[name]),

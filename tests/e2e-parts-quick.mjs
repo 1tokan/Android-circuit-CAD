@@ -87,7 +87,7 @@ await step('LCSC 品番: 部品を選ぶ →「品番を探す」→ 候補に�
 await step('品番なしをまとめて: 組ごとに順に（シミュ用の交流電源は数えない）。とばせる', async () => {
   await page.locator('#ctxbar [data-ctx="clear"]').click().catch(() => {});
   const all = page.locator('#ctxbar [data-ctx="lcscAll"]');
-  assert.match(await all.textContent(), /品番なし 1 個/); // トランスだけ
+  assert.match(await all.getAttribute('aria-label'), /品番なし 1 個/); // トランスだけ
   await all.click();
   await page.waitForSelector('#dialog[open]');
   assert.match(await page.locator('#dialog-body').textContent(), /T1（トランス・100V:12V）\s*1\/1 組目/);

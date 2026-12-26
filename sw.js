@@ -1,6 +1,6 @@
 // Service Worker: アプリ本体をキャッシュしてオフライン起動を可能にする。
 // 更新時は CACHE のバージョンを上げる。
-const CACHE = 'pocket-eda-v0.25.0';
+const CACHE = 'pocket-eda-v0.26.0';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './css/app.css',
   './js/app.js',
   './js/pcb/autoroute.js',
+  './samples/mini-usb-dac.json',
   './samples/usb-dac-amp.json',
   './js/core/project.js',
   './js/core/storage.js',
@@ -15,6 +16,7 @@ const ASSETS = [
   './js/core/applog.js',
   './js/modules/registry.js',
   './js/ui/viewport.js',
+  './js/ui/icons.js',
   './js/core/history.js',
   './js/schematic/geom.js',
   './js/schematic/symbols.js',

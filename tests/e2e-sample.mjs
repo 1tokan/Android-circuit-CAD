@@ -24,6 +24,23 @@ await step('2回開くと別のプロジェクトとして増える（元のサ�
   assert.notEqual(id1, id2);
 });
 
+await step('mini USB DAC: 一覧から開き、スマホの USB 電源の審査が mini-usb-dac の記録（審査結果.txt）と同じになる', async () => {
+  await page.click('#btn-projects'); await page.click('#btn-sample');
+  await page.click('#dialog-actions button[value="mini-usb-dac"]');
+  await page.waitForFunction(() => /mini USB DAC/.test(window.pocketEDA.state.project?.name || ''));
+  await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/mini-sch.png` });
+  await ws('pcb'); await page.waitForSelector('#pcb-content .pad'); await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/mini-pcb.png` });
+  await ws('sim'); await page.click('[data-act="bench"]'); await page.waitForSelector('.bench-cv');
+  await page.click('[data-b="review"]'); await page.click('[data-b="doreview"]');
+  await page.waitForSelector('.bench-report', { timeout: 120000 });
+  const t = await page.textContent('.bench-report');
+  assert.match(t, /直す所 1 件/, t.slice(0, 300)); // 基板の既知の問題: R12 が +3V3 につながっていて、ラジオの ADC 入力に揺れが残る
+  assert.match(t, /ADC_LOUT に残るのは 742µV/);
+  await page.screenshot({ path: `${OUT}/mini-review.png` });
+  await page.click('[data-b="close"]');
+  await page.evaluate(() => window.pocketEDA.openSample('usb-dac-amp'));
+});
+
 await step('回路図と PCB が表示される', async () => {
   await ws('schematic');
   await page.waitForTimeout(500);

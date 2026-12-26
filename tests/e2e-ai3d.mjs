@@ -80,6 +80,7 @@ await step('PCB に取り込み・出力タブで4層に変更すると積層構
   });
   assert.ok(r.n >= 9);
   await ws('output');
+  await page.click('.fab summary'); // 製造仕様は畳んである
   await page.waitForSelector('.fab select[name="layers"]');
   await page.selectOption('.fab select[name="layers"]', '4');
   await page.waitForSelector('.fab select[name="stackup"]');

@@ -10,6 +10,7 @@ import { drcStatus } from '../check/drc.js';
 import { buildAssembly, bomCsv, cplCsv, pcbaService } from './assembly.js';
 import { lcscUrl } from '../library/parts.js';
 import { esc } from '../core/util.js';
+import { iconBtn } from '../ui/icons.js';
 
 
 // プレビューの色（基板を上から見た色に近づける）
@@ -115,14 +116,14 @@ export function createOutputView(ctx) {
     const sheet = orderSheet({ layers: nL, fab, board: plot.board, files: plot.layerDefs.map((l) => '.' + l.ext.toUpperCase()), holes, minTrack: minTrack < Infinity ? minTrack : 0, minDrill: minDrill < Infinity ? minDrill : 0, smdParts: pcb.footprints.filter((f) => !f.dnp).length, pcba: pcbaService(p, pcb, pcb.footprints.filter((f) => !f.dnp).map((f) => ({ layer: f.side === 'bottom' ? 'Bottom' : 'Top' }))) });
     const chips = ORDER.filter((id) => id === 'drill' || plot.layers[id]).map((id) => `<button class="chip${st.show.has(id) ? ' on' : ''}" data-layer="${id}"><i style="background:${PREVIEW[id].color}"></i>${PREVIEW[id].label}</button>`).join('');
     const files = st.last ? `<details open><summary>前回書き出したファイル（${st.last.files.length}）</summary><ul class="files">${st.last.files.map((f) => `<li><span>${esc(f.name)}</span><small>${(f.content.length / 1024).toFixed(1)} KB</small></li>`).join('')}</ul><p class="note">${esc(ctx.fmtTime(st.last.at))}・ZIP ${(st.last.size / 1024).toFixed(1)} KB</p></details>` : '';
-    const tabs = `<div class="chips seg">${[['gerber', '基板（Gerber）'], ['asm', '部品実装（BOM・CPL）'], ['kicad', 'KiCad']].map(([k, l]) => `<button class="chip${st.tab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+    const tabs = `<div class="chips seg">${[['gerber', '基板'], ['asm', '部品実装'], ['kicad', 'KiCad']].map(([k, l]) => `<button class="chip${st.tab === k ? ' on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>`;
     if (st.tab === 'kicad') { ctx.root.innerHTML = `<div class="check-wrap out-wrap">${tabs}${kicadHtml(pcb, nL)}</div>`; bindCommon(); ctx.root.querySelector('[data-kicad]').onclick = () => exportKicad(); ctx.root.querySelector('[data-kicanvas]').onclick = () => openKicanvas(); return; }
     if (st.tab === 'asm') { ctx.root.innerHTML = `<div class="check-wrap out-wrap">${tabs}${assemblyHtml()}</div>`; bindCommon(); bindAssembly(); return; }
     ctx.root.innerHTML = `<div class="check-wrap out-wrap">${tabs}
       <div class="check-card on">
         <div class="check-card-head"><b>Gerber・ドリル（JLCPCB 向け）</b>${drcLine}</div>
         <small>基板 ${plot.board.w.toFixed(1)} × ${plot.board.h.toFixed(1)} mm・${nL}層・部品 ${pcb.footprints.length}・穴 ${holes}${minDrill < Infinity ? `（最小 φ${minDrill.toFixed(2)}）` : ''}${minTrack < Infinity ? `・最小配線幅 ${minTrack.toFixed(3)} mm` : ''}</small>
-        <div class="check-card-actions"><button class="btn primary" data-export>ZIPを書き出す</button><button class="btn" data-3d>3Dで見る</button>${ds !== 'current' ? '<button class="btn" data-drc>DRCを実行</button>' : ''}</div>
+        <div class="check-card-actions">${iconBtn('data-export', 'down', 'Gerber の ZIP を書き出す', { cls: 'btn primary', text: 'ZIP' })}${iconBtn('data-3d', 'cube', '3D で見る', { text: '3D' })}${ds !== 'current' ? iconBtn('data-drc', 'check', 'DRC を実行', { text: 'DRC' }) : ''}</div>
       </div>
       ${fabHtml(nL, fab, fabIssues)}
       <h3>プレビュー（書き出す図形そのもの・上から見た向き）</h3>
@@ -131,9 +132,9 @@ export function createOutputView(ctx) {
       ${plot.notes.length ? `<ul class="uncovered">${plot.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
       ${files}
       <details><summary>JLCPCB への注文</summary>
-        <ol class="howto"><li>「ZIPを書き出す」で保存</li><li>JLCPCB の見積もりページ（jlcpcb.com）で「Add gerber file」から ZIP をアップロード</li><li>表示された基板の画像と寸法を確認し、下の一覧のとおりに注文フォームを選ぶ${nL >= 4 ? '（4・6層は内層の順序 G1→L2… の確認を求められることがあります）' : ''}</li></ol>
+        <ol class="howto"><li>上の「ZIP」で保存</li><li>JLCPCB の見積もりページ（jlcpcb.com）で「Add gerber file」から ZIP をアップロード</li><li>表示された基板の画像と寸法を確認し、下の一覧のとおりに注文フォームを選ぶ${nL >= 4 ? '（4・6層は内層の順序 G1→L2… の確認を求められることがあります）' : ''}</li></ol>
         <pre class="order-sheet">${esc(sheet.text)}</pre><button class="btn small-btn" data-copy-sheet>一覧をコピー</button>
-        <p class="note">部品実装（PCBA）を頼むときは、下の「部品実装」で BOM・CPL を書き出し、注文画面の「PCB Assembly」で BOM と CPL をアップロードします。</p>
+        <p class="note">部品実装（PCBA）を頼むときは、上の「部品実装」で BOM・CPL を書き出し、注文画面の「PCB Assembly」で BOM と CPL をアップロードします。</p>
       </details>
       <details><summary>出力するファイル</summary><ul class="cover">${plot.layerDefs.map((l) => `<li><span>.${l.ext}</span>${esc(l.name)}</li>`).join('')}<li><span>.drl</span>メッキ穴（PTH）・非メッキ穴（NPTH）のドリル（Excellon）</li></ul>
         <p class="note">Gerber は RS-274X（X2属性つき）・mm・4.6形式。Y は上向き（基板座標を反転）。</p></details>
@@ -154,7 +155,7 @@ export function createOutputView(ctx) {
   /** 製造仕様（層数は PCB の設定、ほかは board.fab） */
   function fabHtml(nL, fab, issues) {
     const row = (l, html) => `<label class="field"><span>${l}</span>${html}</label>`;
-    return `<details class="fab" open><summary>製造仕様（JLCPCB の注文フォームの項目）</summary>
+    return `<details class="fab"${issues.length || st.fabOpen ? ' open' : ''}><summary>製造仕様（JLCPCB の注文フォームの項目）</summary>
       <div class="fab-grid">
         ${row('層数', sel('layers', FAB_OPTIONS.layers, nL, (v) => `${v}層`))}
         ${row('板厚', sel('thicknessMm', FAB_OPTIONS.thicknessMm[nL], fab.thicknessMm, (v) => `${v} mm`))}
@@ -173,6 +174,7 @@ export function createOutputView(ctx) {
   }
 
   function bindFab(nL) {
+    ctx.root.querySelector('.fab').ontoggle = (e) => { st.fabOpen = e.target.open; };
     ctx.root.querySelectorAll('.fab select').forEach((el) => {
       el.onchange = () => {
         const name = el.name;
@@ -203,7 +205,7 @@ export function createOutputView(ctx) {
     return `<div class="check-card on">
         <div class="check-card-head"><b>KiCad プロジェクト一式</b></div>
         <small>回路図: 部品 ${nComp}・配線 ${sheet.wires.length}・ラベル ${(sheet.labels || []).length}／PCB: ${nL}層・部品 ${pcb.footprints.length}・配線 ${pcb.tracks.length}・ビア ${pcb.vias.length}・ベタ ${pcb.zones.length}・取付穴 ${pcb.holes.length}</small>
-        <div class="check-card-actions"><button class="btn primary" data-kicad>KiCad 用 ZIP を書き出す</button></div>
+        <div class="check-card-actions">${iconBtn('data-kicad', 'down', 'KiCad 用 ZIP を書き出す', { cls: 'btn primary', text: 'ZIP' })}</div>
       </div>
       <div class="check-card">
         <div class="check-card-head"><b>スマホで KiCad 形式を読み直す（KiCanvas）</b></div>
@@ -378,7 +380,7 @@ export function createOutputView(ctx) {
         <div class="asm-service" data-service="${a.summary.service.type}">注文の種類: <b>${a.summary.service.type === 'economic' ? 'エコノミー PCBA' : `標準 PCBA（${a.summary.service.sides === 'double' ? '両面' : '片面'}）`}</b></div>
         <small>実装する部品 ${a.summary.parts} 個・${a.summary.lines} 種類${a.summary.partsUsd != null ? `・部品代の目安 $${a.summary.partsUsd.toFixed(2)}（${a.summary.boards} 枚分・価格のある ${a.summary.pricedLines} 種類のみ。送料・実装費は別）` : ''}</small>
         <label class="opt">枚数 <input type="number" id="asm-boards" min="1" max="10000" value="${st.boards}" inputmode="numeric" style="width:90px"></label>
-        <div class="check-card-actions"><button class="btn primary" data-bom>BOMを書き出す</button><button class="btn primary" data-cpl>CPLを書き出す</button>${ctx.online ? `<button class="btn" data-stock${st.stockBusy ? ' disabled' : ''}>${st.stockBusy ? `在庫を確かめています… ${st.stockBusy}` : '在庫を確かめる'}</button>` : ''}</div>
+        <div class="check-card-actions">${iconBtn('data-bom', 'down', 'BOM を書き出す', { cls: 'btn primary', text: 'BOM' })}${iconBtn('data-cpl', 'down', 'CPL を書き出す', { cls: 'btn primary', text: 'CPL' })}${ctx.online ? iconBtn(`data-stock${st.stockBusy ? ' disabled' : ''}`, 'stock', '在庫を確かめる', { text: st.stockBusy ? `確認中 ${st.stockBusy}` : '在庫' }) : ''}</div>
       </div>
       ${list(errs)}${list(warns)}${list(infos)}
       <h3>BOM（${a.bom.length} 行）</h3>

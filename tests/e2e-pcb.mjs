@@ -64,7 +64,6 @@ await page.evaluate(async () => {
 
 await step('PCBタブ: 「未実装」表示なし、8ツールが有効、基板サイズ表示', async () => {
   await ws('pcb');
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   assert.equal(await page.locator('#toolbar .tool:not([disabled])').count(), 8);
   assert.match(await page.locator('#ctxbar').textContent(), /50\.0 × 40\.0 mm/);
 });
@@ -79,7 +78,7 @@ await step('ネットリスト読込: 3部品・パッドにネット・ラッ�
   assert.equal(await page.locator('#pcb-content .ratsnest line').count(), 3);
   assert.equal(await page.evaluate(() => window.pocketEDA.state.project.netlist?.format), 'pocket-eda-netlist');
   await page.screenshot({ path: `${OUT}/pcb-imported-phone.png` });
-  assert.match(await page.locator('#ctxbar [data-pctx="arrange"]').textContent(), /基板内に並べる（3）/);
+  assert.match(await page.locator('#ctxbar [data-pctx="arrange"]').getAttribute('aria-label'), /基板内に並べる（3）/);
 });
 
 await step('部品をタッチでドラッグして基板内へ（0.25mmグリッドに吸着）', async () => {

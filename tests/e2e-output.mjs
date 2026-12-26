@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
 const { page, errors, step, ws, finish } = await openApp({ timeout: 8000, context: { acceptDownloads: true } });
-const tool = (id) => page.locator(`#toolbar .tool[data-tool="${id}"]`).click();
+const tool = async (id) => {
+  await page.locator(`#output-view [data-tab="${{ gerber: 'gerber', kicad: 'kicad' }[id] || 'asm'}"]`).click();
+  await page.locator(`#output-view [data-${id === 'gerber' ? 'export' : id}]`).click();
+};
 
 // テストA を配置・配線し、裏面に GND ベタ
 await page.evaluate(async () => {
@@ -62,11 +65,8 @@ await step('PCB: ベタは塗りつぶし形状で描かれ、ベタでつなが
 
 await step('出力タブ: 「未実装」表示なし、Gerber・BOM・CPL が有効', async () => {
   await ws('output');
-  assert.ok(!(await page.locator('#stage-overlay').isVisible()));
   assert.ok(await page.locator('#output-view').isVisible());
-  assert.ok(await page.locator('#toolbar .tool[data-tool="gerber"]').isEnabled());
-  assert.ok(await page.locator('#toolbar .tool[data-tool="bom"]').isEnabled());
-  assert.ok(await page.locator('#toolbar .tool[data-tool="cpl"]').isEnabled());
+  assert.ok(await page.locator('#output-view [data-export]').isEnabled());
   assert.match(await page.locator('#output-view').textContent(), /30\.0 × 20\.0 mm/);
   assert.ok(await page.locator('#output-view .plot-preview path').count() >= 1, 'ベタのプレビュー');
   await page.screenshot({ path: `${OUT}/output-phone.png` });

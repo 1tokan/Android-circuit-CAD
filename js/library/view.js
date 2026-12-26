@@ -8,6 +8,7 @@ import {
 import { importCSV, importJSON, exportLibraryJSON } from './importer.js';
 import { symbolPreviewSVG } from '../schematic/render.js';
 import { esc } from '../core/util.js';
+import { iconBtn } from '../ui/icons.js';
 import { padHoleLocal, holeSvg } from '../pcb/model.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -22,18 +23,17 @@ export function createPartsView(ctx) {
 
   root.innerHTML = `
     <div class="pv-search">
-      <input type="search" id="pv-q" placeholder="名称・型番・LCSC品番・値（例: 10k 0603, C1525）" enterkeyhint="search" autocomplete="off">
+      <div class="pv-top"><input type="search" id="pv-q" placeholder="名称・型番・LCSC品番・値（例: 10k 0603）" enterkeyhint="search" autocomplete="off">
+        ${iconBtn('id="pv-online-btn"', 'globe', 'オンライン検索（jlcsearch）', { cls: 'btn primary' })}</div>
       <div class="pv-filters">
         <select id="pv-kind" aria-label="種別"><option value="">全種別</option>${PART_KINDS.map((k) => `<option value="${k.kind}">${esc(k.label)}</option>`).join('')}</select>
         <select id="pv-jlc" aria-label="JLCPCB区分"><option value="">全区分</option>${Object.entries(JLC_TYPES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
         <label class="pv-chk"><input type="checkbox" id="pv-stock"> 在庫あり</label>
       </div>
       <div class="pv-assign" id="pv-assign" hidden></div>
-      <div class="pv-online">
-        <button type="button" class="btn" id="pv-online-btn">オンライン検索（jlcsearch）</button>
-        <button type="button" class="chip" id="pv-online-cfg" aria-label="オンライン検索の設定">設定</button>
+      <div class="pv-bar"><div class="pv-count" id="pv-count"></div>
+        ${iconBtn('data-pv="add"', 'plus', '部品を登録')}${iconBtn('data-pv="import"', 'down', 'CSV・JSON を取り込む')}${iconBtn('data-pv="export"', 'up', 'ライブラリを書き出す')}${iconBtn('id="pv-online-cfg"', 'gear', 'オンライン検索の設定')}
       </div>
-      <div class="pv-count" id="pv-count"></div>
     </div>
     <section class="pv-online-res" id="pv-online-res" hidden></section>
     <ul class="pv-list" id="pv-list"></ul>
@@ -46,6 +46,9 @@ export function createPartsView(ctx) {
   $('#pv-jlc', root).onchange = (e) => { st.jlcType = e.target.value; renderList(); };
   $('#pv-stock', root).onchange = (e) => { st.inStock = e.target.checked; renderList(); };
   $('#pv-file', root).onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await importFile(f); };
+  $('[data-pv="add"]', root).onclick = () => editPart();
+  $('[data-pv="import"]', root).onclick = () => $('#pv-file', root).click();
+  $('[data-pv="export"]', root).onclick = () => exportLib();
   $('#pv-online-btn', root).onclick = () => onlineSearch();
   $('#pv-online-cfg', root).onclick = () => onlineSettings();
   $('#pv-online-res', root).addEventListener('click', (e) => {
@@ -361,12 +364,6 @@ export function createPartsView(ctx) {
 
   return {
     render,
-    action(id) {
-      if (id === 'search') { $('#pv-q', root).focus(); }
-      if (id === 'import') $('#pv-file', root).click();
-      if (id === 'add') editPart();
-      if (id === 'export') exportLib();
-    },
     showDetail,
     editPart,
     pinTable,

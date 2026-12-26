@@ -13,8 +13,8 @@
   --grid-dot: #3a4656;
   --grid-line: #232c38;
   --tap: 44px;
-  --top-h: 52px;
-  --tool-h: 64px;
+  --top-h: 46px;
+  --tool-h: 52px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
@@ -42,11 +42,11 @@ button { font: inherit; color: inherit; }
 .ws-nav { grid-area: nav; }
 .stage { grid-area: stage; }
 .toolbar { grid-area: tool; }
+.app.no-tools { --tool-h: 0px; } /* 下のツールはキャンバスの画面（回路図・PCB）だけ */
 .side-panel { display: none; }
 
 /* タブレット・横向き（PC版に近い配置） */
 @media (min-width: 900px) {
-  :root { --tool-h: 56px; }
   .app {
     grid-template-columns: 76px minmax(0, 1fr) 260px;
     grid-template-rows: var(--top-h) 1fr calc(var(--tool-h) + var(--safe-b));
@@ -74,32 +74,39 @@ button { font: inherit; color: inherit; }
 .icon-btn:active { background: var(--bg3); }
 .icon-btn:disabled { opacity: .35; }
 .icon-btn.small { width: 40px; height: 40px; font-size: 20px; background: var(--bg2); border: 1px solid var(--line); }
-.title-block { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .project-name {
-  min-width: 0; max-width: 100%; padding: 0 8px; border: 0; background: transparent;
+  flex: 1; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; background: transparent;
   font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 8px;
 }
 .project-name:active { background: var(--bg3); }
-.save-state { font-size: 11px; line-height: 1.2; color: var(--fg2); white-space: nowrap; padding: 0 8px; }
+.save-state { color: var(--fg2); }
 .save-state[data-state="dirty"] { color: var(--warn); }
 .save-state[data-state="error"] { color: var(--err); }
 .save-state[data-state="saved"] { color: var(--accent); }
 
 /* ---- 作業領域タブ ---- */
-.ws-nav { display: flex; gap: 4px; padding: 4px 6px; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.ws-nav { display: flex; gap: 2px; padding: 2px 6px; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; }
 .ws-nav button {
-  flex: 1 0 auto; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 4px;
-  border: 0; border-radius: 8px; background: transparent; color: var(--fg2); cursor: pointer; padding: 0 10px;
+  flex: 1 0 auto; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--fg2); cursor: pointer; padding: 0 8px;
 }
-.ws-nav button[aria-current="page"] { background: var(--bg3); color: var(--fg); }
+.ws-nav button[aria-current="page"] { background: var(--bg3); color: var(--accent); }
 .badge { font-size: 10px; padding: 1px 5px; border-radius: 6px; background: var(--bg3); color: var(--fg2); border: 1px solid var(--line); }
 .badge.planned { color: var(--warn); border-color: #5a4a22; }
 .badge.ready { color: var(--accent); border-color: #1f5650; }
-/* スマホでは作業領域タブのバッジを点にして幅を節約（文言は title/aria で保持） */
+/* スマホのタブは絵だけ。開いているタブにだけ名前を出す */
 @media (max-width: 899px) {
-  .ws-nav button { flex: 1 1 0; padding: 0 4px; position: relative; }
-  .ws-nav .badge { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; padding: 0; border-radius: 50%; font-size: 0; background: var(--warn); border: 0; }
+  .ws-nav button { flex: 1 1 0; min-width: 44px; }
+  .ws-nav button[aria-current="page"] { flex: 0 0 auto; padding: 0 14px; }
+  .ws-nav button:not([aria-current="page"]) span { display: none; }
 }
+
+/* ---- 絵のボタン（js/ui/icons.js） ---- */
+.ico { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ib { display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+.btn.ib { min-width: var(--tap); padding: 0 10px; }
+.chip.ib { min-width: 40px; min-height: 40px; padding: 0 9px; border-radius: 12px; }
+.chip.ib span { overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
 
 /* ---- キャンバス ---- */
 .stage { position: relative; overflow: hidden; background: var(--canvas); }
@@ -107,19 +114,11 @@ button { font: inherit; color: inherit; }
 .grid-dot { fill: var(--grid-dot); }
 .grid-line { fill: none; stroke: var(--grid-line); stroke-width: 0.08; }
 .origin { stroke: #566375; stroke-width: 0.15; }
-.stage-overlay {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(86%, 420px); text-align: center; color: var(--fg2); pointer-events: none;
-  background: rgba(20,24,31,.85); border: 1px solid var(--line); border-radius: 14px; padding: 16px;
-}
-.stage-overlay h3 { margin: 0 0 6px; color: var(--fg); font-size: 16px; }
-.stage-overlay p { margin: 4px 0; font-size: 13px; }
-.zoom-ctl { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
-.coords { position: absolute; left: 8px; bottom: 8px; font: 11px ui-monospace, monospace; color: var(--fg2); background: rgba(0,0,0,.4); padding: 2px 6px; border-radius: 6px; }
+.zoom-fit { position: absolute; right: 10px; bottom: 10px; }
 
 /* ---- 下部ツール ---- */
 .toolbar {
-  display: flex; gap: 2px; padding: 6px 6px calc(6px + var(--safe-b));
+  display: flex; gap: 2px; padding: 4px 6px calc(4px + var(--safe-b));
   background: var(--bg2); border-top: 1px solid var(--line); overflow-x: auto;
 }
 .tool {
@@ -128,7 +127,6 @@ button { font: inherit; color: inherit; }
   white-space: nowrap; letter-spacing: -0.02em; padding: 0 1px;
 }
 .tool:disabled { opacity: .4; }
-.tool .ico { width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 6px; margin-bottom: 2px; }
 
 /* ---- サイドパネル ---- */
 .side-panel h2 { font-size: 14px; margin: 0 0 8px; color: var(--fg2); }
@@ -161,15 +159,14 @@ button { font: inherit; color: inherit; }
 /* ---- メニュー ---- */
 .menu {
   position: fixed; right: 8px; top: calc(var(--top-h) + env(safe-area-inset-top, 0px)); z-index: 12;
-  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px; min-width: 220px;
-  box-shadow: 0 8px 28px rgba(0,0,0,.5); display: flex; flex-direction: column;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.5); display: grid; grid-template-columns: repeat(3, 88px); gap: 2px;
 }
-.menu button, .menu-toggle {
-  min-height: var(--tap); text-align: left; padding: 0 12px; border: 0; background: transparent; border-radius: 8px;
-  display: flex; align-items: center; gap: 8px; cursor: pointer;
+.menu button {
+  min-height: 62px; padding: 6px 2px; border: 0; background: transparent; border-radius: 8px; font-size: 11px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
 }
 .menu button:active { background: var(--bg3); }
-.menu-toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 
 /* ---- ダイアログ ---- */
 .dialog { background: var(--bg2); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; width: min(92vw, 420px); padding: 16px; }
@@ -229,7 +226,6 @@ button { font: inherit; color: inherit; }
 .chip-info.hint { color: var(--fg2); font-size: 12px; }
 
 .tool.on { background: var(--bg3); color: var(--accent); }
-.tool svg.ico { width: 22px; height: 22px; border: 0; margin-bottom: 2px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 部品一覧シート */
 .picker {
@@ -332,8 +328,9 @@ button { font: inherit; color: inherit; }
 .dialog { max-height: 92dvh; overflow: auto; }
 .dialog-actions .btn { min-height: 40px; }
 .module-status small.note { font-size: 11px; }
-.pv-online { display: flex; gap: 6px; align-items: center; }
-.pv-online .btn { flex: 1; min-height: 40px; font-size: 14px; }
+.pv-top, .pv-bar { display: flex; gap: 6px; align-items: center; }
+.pv-bar .pv-count { flex: 1; }
+.pv-bar .btn { min-height: 40px; }
 .pv-online-res { margin: 8px; border: 1px solid #29506e; border-radius: 12px; background: rgba(41,80,110,.15); padding: 6px 0; }
 .pv-online-res .pv-list { padding-top: 0; }
 .pv-online-res > p { padding: 0 10px; }
@@ -399,6 +396,8 @@ button { font: inherit; color: inherit; }
 .check-wrap { max-width: 860px; margin: 0 auto; }
 .check-wrap h3 { margin: 16px 0 8px; font-size: 15px; }
 .check-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.check-cards .check-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.check-cards .check-card-actions { margin: 0; flex: none; gap: 6px; }
 .check-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg2); cursor: pointer; }
 .check-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .check-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -514,7 +513,7 @@ button { font: inherit; color: inherit; }
 /* ---- シミュレーション ---- */
 .sim { display: flex; flex-direction: column; gap: 8px; max-width: 980px; }
 .sim .seg { display: flex; gap: 6px; flex-wrap: wrap; }
-.sim .seg .chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 16px; padding: 6px 12px; min-height: 36px; }
+.sim .seg .chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 16px; padding: 6px 9px; min-height: 36px; }
 .sim .seg .chip.on, .sim .chip.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .sim .chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 16px; padding: 4px 10px; min-height: 32px; font-size: 13px; }
 .sim .form-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
@@ -581,9 +580,12 @@ button { font: inherit; color: inherit; }
 .ib-table { width: 100%; }
 
 /* ---- 波形で設計（js/sim/labview.js） ---- */
-.lab-entry { display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 10px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg2); cursor: pointer; }
-.lab-entry b { display: block; color: var(--accent); font-size: 16px; }
-.lab-entry span { font-size: 13px; color: var(--fg2); }
+.lab-entries { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.lab-entry { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--accent); background: var(--bg2); cursor: pointer; }
+.lab-entry b { display: block; color: var(--accent); font-size: 14px; }
+.lab-entry span { font-size: 12px; color: var(--fg2); }
+.lab-entries .lab-entry { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.lab-entries .ico { grid-row: 1 / 3; color: var(--accent); }
 #lab-view { padding: 0 0 calc(24px + var(--safe-b)); }
 .lab .ai-head { position: sticky; top: 0; z-index: 3; padding: 4px 8px 4px 14px; min-height: 52px; }
 .lab-main { padding: 0; }
@@ -691,6 +693,7 @@ button { font: inherit; color: inherit; }
 .bench-mode { flex: 1; min-width: 0; flex-wrap: nowrap !important; }
 .bench .chip { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 18px; padding: 4px 10px; min-height: 38px; font-size: 13px; white-space: nowrap; }
 .bench .chip.on { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.bench .btn.ib { min-width: 42px; }
 .bench .btn { min-height: 38px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .bench-menu { position: absolute; z-index: 5; top: 53px; right: 6px; width: min(360px, calc(100vw - 12px)); max-height: 70dvh; overflow: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
 .bench-menu > button { display: block; width: 100%; text-align: left; padding: 10px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--fg); }

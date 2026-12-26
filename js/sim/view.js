@@ -3,6 +3,7 @@
 //  信号源（ネットとネットの間）・部品ごとのモデル・SPICE ライブラリ・チューニング（値を動かして再計算）・SPICE ネットリストの書き出し
 
 import { esc } from '../core/util.js';
+import { icon as pict, iconBtn } from '../ui/icons.js';
 import { simSettings, buildCircuit, SIM_KINDS, GROUND, defaultPins } from './circuit.js';
 import { runSimulation, exportNetlist, readDirectives } from './run.js';
 import { writeRaw, writeWav } from './raw.js';
@@ -14,7 +15,7 @@ import { formatValue, parseValue } from './units.js';
 import { sourceFormHtml, bindSourceForm, readSourceForm, sourceFromSpice, sourceToSpice, sourceSummary } from './waveform.js';
 import { plotSvg, plotXAt, plotPxAt, moveCursor, valueAt, measure, fft, COLORS } from './plot.js';
 
-const TYPES = [['op', '動作点'], ['dc', '直流スイープ'], ['ac', 'AC（周波数特性）'], ['tran', '過渡（時間波形）'], ['noise', '雑音'], ['tf', '伝達関数']];
+const TYPES = [['op', '動作点'], ['dc', '直流'], ['ac', '周波数'], ['tran', '時間'], ['noise', '雑音'], ['tf', '伝達']];
 const TYPE_LABEL = { op: '動作点', dc: '直流スイープ', ac: 'AC', tran: '過渡', noise: '雑音', tf: '伝達関数' };
 const kindOf = (name) => (name.startsWith('V(') ? 'V' : name.startsWith('I(') ? 'I' : 'X'); // X: 式の波形・.net の S や Z
 const unitOf = (name) => ({ V: 'V', I: 'A', X: '' }[kindOf(name)]);
@@ -317,12 +318,11 @@ export function createSimView(ctx) {
     if (!p) { root.innerHTML = ''; return; }
     const s = S();
     root.innerHTML = `<div class="sim">
-      <button type="button" class="lab-entry" data-act="bench"><b>▶ 回路を動かして試す</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路図'}が動き続けます。スイッチや値に触れて、電圧（色）・電流（動く点）・波形の変化をその場で見られます</span></button>
-      <button type="button" class="lab-entry" data-act="lab"><b>波形で設計</b><span>電源の直流変換やノイズ取りなどを、つまみを動かして波形を見ながら決める（回路図が無くても使えます）</span></button>
-      <button type="button" class="lab-entry" data-act="own"><b>この回路を波形で評価</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路図'}の波形を見て、良し悪しと直し方を出す</span></button>
+      <div class="lab-entries"><button type="button" class="lab-entry" data-act="bench">${pict('play')}<b>動かして試す</b><span>${s.useDeck ? `読み込んだ ${esc(s.deckName || 'ネットリスト')}` : '開いている回路'}・審査</span></button>
+      <button type="button" class="lab-entry" data-act="lab">${pict('sliders')}<b>波形で設計・評価</b><span>つまみで値を決める</span></button></div>
       <div class="seg">${TYPES.map(([k, l]) => `<button type="button" class="chip${s.analysis.type === k ? ' on' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
       <div class="sim-an">${!s.useDeck && /^\s*\.(op|dc|ac|tran|noise|tf)\b/im.test(s.directives) ? `<p class="note warn-note">SPICE 指令の ${esc(s.directives.match(/^\s*(\.(?:op|dc|ac|tran|noise|tf))\b/im)[1])} で計算します（下の設定は使いません）</p>` : ''}${analysisForm(s)}</div>
-      <div class="sim-actions"><button type="button" class="btn primary" data-act="run">${st.running ? '中止' : '▶ 実行'}</button><button type="button" class="btn" data-act="addsrc"${s.useDeck ? ' disabled' : ''}>＋ 信号源</button><button type="button" class="btn" data-act="spice">SPICE 書出</button></div>
+      <div class="sim-actions">${iconBtn('data-act="run"', st.running ? 'stop' : 'play', st.running ? '計算を中止' : '計算を実行', { cls: 'btn primary', text: st.running ? '中止' : '実行' })}${iconBtn(`data-act="addsrc"${s.useDeck ? ' disabled' : ''}`, 'source', '信号源を足す', { text: '＋' })}${iconBtn('data-act="spice"', 'up', 'SPICE 形式で書き出す', { text: 'SPICE' })}</div>
       <div class="sim-result">${resultHtml()}</div>
       <details class="sim-sec"${s.sources.length || schSources().length ? '' : ' open'}><summary>信号源（${s.sources.length + schSources().length}）${s.sources.length + schSources().length ? `<span class="muted sum-note">${esc([...schSources().map((x) => x.ref), ...s.sources.map((x) => x.name)].join('・'))}</span>` : ''}</summary>${sourcesHtml(s)}</details>
       <details class="sim-sec"><summary>部品のモデル</summary><p class="note">回路図の部品を値・型番からモデルにします。部品をタップすると、内蔵モデルの選択・SPICE モデルの割り当て・計算から外す、を選べます。IC・コネクタはモデルを割り当てたときだけ計算に入ります。</p>${modelsHtml()}</details>
@@ -331,7 +331,7 @@ export function createSimView(ctx) {
       <details class="sim-sec"${s.deck ? ' open' : ''}><summary>LTspice のファイルで計算（.asc・.net・ngspice の .cir）${s.useDeck ? '<span class="muted sum-note">これで計算中</span>' : ''}</summary><p class="note">LTspice の回路図（.asc）・ネットリスト（.net）や ngspice の .cir を読み込むと、回路図の代わりにそれで計算します（.asc は計算だけに使い、Pocket EDA の回路図にはなりません）。モデル（.lib・.sub）、特別な記号（.asy）、階層の .asc は一緒に選んでください。</p>
         ${s.deck ? `<p class="note"><b>${esc(s.deckName || 'ネットリスト')}</b>（${s.deck.split(/\n/).length} 行）</p><label class="field check"><input type="checkbox" data-deck="use" ${s.useDeck ? 'checked' : ''}> このネットリストで計算する（外すと回路図で計算）</label>` : ''}
         <div class="chips"><button type="button" class="btn small" data-act="deckload">ファイルを読み込む（複数可）</button>${s.deck ? '<button type="button" class="btn small" data-act="deckclear">消す</button>' : ''}</div></details>
-      <p class="note">計算は端末の中だけで行います（SPICE と同じ修正節点解析・ニュートン法・台形則）。モデルは近似なので、実機・データシートで確かめてください。</p>
+      <p class="note">計算は端末の中だけで行います（SPICE と同じ修正節点解析・ニュートン法・台形則）。モデルは近似なので、実機・データシートで確かめてください。LTspice の機能は一部だけ対応です（できないことは右上のメニュー →「アプリについて」）。</p>
     </div>`;
     if (st.filter) applyFilter();
   }
@@ -495,7 +495,6 @@ export function createSimView(ctx) {
       }
       case 'bench': ctx.openBench?.(); break;
       case 'lab': ctx.openLab?.(); break;
-      case 'own': ctx.openLab?.('own'); break;
       case 'libload': {
         const files = (await ctx.pickFiles?.()) || [];
         if (!files.length) break;

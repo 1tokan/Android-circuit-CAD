@@ -7,7 +7,7 @@ import {
 } from '../js/core/project.js';
 import { AutoSaver } from '../js/core/autosave.js';
 import { Viewport } from '../js/ui/viewport.js';
-import { MODULES, WORKSPACES, workspaceStatus } from '../js/modules/registry.js';
+import { MODULES, WORKSPACES } from '../js/modules/registry.js';
 
 test('新規プロジェクトは必要な項目を全て持つ', () => {
   const p = createProject('テスト', 1000);
@@ -144,8 +144,7 @@ test('未実装モジュールは ready と表示されない', () => {
   // 回路シミュレーションは一部実装（.asc を回路図にすること・損失のある線路などは未実装）
   assert.equal(MODULES.find((m) => m.id === 'sim').status, 'partial');
   assert.match(MODULES.find((m) => m.id === 'sim').note, /未実装: .asc を Pocket EDA の回路図に/);
-  const expect = { schematic: 'ready', parts: 'ready', pcb: 'ready', check: 'ready', output: 'ready', sim: 'partial' };
-  for (const ws of WORKSPACES) assert.equal(workspaceStatus(ws), expect[ws.id], ws.id);
+  for (const ws of WORKSPACES) for (const id of ws.modules) assert.ok(MODULES.some((m) => m.id === id), `${ws.id}: ${id}`);
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

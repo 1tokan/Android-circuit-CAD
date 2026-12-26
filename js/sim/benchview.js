@@ -1,6 +1,7 @@
 // 「動かして試す」の画面: 回路が動き続け、触れて切り替え・値の変更・描き足しができる。
 // 色 = 電圧（緑 +・灰 0・赤 −）、黄の点 = 電流。計算は bench.js / live.js。
 import { esc } from '../core/util.js';
+import { face, iconBtn } from '../ui/icons.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
 import { addComponent, addWirePath, cleanupWires, moveSelection, rotateSelection, mirrorSelection, deleteSelection, snapTarget, routeL } from '../schematic/model.js';
 import { distToSegment } from '../schematic/geom.js';
@@ -177,9 +178,9 @@ export function createBenchView(ctx) {
   function render() {
     const cur = st.mode === 'current', deck = st.bench.deck, p = ctx.getProject(), many = cur && !deck && P().schematic.sheets.length > 1;
     ctx.root.innerHTML = `<div class="bench">
-      <div class="bench-top"><button type="button" class="icon-btn" data-b="close" aria-label="閉じる">✕</button>
+      <div class="bench-top">${iconBtn('data-b="close"', 'close', '閉じる', { cls: 'icon-btn' })}
         <div class="seg bench-mode"><button type="button" class="chip${cur ? ' on' : ''}" data-b="current">開いている回路</button><button type="button" class="chip${cur ? '' : ' on'}" data-b="free">自由に描く</button></div>
-        <button type="button" class="btn" data-b="menu">${cur ? 'メニュー' : '例'} ▾</button></div>
+        ${iconBtn('data-b="menu"', cur ? 'more' : 'book', cur ? 'メニュー' : '例を選ぶ', { text: cur ? '' : '例' })}</div>
       <div class="bench-menu" hidden>${cur
     ? `${many ? `<label class="field small"><span>シート</span><select data-b-sheet>${P().schematic.sheets.map((s, i) => `<option value="${i}">${esc(s.name || i + 1)}</option>`).join('')}</select></label>` : ''}
           <button type="button" data-b="write"><b>${deck ? '変えた値をファイルの内容に書き込む' : 'ここでの変更を回路図に書き込む'}</b><span>書き込むまで、元の回路は変わりません</span></button>
@@ -194,7 +195,7 @@ export function createBenchView(ctx) {
         <div class="bench-banner" hidden></div>
         <div class="bench-card" hidden></div></div>
       ${canDraw() ? `<div class="bench-tools"><button type="button" class="tool${st.tool ? '' : ' on'}" data-tool="">${icon('hand')}<span>触る</span></button>${TOOLS.map(([n, k, v, q], i) => `<button type="button" class="tool" data-tool="${i}">${icon(k, v, q)}<span>${n}</span></button>`).join('')}</div>` : ''}
-      <div class="bench-ctl"><button type="button" class="btn primary" data-b="run">${st.run ? '⏸ 止める' : '▶ 動かす'}</button><button type="button" class="btn" data-b="reset">最初から</button><button type="button" class="btn" data-b="review">審査</button><button type="button" class="btn" data-b="log">ログ</button>${canEdit() ? '<button type="button" class="btn" data-b="undo" disabled>戻す</button>' : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
+      <div class="bench-ctl">${iconBtn('data-b="run"', st.run ? 'pause' : 'play', st.run ? '止める' : '動かす', { cls: 'btn primary' })}${iconBtn('data-b="reset"', 'restart', '最初から')}${iconBtn('data-b="review"', 'check', '審査', { text: '審査' })}${iconBtn('data-b="log"', 'log', 'ログ')}${canEdit() ? iconBtn('data-b="undo" disabled', 'undo', '戻す') : ''}<span class="bench-key"><i class="p"></i>＋<i class="n"></i>−<i class="c"></i>電流</span>
         <label data-out="play" hidden></label>
         <label><span>時間の速さ<i data-out="speed"></i></span><input type="range" data-r="speed" min="-3" max="3" step="0.1" value="${st.speed}"></label>
         <label><span>点の速さ</span><input type="range" data-r="flow" min="0.1" max="3" step="0.1" value="${st.flow}"></label></div>
@@ -448,7 +449,7 @@ export function createBenchView(ctx) {
     const p = selPart(), acc = s && srcAccess();
     if (p) {
       const kind = p.kind === 'box' ? '部品' : kindInfo(p.kind)?.label.replace('（シミュ）', '') || '', u = UNIT[p.kind], val = p.deck ? p.els?.[0]?.value : u ? parseValue(p.raw) : NaN;
-      h = `<div class="bench-head"><b>${esc(p.ref || kind)}</b><span>${esc(p.ref ? kind : '')}</span>${p.power ? '' : '<button type="button" class="btn" data-b="scope">波形に出す</button>'}${canDraw() ? '<button type="button" class="btn" data-b="rot">回す</button><button type="button" class="btn" data-b="flip">裏返す</button><button type="button" class="btn danger" data-b="del">消す</button>' : ''}${x}</div>`;
+      h = `<div class="bench-head"><b>${esc(p.ref || kind)}</b><span>${esc(p.ref ? kind : '')}</span>${p.power ? '' : iconBtn('data-b="scope"', 'scope', '波形に出す')}${canDraw() ? iconBtn('data-b="rot"', 'rotate', '回す') + iconBtn('data-b="flip"', 'flip', '裏返す') + iconBtn('data-b="del"', 'trash', '消す', { cls: 'btn danger' }) : ''}${x}</div>`;
       if (!p.power) h += '<div class="bench-live" data-live></div>';
       if (acc) h += srcForm(srcOf(acc.get()), acc.u) + roleForm(p.ref);
       else if (p.kind === 'switch' && canEdit()) h += `<div class="seg"><button type="button" class="chip${p.params.state === 'closed' ? '' : ' on'}" data-sw="open">切</button><button type="button" class="chip${p.params.state === 'closed' ? ' on' : ''}" data-sw="closed">入</button><button type="button" class="chip${p.params.push ? ' on' : ''}" data-sw="push">押している間だけ入</button></div>`;
@@ -632,7 +633,7 @@ export function createBenchView(ctx) {
       case 'write': write(); break;
       case 'flat': st.bench.flat = !st.bench.flat; st.bench.build(); st.sel = null; st.tool = null; render(); timing(); banner(); fitView(false); loop(); break;
       case 'fit': fitView(); break;
-      case 'run': st.run = !st.run; e.target.textContent = st.run ? '⏸ 止める' : '▶ 動かす'; break;
+      case 'run': st.run = !st.run; { const r = $('[data-b="run"]'); r.innerHTML = face(st.run ? 'pause' : 'play'); r.ariaLabel = r.title = st.run ? '止める' : '動かす'; } break;
       case 'reset': restart(); break;
       case 'log': select(st.sel?.log ? null : { log: true }); break;
       case 'undo': undo(); break;
