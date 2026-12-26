@@ -1,10 +1,10 @@
-# HANDOFF — Pocket EDA（2026-12-26、0.27.0）
+# HANDOFF — Pocket EDA（2026-12-26、0.28.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- main = 0.27.0（USB の 5V をノイズ込みの直流に: js/sim/noise.js。測定値は出典つき。スマホの実測は 1 台だけなので、利用者が測ったら PROFILES.phone を直す）。0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
+- main = 0.28.0（検査タブに「電波の干渉」= js/check/radio.js。結合は桁の見当で、実機の測定とは未照合）。0.27.0（USB の 5V をノイズ込みの直流に: js/sim/noise.js。測定値は出典つき。スマホの実測は 1 台だけなので、利用者が測ったら PROFILES.phone を直す）。0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
 - 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）
 - 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 294 件・ngspice との照合が成功
 - 動く: 回路図 → PCB → 自動配線 → ERC/DRC → Gerber/BOM/CPL、KiCad 書き出し、Claude での回路設計、3D、在庫確認、信号経路・基板どうしの接続の審査
@@ -29,6 +29,8 @@
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm
+
+- 未修正の不具合（0.27.0 のログで判明、直すか返事待ち）: ① 動かしている途中で信号を切り替えると、抵抗の無いコンデンサの輪（C38・C39）に台形則の振動が残り、実在しない電流が出る ② 同じネットのピンが 2 本以上ある部品は端子電流が 0A と出て、電力も合わない ③「動かす信号」を選ぶだけで審査が古い扱いになる
 
 ## 環境の注意
 - E2E はサーバー無しで `SERVE=route node tests/e2e-xxx.mjs`

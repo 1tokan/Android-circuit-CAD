@@ -8,6 +8,7 @@ import { runInterboard, interboardStatus, boardSnapshot } from './interboard.js'
 import { log as alog, projectSummary } from '../core/applog.js';
 import { drcRules, projectBaseRules, layerCount } from './rules.js';
 import { esc } from '../core/util.js';
+import { dBuV, radioSettings, radioStatus, runRadio } from './radio.js';
 import { iconBtn } from '../ui/icons.js';
 import { currentSettings, requiredWidthMm, viaCapacityA, layerOz, DEFAULT_TEMP_RISE } from './current.js';
 import { isPowerNet } from '../ai/spec.js';
@@ -34,24 +35,24 @@ export function createCheckView(ctx) {
 
   function status(kind) {
     const p = ctx.getProject();
-    return kind === 'erc' ? ercStatus(p) : kind === 'sig' ? signalStatus(p) : kind === 'ib' ? interboardStatus(p) : drcStatus(p, ctx.getPcb());
+    return kind === 'erc' ? ercStatus(p) : kind === 'sig' ? signalStatus(p) : kind === 'ib' ? interboardStatus(p) : kind === 'rf' ? radioStatus(p, ctx.getPcb()) : drcStatus(p, ctx.getPcb());
   }
 
   function run(kind, { quiet = false } = {}) {
     const p = ctx.getProject();
-    const r = kind === 'erc' ? runErc(p) : kind === 'sig' ? runSignals(p, ctx.getPcb()) : kind === 'ib' ? runInterboard(p) : runDrc(p, ctx.getPcb());
+    const r = kind === 'erc' ? runErc(p) : kind === 'sig' ? runSignals(p, ctx.getPcb()) : kind === 'ib' ? runInterboard(p) : kind === 'rf' ? runRadio(p, ctx.getPcb()) : runDrc(p, ctx.getPcb());
     ctx.mutate((q) => { q.checks = { ...(q.checks || {}), [kind]: r }; }, `check:${kind}`);
     {
       // 検査の結果をログへ（エラーは規則ごとの件数と、最初の数件の内容・位置）
       const errs = r.issues.filter((i) => i.level === 'error');
       const byRule = {};
       for (const i of errs) byRule[i.rule] = (byRule[i.rule] || 0) + 1;
-      alog('check', `${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続' }[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
+      alog('check', `${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続', rf: '電波の干渉' }[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
         { ...projectSummary(p), errors: byRule, first: errs.slice(0, 8).map((i) => `${i.message}${i.at ? ` @(${(+i.at.x).toFixed(2)},${(+i.at.y).toFixed(2)})` : ''}`) });
     }
     st.tab = kind;
     render();
-    if (!quiet) ctx.toast(`${kind === 'sig' ? '信号経路' : kind === 'ib' ? '基板どうしの接続' : kind.toUpperCase()}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
+    if (!quiet) ctx.toast(`${kind === 'sig' ? '信号経路' : kind === 'ib' ? '基板どうしの接続' : kind === 'rf' ? '電波の干渉' : kind.toUpperCase()}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
     return r;
   }
 
@@ -127,7 +128,40 @@ export function createCheckView(ctx) {
     drc: 'PCB の間隔・配線幅・穴・未配線・シルクなどを検査します',
     sig: 'USB・I2S・アナログ音声の信号が正しく受け渡され、目的の出力まで届くか（左右・極性・設定ピン・フィルター・レベル）を検査します',
     ib: 'ケーブル・コネクタでつなぐほかの基板の配線を取り込み、つないだピンどうしの電源・GND・信号を検査します',
+    rf: 'ラジオ付きの基板で、音楽再生などのクロックの倍音がラジオの局に重なるか、ラジオの線が音声の線に乗るかを、周波数と配線の近さから見積もります',
   };
+
+  // ---------- 電波の干渉 ----------
+  async function editRadio() {
+    const s = radioSettings(ctx.getProject());
+    const pr = ctx.ask('聞く局とクロック', `<label class="field"><span>聞く局（カンマか改行で区切る）</span><textarea data-rf="stations" rows="3" placeholder="FM 80.0, AM 954, SW 3.925M">${esc(s.stations)}</textarea></label>
+      <div class="form-row"><label class="field small"><span>音楽のサンプリング周波数（Hz）</span><input type="text" inputmode="numeric" data-rf="fs" value="${s.fs}"></label>
+      <label class="field small"><span>I2S の 1 チャンネルの長さ（ビット）</span><select data-rf="slot">${[16, 24, 32].map((n) => `<option${n === s.slot ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>`,
+    [{ label: 'キャンセル', value: '' }, { label: '保存して検査', value: 'ok', cls: 'primary' }]);
+    const v = {}; const read = () => document.querySelectorAll('#dialog-body [data-rf]').forEach((e) => { v[e.dataset.rf] = e.value; }); read();
+    const body = document.querySelector('#dialog-body'); body.addEventListener('input', read); const r = await pr; body.removeEventListener('input', read);
+    if (r !== 'ok') return;
+    const fs = Number(v.fs); if (!(fs >= 8000 && fs <= 768000)) { ctx.toast('サンプリング周波数は 8000〜768000 で入れてください', true); return; }
+    ctx.mutate((q) => { q.board.radio = { fs, slot: Number(v.slot), stations: v.stations.trim() }; }, 'radio'); run('rf');
+  }
+
+  /** 帯域ごとの絵: 横 = 周波数、縦 = アンテナの線に乗る強さ（点線 = 受信できる弱さの目安） */
+  function bandPic(b) {
+    const W = 320, top = 60, low = -40, x = (f) => (((f - b.lo) / (b.hi - b.lo)) * W).toFixed(1), y = (v) => (72 - Math.max(0, Math.min(1, (dBuV(v) - low) / (top - low))) * 66).toFixed(1);
+    const l = b.rows.filter((r) => r.v != null), col = ['#ffd43b', '#4dabf7', '#ff8787', '#63e6be', '#b197fc'];
+    const mark = (r, i) => (r.data ? `<path d="M0 ${y(r.v)}H${W}" stroke="${col[i % 5]}" opacity=".5"/>` : r.tol ? `<rect x="${x(Math.max(b.lo, r.f - r.w))}" y="${y(r.v)}" width="${Math.max(2, x(Math.min(b.hi, r.f + r.w)) - x(Math.max(b.lo, r.f - r.w)))}" height="${(72 - y(r.v)).toFixed(1)}" fill="${col[i % 5]}" opacity=".3"/>` : `<path d="${r.freqs.map(([f, v]) => `M${x(f)} 72V${y(v)}`).join('')}" stroke="${col[i % 5]}"/>`);
+    const un = b.rows.filter((r) => r.unknown).flatMap((r) => r.freqs.map(([f]) => `<path d="M${x(f)} 72V6" stroke="var(--fg2)" stroke-dasharray="2 3"/>`)).join(''), fq = (f) => (f >= 1e6 ? `${+(f / 1e6).toFixed(1)}MHz` : `${Math.round(f / 1e3)}kHz`), uv = (v) => (v == null ? '強さ不明' : `${dBuV(v).toFixed(0)}dBµV`);
+    return `<figure class="rf-band"><figcaption><b>${esc(b.name)}</b> ${fq(b.lo)}〜${fq(b.hi)}</figcaption><svg viewBox="0 0 ${W} 74" role="img" aria-label="${esc(b.name)} に入るクロックの倍音">${l.slice(0, 5).map(mark).reverse().join('')}${un}<path d="M0 ${y(b.sens)}H${W}" stroke="var(--fg)" stroke-dasharray="5 4"/></svg>
+      <ul>${l.slice(0, 5).map((r, i) => `<li><i style="background:${col[i % 5]}"></i>${esc(r.name)} <b>${uv(r.v)}</b></li>`).join('')}</ul></figure>`;
+  }
+  function radioTables(r) {
+    if (!r.verdict) return '';
+    const v = r.verdict, row = (ok, t, d) => `<li class="chain ${ok ? 'ok' : 'warning'}"><div>${ok ? '<span class="ok">✓</span>' : '<b class="warn">!</b>'} <b>${t}</b></div><small>${d}</small></li>`;
+    return `<ul class="chains">${row(v.toAudio === 'ok', 'ラジオ → 音楽', !r.laid ? '配線が無いので計算していません' : v.toAudio === 'ok' ? `受信 IC は電波を出さず、ラジオの線から音声の線に乗る量も小さい（最大 ${+(v.toAudioV * 1e3).toPrecision(2)}mV。どれも耳に聞こえない高い周波数）` : '音声の線に乗る量が大きい所があります')}
+      ${row(!v.toRadio.length, '音楽のクロックなど → ラジオ', !r.laid ? '重なる周波数だけを見ています' : v.toRadio.length ? `弱い局で雑音になり得ます: ${v.toRadio.map(esc).join('・')}` : 'アンテナの線に乗る量は、受信できる弱さより小さい')}</ul>
+      ${r.stations.length ? `<table class="rf-st"><tr><th>聞く局</th><th>乗る雑音</th><th>要る受信の強さ</th></tr>${r.stations.map((s) => `<tr class="${s.status}"><td>${esc(s.text)}</td><td>${dBuV(s.v) < -20 ? 'ごく小さい' : `${dBuV(s.v).toFixed(0)}dBµV`}${s.unknown ? '＋強さ不明' : ''}</td><td>${Math.max(0, s.need)}dBµV 以上</td></tr>`).join('')}</table>` : '<p class="note">つまみのボタンで聞く局を登録すると、局ごとに調べます。</p>'}
+      <details open><summary>帯域ごとの倍音（点線は受信できる弱さの目安）</summary>${r.bands.map(bandPic).join('')}</details>`;
+  }
 
   function summaryCard(kind, title) {
     const p = ctx.getProject();
@@ -139,14 +173,14 @@ export function createCheckView(ctx) {
     const meta = r ? `<small>${esc(ctx.fmtTime(r.ranAt))} 実行・エラー ${r.summary.errors}・警告 ${r.summary.warnings}${s === 'stale' ? '<br><b class="warn">実行後に変更されています。もう一度実行してください</b>' : ''}</small>` : '';
     return `<div class="check-card${st.tab === kind ? ' on' : ''}" data-tab="${kind}">
       <div class="check-card-main"><b>${title}</b> ${badge}${meta}</div>
-      <div class="check-card-actions">${kind === 'drc' ? iconBtn('data-rules', 'sliders', 'DRC のルール') + iconBtn('data-current', 'bolt', '電流と配線幅') : ''}${kind === 'ib' ? iconBtn('data-ib-add', 'plus', '基板を取り込む') + iconBtn('data-ib-links', 'link', 'つなぎ方') : ''}${iconBtn(`data-run="${kind}"`, r ? 'sync' : 'play', `${title} を${r ? '再実行' : '実行'}`, { cls: 'btn primary' })}</div>
+      <div class="check-card-actions">${kind === 'drc' ? iconBtn('data-rules', 'sliders', 'DRC のルール') + iconBtn('data-current', 'bolt', '電流と配線幅') : ''}${kind === 'ib' ? iconBtn('data-ib-add', 'plus', '基板を取り込む') + iconBtn('data-ib-links', 'link', 'つなぎ方') : ''}${kind === 'rf' ? iconBtn('data-radio', 'sliders', '聞く局とクロックの設定') : ''}${iconBtn(`data-run="${kind}"`, r ? 'sync' : 'play', `${title} を${r ? '再実行' : '実行'}`, { cls: 'btn primary' })}</div>
     </div>`;
   }
 
   function issueList(r) {
     const s = status(st.tab);
     const list = r.issues.filter((i) => st.filter === 'all' || i.level === st.filter);
-    const where = st.tab === 'drc' ? 'PCB' : '回路図';
+    const where = ['drc', 'rf'].includes(st.tab) ? 'PCB' : '回路図';
     const items = list.map((i, k) => `<li class="issue ${i.level}">
         <span class="lv">${i.level === 'error' ? '✕' : i.level === 'info' ? 'i' : '!'}</span>
         <span class="msg">${esc(i.message)}</span>
@@ -280,13 +314,14 @@ export function createCheckView(ctx) {
     if (!p) { ctx.root.innerHTML = ''; return; }
     const r = p.checks?.[st.tab];
     ctx.root.innerHTML = `<div class="check-wrap">
-      <div class="check-cards">${summaryCard('erc', 'ERC 回路図')}${summaryCard('drc', 'DRC 基板')}${summaryCard('sig', '信号経路')}${summaryCard('ib', '基板どうしの接続')}</div>
+      <div class="check-cards">${summaryCard('erc', 'ERC 回路図')}${summaryCard('drc', 'DRC 基板')}${summaryCard('sig', '信号経路')}${summaryCard('ib', '基板どうしの接続')}${summaryCard('rf', '電波の干渉')}</div>
       ${st.tab === 'ib' ? boardList() : ''}
-      <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続' }[st.tab]} の結果</h3>
-      ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。▶ で実行します。</p><p class="note">${DESC[st.tab]}</p>`}
+      <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続', rf: '電波の干渉' }[st.tab]} の結果</h3>
+      ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : st.tab === 'rf' ? radioTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。▶ で実行します。</p><p class="note">${DESC[st.tab]}</p>`}
     </div>`;
     ctx.root.querySelectorAll('[data-run]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); run(b.dataset.run); }; });
     ctx.root.querySelector('[data-rules]')?.addEventListener('click', (e) => { e.stopPropagation(); editRules(); });
+    ctx.root.querySelector('[data-radio]')?.addEventListener('click', (e) => { e.stopPropagation(); editRadio(); });
     ctx.root.querySelector('[data-current]')?.addEventListener('click', (e) => { e.stopPropagation(); editCurrent(); });
     ctx.root.querySelector('[data-ib-add]')?.addEventListener('click', (e) => { e.stopPropagation(); importBoard().catch((er) => ctx.toast(er.message || String(er), true)); });
     ctx.root.querySelector('[data-ib-links]')?.addEventListener('click', (e) => { e.stopPropagation(); editLinks(); });
@@ -295,7 +330,7 @@ export function createCheckView(ctx) {
     ctx.root.querySelectorAll('[data-tab]').forEach((c) => { c.onclick = () => { st.tab = c.dataset.tab; st.filter = 'all'; render(); }; });
     ctx.root.querySelectorAll('[data-filter]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.filter; render(); }; });
     ctx.root.querySelectorAll('[data-jump]').forEach((b) => {
-      b.onclick = () => { const i = r.issues[Number(b.dataset.jump)]; ctx.jump(st.tab === 'drc' ? 'pcb' : 'schematic', i.at, i.message); };
+      b.onclick = () => { const i = r.issues[Number(b.dataset.jump)]; ctx.jump(['drc', 'rf'].includes(st.tab) ? 'pcb' : 'schematic', i.at, i.message); };
     });
   }
 

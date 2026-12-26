@@ -117,6 +117,7 @@ export function normalizeProject(data) {
     board: isObj(p.board) ? {
       fab: { ...base.board.fab, ...(p.board.fab || {}) }, rules: { ...(p.board.rules || {}) },
       // ネットごとの最大電流と温度上昇（配線幅の検査・自動配線の線幅）
+      ...(isObj(p.board.radio) ? { radio: { fs: Number(p.board.radio.fs) || 48000, slot: Number(p.board.radio.slot) || 32, stations: String(p.board.radio.stations || '').slice(0, 500) } } : {}),
       ...(isObj(p.board.current) ? { current: { tempRiseC: Number(p.board.current.tempRiseC) || 10, nets: { ...(isObj(p.board.current.nets) ? p.board.current.nets : {}) } } } : {}),
     } : base.board,
     checks: isObj(p.checks) ? { ...base.checks, ...p.checks } : base.checks,

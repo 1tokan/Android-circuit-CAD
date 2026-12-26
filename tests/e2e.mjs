@@ -45,10 +45,10 @@ await step('全段階の機能が有効（未実装の段階なし。シミュ�
   await page.locator('#ws-nav button[data-ws="output"]').click();
   assert.equal(await page.locator('#ws-nav button[aria-current="page"]').getAttribute('data-ws'), 'output');
   assert.ok(await page.locator('#output-view [data-export]').isEnabled());
-  // 未実装の段階は無い。回路シミュレーションと KiCad 読み込みが「一部実装」（未実装の所を説明に書く）
+  // 未実装の段階は無い。回路シミュレーション・KiCad 読み込み・電波の干渉が「一部実装」（未実装の所を説明に書く）
   await page.click('#btn-menu'); await page.click('#menu [data-act="about"]');
   assert.equal(await page.locator('#dialog .module-status .badge.planned').count(), 0);
-  assert.equal(await page.locator('#dialog .module-status .badge.partial').count(), 2);
+  assert.equal(await page.locator('#dialog .module-status .badge.partial').count(), 3);
   assert.match(await page.locator('#dialog .module-status').textContent(), /回路シミュレーション.*未実装: \.asc を/);
   await page.locator('#dialog-actions button').click();
   await page.locator('#ws-nav button[data-ws="schematic"]').click();

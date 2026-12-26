@@ -750,3 +750,8 @@ button { font: inherit; color: inherit; }
 .bench-report.old .rv { opacity: .55; }
 .rv { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 8px; font-size: 13px; line-height: 1.5; } .rv i { font-style: normal; width: 14px; font-weight: bold; padding-top: 4px; } .rv > button:not(.btn) { flex: 1 1 calc(100% - 30px); text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 4px 0; min-width: 0; overflow-wrap: anywhere; } .rv .btn { margin: 2px 0 6px 22px; }
 .rv.ok i { color: var(--accent); } .rv.warn i { color: var(--warn); } .rv.bad i { color: var(--err); }
+
+/* 電波の干渉 */
+.rf-band { margin: 10px 0; } .rf-band svg { display: block; width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; } .rf-band path { fill: none; stroke-width: 1.5; }
+.rf-band ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; color: var(--fg2); } .rf-band li i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.rf-st { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; } .rf-st th, .rf-st td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); } .rf-st .warning td:first-child { color: var(--warn, #ffd43b); }

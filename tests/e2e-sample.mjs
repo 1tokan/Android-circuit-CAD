@@ -30,6 +30,12 @@ await step('mini USB DAC: 一覧から開き、スマホの USB 電源の審査�
   await page.waitForFunction(() => /mini USB DAC/.test(window.pocketEDA.state.project?.name || ''));
   await page.waitForTimeout(800); await page.screenshot({ path: `${OUT}/mini-sch.png` });
   await ws('pcb'); await page.waitForSelector('#pcb-content .pad'); await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/mini-pcb.png` });
+  await ws('check'); await page.click('[data-radio]'); await page.fill('[data-rf="stations"]', 'FM 79.9, AM 954'); await page.click('#dialog-actions button[value="ok"]');
+  await page.waitForSelector('.rf-st'); const rf = await page.textContent('#check-view');
+  assert.match(rf, /ラジオ → 音楽/); assert.match(rf, /FM 79\.9MHz/); assert.match(rf, /AN383/); assert.equal(await page.locator('.rf-band svg').count(), 4);
+  assert.ok(await page.evaluate(() => document.querySelector('#check-view').scrollWidth <= innerWidth), '横にはみ出さない'); await page.screenshot({ path: `${OUT}/mini-rf.png` });
+  await page.locator('.rf-band').nth(1).scrollIntoViewIfNeeded(); await page.screenshot({ path: `${OUT}/mini-rf2.png` });
+  assert.deepEqual(await page.evaluate(() => window.pocketEDA.state.project.board.radio), { fs: 48000, slot: 32, stations: 'FM 79.9, AM 954' });
   await ws('sim'); await page.click('[data-act="bench"]'); await page.waitForSelector('.bench-cv');
   await page.click('[data-b="review"]'); await page.click('[data-b="doreview"]');
   await page.waitForSelector('.bench-report', { timeout: 120000 });
