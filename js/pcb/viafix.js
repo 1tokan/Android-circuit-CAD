@@ -5,7 +5,7 @@
 // 足す配線が他のネットの配線・ビア・パッドに近すぎるときは、逆（A を消して B を残す）を試し、だめならそのまま残す（DRC に出る）。
 
 import { toMm, allPads, pointInPad } from './model.js';
-import { pointSegDist, segSegDist } from '../core/geom2d.js';
+import { pointSegDist, segSegDist, padReach } from '../core/geom2d.js';
 import { newId } from '../core/project.js';
 
 const key = (x, y) => `${x},${y}`;
@@ -78,7 +78,7 @@ function jumperOk(pcb, j, keep, drop, clr, padClr) {
   const len = Math.hypot(B.x - A.x, B.y - A.y), n = Math.max(1, Math.ceil(len / 0.05));
   for (const p of allPads(pcb)) {
     if (p.net === keep.net || !p.layers.includes(j.layer)) continue;
-    if (Math.hypot(p.x - A.x, p.y - A.y) > Math.max(p.pad.w, p.pad.h) + len + 2) continue;
+    if (Math.hypot(p.x - A.x, p.y - A.y) > 2 * padReach(p.pad) + len + 2) continue;
     for (let k = 0; k <= n; k++) {
       const q = { x: A.x + ((B.x - A.x) * k) / n, y: A.y + ((B.y - A.y) * k) / n };
       if (pointInPad(p.inst, p.pad, q.x, q.y, w + padClr)) return false;

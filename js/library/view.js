@@ -10,6 +10,7 @@ import { symbolPreviewSVG } from '../schematic/render.js';
 import { esc } from '../core/util.js';
 import { iconBtn } from '../ui/icons.js';
 import { padHoleLocal, holeSvg } from '../pcb/model.js';
+import { padSvg } from '../pcb/render.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const PART_KINDS = KINDS.filter((k) => !k.power);
@@ -115,7 +116,7 @@ export function createPartsView(ctx) {
     const pad = 0.6;
     const vb = `${c.x0 - pad} ${c.y0 - pad} ${c.x1 - c.x0 + pad * 2} ${c.y1 - c.y0 + pad * 2}`;
     const pads = fp.pads.map((p) => {
-      const shape = p.shape === 'circle' ? `<circle cx="${p.x}" cy="${p.y}" r="${p.w / 2}"/>`
+      const shape = p.ring || p.rot ? padSvg(p, '') : p.shape === 'circle' ? `<circle cx="${p.x}" cy="${p.y}" r="${p.w / 2}"/>`
         : `<rect x="${p.x - p.w / 2}" y="${p.y - p.h / 2}" width="${p.w}" height="${p.h}" rx="${p.shape === 'oval' ? Math.min(p.w, p.h) / 2 : p.shape === 'roundrect' ? Math.min(p.w, p.h) * 0.25 : 0}"/>`;
       const hole = p.type === 'tht' ? holeSvg(padHoleLocal(p), 'hole') : '';
       const fs = Math.max(0.3, Math.min(p.w, p.h) * 0.55);

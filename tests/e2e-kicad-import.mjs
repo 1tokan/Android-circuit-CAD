@@ -56,7 +56,7 @@ await step('.kicad_pcb だけでも読める（回路図は基板の接続から
   await page.click('#dialog-actions button[value=""]');
 });
 
-for (const [name, sel] of [['outline-cutout', 'path.edge'], ['keepout', '.keepout']]) await step(`長方形でない外形・禁止領域を描く（${name}）`, async () => {
+for (const [name, sel] of [['outline-cutout', 'path.edge'], ['keepout', '.keepout'], ['pad-shapes', 'path.pad']]) await step(`長方形でない外形・禁止領域・特殊形状のパッドを描く（${name}）`, async () => {
   if (!(await page.locator('#file-import').count())) await page.click('#btn-projects');
   await page.locator('#file-import').setInputFiles(new URL(`./fixtures/${name}.kicad_pcb`, import.meta.url).pathname);
   await page.waitForSelector('#dialog[open]');

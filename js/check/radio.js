@@ -3,6 +3,7 @@
 //   ② ラジオ → 音: ラジオの線が音声の線にどれだけ乗るか。クロックどうしの差の周波数が、耳に聞こえる範囲に入るか
 // 結合は、配線を電荷の並び（基準面の鏡像つき）とみなした 1 次の近似。平行な長い線では、よく使われる Lm ∝ ln(1+4h²/D²) の式と同じになる。
 // 電波として回り込む分・ケーブル・IC の中・電源を通る分は計算しない（unchecked に書く）。
+import { padPoint } from '../core/geom2d.js';
 import { toMm } from '../pcb/model.js';
 import { fpToBoard, padLayers } from '../pcb/model.js';
 import { PROFILES, WORST, kindOf } from '../sim/noise.js';
@@ -105,7 +106,7 @@ function bitsOf(pcb, nets, H, step) {
   for (const t of pcb.tracks) if (S.has(t.net) && H.z.has(t.layer)) put({ x: toMm(t.a.x), y: toMm(t.a.y) }, { x: toMm(t.b.x), y: toMm(t.b.y) }, toMm(t.width), t.layer);
   for (const f of pcb.footprints) for (const q of f.fpDef?.pads || []) {
     if (!S.has(f.padNets?.[q.num])) continue;
-    const long = q.w >= q.h, h = Math.max(q.w, q.h) / 2, a = fpToBoard(f, q.x - (long ? h : 0), q.y - (long ? 0 : h)), b = fpToBoard(f, q.x + (long ? h : 0), q.y + (long ? 0 : h));
+    const long = q.w >= q.h, h = Math.max(q.w, q.h) / 2, l0 = padPoint(q, long ? -h : 0, long ? 0 : -h), l1 = padPoint(q, long ? h : 0, long ? 0 : h), a = fpToBoard(f, l0.x, l0.y), b = fpToBoard(f, l1.x, l1.y);
     for (const l of q.type === 'smd' ? padLayers(f, q) : H.names.filter((x) => !H.planes.includes(x))) put(a, b, Math.min(q.w, q.h), l);
   }
   return out;

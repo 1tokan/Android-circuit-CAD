@@ -6,6 +6,7 @@
 // パッドの (at x y 角度) の角度は KiCad では部品の向きを含んだ絶対角度。
 // ベタはアウトラインだけを書く（塗りの形は KiCad で「すべてのゾーンを塗りつぶす（B キー）」で作り直す）。
 
+import { pointSegDist } from '../core/geom2d.js';
 import { numFmt, q, uuidFrom } from './sexpr.js';
 import { toMm, copperLayers, boardToFp, padLayers, fpToBoard, mirrorLayer } from '../pcb/model.js';
 import { silkSegments, boardSilkSegments, refdesPos, pin1Mark } from '../pcb/shapes.js';
@@ -79,7 +80,12 @@ function toKicadLocal(inst, bx, by) {
  */
 const localK = (inst, x, y) => (inst.side === 'bottom' ? { x, y: -y } : { x, y });
 
-const PAD_SHAPE = { rect: 'rect', roundrect: 'roundrect', oval: 'oval', circle: 'circle' };
+const PAD_SHAPE = { rect: 'rect', roundrect: 'roundrect', oval: 'oval', circle: 'circle', poly: 'custom' };
+/** 特殊形状のパッド: 中心の小さな円（アンカー。形からはみ出さない大きさ）＋ 外周の多角形 */
+function customPad(pad, bottom) {
+  const d = 2 * Math.min(...pad.ring.map((p, i) => pointSegDist({ x: 0, y: 0 }, p, pad.ring[(i + 1) % pad.ring.length])));
+  return { anchor: Math.max(0.001, Math.floor(d * 1000) / 1000), prims: ` (options (clearance ${pad.hull ? 'convexhull' : 'outline'}) (anchor circle)) (primitives (gr_poly (pts ${pad.ring.map((p) => `(xy ${n(p.x)} ${n(bottom ? -p.y : p.y)})`).join(' ')}) (width 0) (fill yes)))` };
+}
 
 /**
  * 部品 1 つ（基板の中の部品、または libName を付けたライブラリの .kicad_mod）
@@ -151,17 +157,20 @@ function footprintSexpr(inst, nets, cu, ctx = {}, libMode = false) {
   def.pads.forEach((pad, k) => {
     const p = localK(inst, pad.x, pad.y);
     const shape = PAD_SHAPE[pad.shape] || 'rect';
+    const cus = pad.ring ? customPad(pad, bottom) : null;
+    const pa = ang(a + (bottom ? 1 : -1) * (pad.rot || 0)), size = cus ? `(size ${n(cus.anchor)} ${n(cus.anchor)})` : `(size ${n(pad.w)} ${n(pad.h)})`;
     const net = nets.ref(nets.padName ? nets.padName(inst, pad.num) : null);
     let s;
     if (pad.type === 'tht') {
       const drill = pad.slot ? `(drill oval ${n(pad.slot.w)} ${n(pad.slot.h)})` : `(drill ${n(pad.drill)})`;
-      s = `    (pad ${q(pad.num)} thru_hole ${shape} (at ${n(p.x)} ${n(p.y)}${ang(a)}) (size ${n(pad.w)} ${n(pad.h)}) ${drill} (layers "*.Cu" "*.Mask")`;
+      s = `    (pad ${q(pad.num)} thru_hole ${shape} (at ${n(p.x)} ${n(p.y)}${pa}) ${size} ${drill} (layers "*.Cu" "*.Mask")`;
     } else {
       const layers = padLayers(inst, pad, cu);
       const side = layers[0] === 'B.Cu' ? 'B' : 'F';
-      s = `    (pad ${q(pad.num)} smd ${shape} (at ${n(p.x)} ${n(p.y)}${ang(a)}) (size ${n(pad.w)} ${n(pad.h)}) (layers ${q(`${side}.Cu`)} ${q(`${side}.Paste`)} ${q(`${side}.Mask`)})`;
+      s = `    (pad ${q(pad.num)} smd ${shape} (at ${n(p.x)} ${n(p.y)}${pa}) ${size} (layers ${q(`${side}.Cu`)} ${q(`${side}.Paste`)} ${q(`${side}.Mask`)})`;
     }
     if (shape === 'roundrect') s += ` (roundrect_rratio ${n(pad.rr ?? 0.25)})`;
+    if (cus) s += cus.prims;
     if (net) s += ` ${net}`;
     // サーマルのスポークの向き: Pocket EDA はパッドの縦横（KiCad の 90°）。縦横がふさがったパッドだけ斜め（45°）
     if (!libMode) s += ` (thermal_bridge_angle ${ctx.spokeAngle?.(inst, pad.num) === 45 ? 45 : 90})`;

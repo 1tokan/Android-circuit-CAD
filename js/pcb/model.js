@@ -4,7 +4,7 @@
 // 層数は pcb.settings.layers（2・4・6）。ビアとスルーホールは全層を貫通する（ブラインド・ベリードビアは扱わない）
 
 import { newId } from '../core/project.js';
-import { pointSegDist as distToSeg, segSegDist, pointInRing as pointInPolygon } from '../core/geom2d.js';
+import { pointSegDist as distToSeg, segSegDist, pointInRing as pointInPolygon, padPoint, padExtent } from '../core/geom2d.js';
 
 export const NM = 1e6;
 export const toNm = (mm) => Math.round(Number(mm) * NM);
@@ -80,7 +80,7 @@ export function boardToFp(inst, bx, by) {
 export function padHoleLocal(pad) {
   if (!pad.slot) return { a: { x: pad.x, y: pad.y }, b: { x: pad.x, y: pad.y }, d: pad.drill };
   const { w, h } = pad.slot, d = Math.min(w, h), half = (Math.max(w, h) - d) / 2;
-  return w >= h ? { a: { x: pad.x - half, y: pad.y }, b: { x: pad.x + half, y: pad.y }, d } : { a: { x: pad.x, y: pad.y - half }, b: { x: pad.x, y: pad.y + half }, d };
+  return w >= h ? { a: padPoint(pad, -half, 0), b: padPoint(pad, half, 0), d } : { a: padPoint(pad, 0, -half), b: padPoint(pad, 0, half), d };
 }
 /** パッドの穴（基板座標 mm） */
 export function padHole(inst, pad) {
@@ -101,7 +101,15 @@ export function padLayers(inst, pad, cu = ['F.Cu', 'B.Cu']) {
 /** 点(mm, 基板座標)がパッドの銅箔内か */
 export function pointInPad(inst, pad, bx, by, grow = 0) {
   const l = boardToFp(inst, bx, by);
-  const dx = Math.abs(l.x - pad.x), dy = Math.abs(l.y - pad.y);
+  let rx = l.x - pad.x, ry = l.y - pad.y;
+  if (pad.rot) { const a = (-pad.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); [rx, ry] = [rx * c - ry * s, rx * s + ry * c]; }
+  if (pad.ring) {
+    const e = padExtent(pad), p = { x: rx, y: ry }, g = Math.max(0, grow);
+    if (rx < e.x0 - g || rx > e.x1 + g || ry < e.y0 - g || ry > e.y1 + g) return false;
+    const near = (d) => pad.ring.some((a, i) => distToSeg(p, a, pad.ring[(i + 1) % pad.ring.length]) <= d);
+    return pointInPolygon(p, pad.ring) ? !(grow < 0 && near(-grow)) : near(g + 1e-9);
+  }
+  const dx = Math.abs(rx), dy = Math.abs(ry);
   const hw = pad.w / 2 + grow, hh = pad.h / 2 + grow;
   if (pad.shape === 'circle') return Math.hypot(dx, dy) <= Math.max(hw, hh);
   if (pad.shape === 'oval') {

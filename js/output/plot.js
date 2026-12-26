@@ -6,14 +6,17 @@
 //     ap: { kind:'C', d } 円 | { kind:'R', w, h } 長方形(軸平行) | { kind:'O', w, h } 長円(軸平行)
 //         { kind:'RoundRect', r, corners:[{x,y}x4] } 角丸（角の円の中心4点、任意の回転）
 //         { kind:'OutlineRect', corners:[{x,y}x4] } 回転した長方形
+//         { kind:'Poly', corners:[{x,y}…] } 特殊形状の外周（穴は幅 0 の切れ目でつなぐ）
 //         { kind:'Oval', a:{x,y}, b:{x,y}, d } 回転した長円（両端の円の中心と直径）
-//     ※ RoundRect/OutlineRect/Oval の座標はフラッシュ位置からの相対
+//     ※ RoundRect/OutlineRect/Poly/Oval の座標はフラッシュ位置からの相対
 //  { t:'line', a, b, w, fn }                    … 配線・シルク線・外形（円形アパーチャで描く）
 //  { t:'region', rings:[[x,y]...], dark, fn }    … ベタ（外周は dark、穴は clear で抜く）
 // fn: X2 の .AperFunction（Conductor / SMDPad,CuDef / ComponentPad / ViaPad / Profile / NonConductor など）
 
 import { allPads, toMm, boardShape, fpToBoard, copperLayers, layerName, padHole, boardHoles } from '../pcb/model.js';
 import { boardSilkSegments, pin1Mark, silkTexts, cornerRadius } from '../pcb/shapes.js';
+import { padPoint } from '../core/geom2d.js';
+import { growRing } from '../pcb/padring.js';
 import { SILK_LINE_MM } from '../pcb/text.js';
 import { cachedFills, ringArea } from '../pcb/zonefill.js';
 import { drcRules } from '../check/drc.js';
@@ -50,20 +53,21 @@ export const LAYERS = layerDefs(2);
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
 const near90 = (deg) => { const m = ((deg % 90) + 90) % 90; return m < 1e-6 || 90 - m < 1e-6; };
 
-/** パッドの総回転角（度）。裏面は左右反転してから回転 */
-function padAngle(inst) { return ((inst.rot || 0) % 360 + 360) % 360; }
+/** パッドの総回転角（度）。裏面は左右反転してから回転（パッド自身の向きは逆回りになる） */
+function padAngle(inst, pad) { return (((inst.rot || 0) + (inst.side === 'bottom' ? -1 : 1) * (pad.rot || 0)) % 360 + 360) % 360; }
 
 /**
  * パッド形状 → アパーチャ（grow: 片側の拡大量。レジスト開口用）
  */
 export function padAperture(inst, pad, grow = 0) {
   const w = pad.w + 2 * grow, h = pad.h + 2 * grow;
-  const ang = padAngle(inst);
+  const ang = padAngle(inst, pad);
   const c = fpToBoard(inst, pad.x, pad.y);
   // 部品内の向き → 基板上の相対座標
-  const rel = (dx, dy) => { const p = fpToBoard(inst, pad.x + dx, pad.y + dy); return { x: r4(p.x - c.x), y: r4(p.y - c.y) }; };
+  const rel = (dx, dy) => { const l = padPoint(pad, dx, dy), p = fpToBoard(inst, l.x, l.y); return { x: r4(p.x - c.x), y: r4(p.y - c.y) }; };
   const swap = near90(ang) && Math.round(ang / 90) % 2 === 1;
   if (pad.shape === 'circle') return { kind: 'C', d: r4(Math.max(w, h)) };
+  if (pad.ring) return { kind: 'Poly', corners: growRing(pad.ring, grow).map((p) => rel(p.x, p.y)) };
   if (pad.shape === 'oval') {
     if (near90(ang)) return { kind: 'O', w: r4(swap ? h : w), h: r4(swap ? w : h) };
     const d = Math.min(w, h), hx = w / 2 - d / 2, hy = h / 2 - d / 2;

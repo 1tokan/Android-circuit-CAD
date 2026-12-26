@@ -7,9 +7,11 @@ const mm = (q) => ({ x: toMm(q.x), y: toMm(q.y) });
 /** 層の CSS クラス（F.Cu→fcu, B.Cu→bcu, In1.Cu→in1） */
 export const layerClass = (layer) => (layer === 'F.Cu' ? 'fcu' : layer === 'B.Cu' ? 'bcu' : `in${String(layer).slice(2, 3)}`);
 
-function padSvg(p, cls) {
+export function padSvg(p, cls) {
+  const t = p.rot ? ` transform="rotate(${p.rot} ${p.x} ${p.y})"` : '';
+  if (p.ring) return `<path class="${cls}" fill-rule="evenodd"${t} d="M${p.ring.map((q) => `${p.x + q.x} ${p.y + q.y}`).join('L')}Z"/>`;
   const rx = p.shape === 'circle' || p.shape === 'oval' ? Math.min(p.w, p.h) / 2 : p.shape === 'roundrect' ? cornerRadius(p) : 0;
-  return `<rect class="${cls}" x="${p.x - p.w / 2}" y="${p.y - p.h / 2}" width="${p.w}" height="${p.h}" rx="${rx}"/>`;
+  return `<rect class="${cls}" x="${p.x - p.w / 2}" y="${p.y - p.h / 2}" width="${p.w}" height="${p.h}" rx="${rx}"${t}/>`;
 }
 
 function fpTransform(f) {

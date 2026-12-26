@@ -49,6 +49,7 @@ function apTemplate(ap) {
     case 'O': return `O,${fmtN(ap.w)}X${fmtN(ap.h)}`;
     case 'RoundRect': return `RoundRect,${fmtN(ap.r)}X${ap.corners.map(pt).join('X')}`;
     case 'OutlineRect': return `OutlineRect,${ap.corners.map(pt).join('X')}`;
+    case 'Poly': return ap.corners.map(pt).join('X'); // 形そのもの（マクロの名前は writeGerberLayer で付ける）
     case 'Oval': return `Oval,${pt(ap.a)}X${pt(ap.b)}X${fmtN(ap.d)}`;
     default: throw new Error(`未知のアパーチャ ${ap.kind}`);
   }
@@ -75,6 +76,7 @@ export function writeGerberLayer(layer, prims, meta) {
   // アパーチャを集める
   const aps = new Map(); // key -> { code, tpl, fn, macro }
   let next = 10;
+  const polys = new Map(); // 特殊形状: 形 → マクロの名前（形ごとに 1 つ。座標はマクロの中に書く）
   const apKey = (ap, fn) => `${fn}|${apTemplate(ap)}`;
   for (const p of prims) {
     let ap = null;
@@ -82,12 +84,14 @@ export function writeGerberLayer(layer, prims, meta) {
     else if (p.t === 'line') ap = { kind: 'C', d: p.w };
     if (!ap) continue;
     const k = apKey(ap, p.fn);
-    if (!aps.has(k)) aps.set(k, { code: next++, tpl: apTemplate(ap), fn: p.fn, macro: MACROS[ap.kind] ? ap.kind : null });
+    if (ap.kind === 'Poly' && !polys.has(apTemplate(ap))) polys.set(apTemplate(ap), { name: `FreePoly${polys.size}`, ap });
+    if (!aps.has(k)) aps.set(k, { code: next++, tpl: ap.kind === 'Poly' ? polys.get(apTemplate(ap)).name : apTemplate(ap), fn: p.fn, macro: MACROS[ap.kind] ? ap.kind : null });
     p._ap = aps.get(k).code;
   }
   const macrosUsed = [...new Set([...aps.values()].map((a) => a.macro).filter(Boolean))];
   const body = [];
   for (const m of macrosUsed) body.push(MACROS[m]);
+  for (const { name, ap } of polys.values()) body.push(`%AM${name}*`, `4,1,${ap.corners.length},`, ...[...ap.corners, ap.corners[0]].map((q) => `${fmtN(q.x)},${fmtN(-q.y)},`), '0*%');
   for (const a of [...aps.values()].sort((x, y) => x.code - y.code)) {
     body.push(`%TA.AperFunction,${a.fn}*%`);
     body.push(`%ADD${a.code}${a.tpl}*%`);

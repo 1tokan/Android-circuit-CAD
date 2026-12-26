@@ -39,7 +39,7 @@ function apSvg(ap, at) {
     case 'C': return `<circle cx="${at.x}" cy="${at.y}" r="${ap.d / 2}"/>`;
     case 'R': return `<rect x="${at.x - ap.w / 2}" y="${at.y - ap.h / 2}" width="${ap.w}" height="${ap.h}"/>`;
     case 'O': { const r = Math.min(ap.w, ap.h) / 2; return `<rect x="${at.x - ap.w / 2}" y="${at.y - ap.h / 2}" width="${ap.w}" height="${ap.h}" rx="${r}"/>`; }
-    case 'OutlineRect': return `<polygon ${t} points="${ap.corners.map((c) => `${c.x},${c.y}`).join(' ')}"/>`;
+    case 'Poly': case 'OutlineRect': return `<polygon ${t} points="${ap.corners.map((c) => `${c.x},${c.y}`).join(' ')}"/>`;
     case 'RoundRect': {
       const c = ap.corners;
       return `<g ${t}><polygon points="${c.map((q) => `${q.x},${q.y}`).join(' ')}" stroke-width="${ap.r * 2}" stroke-linejoin="round" class="stroke-fill"/></g>`;

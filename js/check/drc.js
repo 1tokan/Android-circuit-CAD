@@ -4,7 +4,7 @@
 //
 // 既定値は JLCPCB の製造能力（2026-12-02 確認。rules.js）。プロジェクトの board.rules で上書きできる。
 
-import { allPads, toMm, boardShape, fpBox, pointInPad, distToSeg, copperLayers, padHole, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from '../pcb/model.js';
+import { allPads, toMm, boardShape, fpBox, pointInPad, distToSeg, copperLayers, padHole, padHoleLocal, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from '../pcb/model.js';
 import { computePcbConnectivity } from '../pcb/connectivity.js';
 import { padShape, trackShape, circleShape, boardSilkSegments, silkTexts, pin1Mark, PIN1_MARK_R } from '../pcb/shapes.js';
 import { SILK_LINE_MM, unsupportedChars } from '../pcb/text.js';
@@ -126,7 +126,8 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
   for (const p of pads) {
     if (p.pad.type !== 'tht') continue;
     const dr = p.pad.drill, at = { x: p.x, y: p.y };
-    const ring = p.pad.slot ? Math.min((p.pad.w - p.pad.slot.w) / 2, (p.pad.h - p.pad.slot.h) / 2) : (Math.min(p.pad.w, p.pad.h) - dr) / 2;
+    const ring = p.pad.ring ? (() => { const h = padHoleLocal({ ...p.pad, x: 0, y: 0, rot: 0 }); return Math.min(...p.pad.ring.map((q, i) => segSegDist(h.a, h.b, q, p.pad.ring[(i + 1) % p.pad.ring.length]))) - h.d / 2; })()
+      : p.pad.slot ? Math.min((p.pad.w - p.pad.slot.w) / 2, (p.pad.h - p.pad.slot.h) / 2) : (Math.min(p.pad.w, p.pad.h) - dr) / 2;
     if (dr + 1e-9 < R.minPthDrillMm || dr > R.maxDrillMm) add('error', 'pad_drill', `${p.ref}-${p.pad.num}: 穴径 ${fmt(dr)}mm が範囲 ${R.minPthDrillMm}〜${R.maxDrillMm}mm の外です`, [p.ref], at);
     if (ring + 1e-9 < R.minAnnularRingMm) add('error', 'pad_drill', `${p.ref}-${p.pad.num}: ランド幅 ${fmt(ring)}mm が最小 ${R.minAnnularRingMm}mm 未満です`, [p.ref], at);
   }

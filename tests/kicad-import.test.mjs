@@ -311,3 +311,49 @@ test('禁止領域・反対面のパッド: KiCad 7.0.11 の DRC と同じ 7 件
   flipSelection(project.pcb, new Set([`k:${k.id}`]));
   assert.deepEqual(k.layers, ['B.Cu']);
 });
+
+test('斜め・特殊形状のパッド: 形が KiCad 7.0.11 と同じで、書き戻し・Gerber・DRC・ベタにも使う', async () => {
+  const { allPads, pointInPad } = await import('../js/pcb/model.js');
+  const { padShape } = await import('../js/pcb/shapes.js');
+  const { grownRings, growRing } = await import('../js/pcb/padring.js');
+  const { ringArea, capsulePoly, fillAllZones, pointInPolyWithHoles } = await import('../js/pcb/zonefill.js');
+  const { padAperture } = await import('../js/output/plot.js');
+  const { shapeDist, padBox } = await import('../js/core/geom2d.js');
+  const pc = (await import('../js/vendor/polygon-clipping.js')).default;
+  const { project, report } = importKicadProject([{ name: 'p.kicad_pcb', text: fixture('pad-shapes.kicad_pcb') }], { now: 0 });
+  assert.deepEqual(report.approx, []);
+  const area = (p) => { const s = padShape(p.inst, p.pad); const u = pc.union(...(s.type === 'cap' ? [[capsulePoly(s.a, s.b, s.r)]] : grownRings(s.pts, s.r || 0).map((r) => [r]))); return u.reduce((t, q) => t + q.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs(ringArea(r)), 0), 0); };
+  // KiCad（pcbnew の GetEffectivePolygon）の面積。1 斜めの長方形・2 斜めの角丸・3 斜めの長円・4 台形・5 角落とし・6 L 字・7 輪・8 線と円弧・9 斜めの長穴・10 穴からずれた銅
+  const KICAD = {'1': 1.28, '2': 1.41, '3': 1.148, '4': 1.4, '5': 1.784, '6': 1.646, '7': 1.486, '8': 0.869, '9': 2.484, '10': 2.4};
+  const at = (p, ref, num) => allPads(p.pcb).find((q) => q.ref === ref && q.pad.num === num);
+  for (const [num, a] of Object.entries(KICAD)) for (const ref of ['X1', 'X2', 'X6']) assert.ok(Math.abs(area(at(project, ref, num)) - a) < 0.035, `${ref}-${num}: ${area(at(project, ref, num))} / ${a}`);
+  // 輪の中は銅ではない（中心は輪の上）。裏面・回転でも同じ
+  for (const ref of ['X1', 'X2', 'X6']) {
+    const p = at(project, ref, '7'), b = padShape(p.inst, p.pad), c = { x: (Math.min(...b.pts.map((q) => q.x)) + Math.max(...b.pts.map((q) => q.x))) / 2, y: (Math.min(...b.pts.map((q) => q.y)) + Math.max(...b.pts.map((q) => q.y))) / 2 };
+    assert.ok(pointInPad(p.inst, p.pad, p.x, p.y)); assert.ok(!pointInPad(p.inst, p.pad, c.x, c.y));
+    const d = shapeDist(b, { type: 'cap', a: c, b: c, r: 0.1 }); // 輪の内側の半径 0.65 − 0.1
+    assert.ok(Math.abs(d - 0.55) < 0.01, `${ref}: ${d}`);
+  }
+  // Gerber: 斜めの長方形は角の座標、特殊形状は外周のマクロ
+  assert.equal(padAperture(at(project, 'X1', '1').inst, at(project, 'X1', '1').pad).kind, 'OutlineRect');
+  const { buildPlot } = await import('../js/output/plot.js'), { gerberFiles } = await import('../js/output/gerber.js');
+  const files = gerberFiles(buildPlot(project, project.pcb)).map((q) => q.content).join('\n');
+  assert.match(files, /%AMFreePoly0\*\n4,1,\d+,\n/);
+  assert.match(files, /%ADD\d+FreePoly0\*%/);
+  assert.notEqual(growRing(at(project, 'X1', '7').pad.ring, 0.05), at(project, 'X1', '7').pad.ring); // 開口を広げられる
+  // 書き戻し
+  const back = importKicadProject([{ name: 'p.kicad_pcb', text: pcbText(project) }], { now: 0 }).project;
+  for (const p of allPads(project.pcb)) {
+    const q = at(back, p.ref, p.pad.num), a = padBox(p.pad), b = padBox(q.pad);
+    assert.ok(Math.abs(area(p) - area(q)) < 0.005, `${p.ref}-${p.pad.num}: ${area(p)} → ${area(q)}`);
+    for (const k of ['x0', 'y0', 'x1', 'y1']) assert.ok(Math.abs(a[k] - b[k]) < 0.002, `${p.ref}-${p.pad.num} ${k}: ${a[k]} → ${b[k]}`);
+    assert.equal(!!q.pad.hull, !!p.pad.hull);
+  }
+  // 塗り直したベタは別ネットの形から離れ、DRC の間隔の誤りが無い
+  for (const z of project.pcb.zones) delete z.kicadFill;
+  const F = fillAllZones(project.pcb), front = F.get(project.pcb.zones.find((z) => z.layer === 'F.Cu').id).polygons;
+  const l = at(project, 'X1', '6'); // L 字（SIG）のへこみにはベタが入り、銅の上には入らない
+  assert.ok(!front.some((q) => pointInPolyWithHoles({ x: l.x, y: l.y }, q)));
+  assert.ok(front.some((q) => pointInPolyWithHoles({ x: l.x + 1, y: l.y - 1 }, q)));
+  assert.deepEqual(runDrc(project, project.pcb).issues.filter((i) => i.level === 'error' && ['zone_fill', 'short', 'clearance'].includes(i.rule)).map((i) => i.message), []);
+});

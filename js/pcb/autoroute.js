@@ -11,7 +11,7 @@
 import { allPads, pointInPad, toMm, toNm, boardShape, copperLayers, padHole, addTrackPath, addVia, boardHoles, holeClearRadiusMm, boardKeepouts, fpToBoard } from './model.js';
 import { mergeCloseVias } from './viafix.js';
 import { DSU } from '../core/util.js';
-import { pointInRing } from '../core/geom2d.js';
+import { pointInRing, padPoint, padExit, padReach } from '../core/geom2d.js';
 import { computePcbConnectivity } from './connectivity.js';
 import { fillAllZones } from './zonefill.js';
 import { routeRules } from '../check/rules.js';
@@ -126,12 +126,12 @@ export async function autoroute(pcb, rules, opt = {}) {
       const hw = Math.max(sw, mw) / 2 + zc; // 通り道の半幅（スポーク・最小幅の円 ＋ 間隔）
       // 縦横の 4 方向（ベタの計算の 0°）と斜めの 4 方向（45°）。ふさがっていない向きが count 以上ある方の組を使う
       const corridor = ([dx, dy]) => {
-        const exit = Math.min(dx ? pad.w / 2 / Math.abs(dx) : Infinity, dy ? pad.h / 2 / Math.abs(dy) : Infinity);
+        const exit = padExit(pad, dx, dy);
         const len = exit, far = exit + gap * (dx && dy ? Math.SQRT2 : 1) + sw / 2 + mw + zc; // 先端の外にベタの最小幅の円
-        const A = fpToBoard(p.inst, pad.x + dx * len, pad.y + dy * len), B = fpToBoard(p.inst, pad.x + dx * far, pad.y + dy * far);
+        const l0 = padPoint(pad, dx * len, dy * len), l1 = padPoint(pad, dx * far, dy * far), A = fpToBoard(p.inst, l0.x, l0.y), B = fpToBoard(p.inst, l1.x, l1.y);
         const out = (B.x - A.x) * (p.x - own.x) + (B.y - A.y) * (p.y - own.y);
         // 別ネットのパッドにかかる向きは使えない（通り道の途中も調べる）
-        const hits = pads.some((q) => q !== p && q.net !== p.net && q.layers.includes(L) && Math.hypot(q.x - B.x, q.y - B.y) < Math.max(q.pad.w, q.pad.h) + far + 1
+        const hits = pads.some((q) => q !== p && q.net !== p.net && q.layers.includes(L) && Math.hypot(q.x - B.x, q.y - B.y) < 2 * padReach(q.pad) + far + 1
           && [0.25, 0.5, 0.75, 1].some((t) => pointInPad(q.inst, q.pad, A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t, hw)));
         return { a: A, b: B, out, hits };
       };
@@ -151,7 +151,7 @@ export async function autoroute(pcb, rules, opt = {}) {
   for (const p of pads) {
     const id = nid(p.net);
     const tI = W / 2 + padClr + margin, vI = viaD / 2 + padClr + margin;
-    const ext = Math.max(p.pad.w, p.pad.h) / 2 + vI;
+    const ext = padReach(p.pad) + vI;
     for (const L of p.layers) if (base.t[L]) paint(base.t[L], p.x - ext, p.y - ext, p.x + ext, p.y + ext, id, (x, y) => pointInPad(p.inst, p.pad, x, y, tI));
     paint(base.v, p.x - ext, p.y - ext, p.x + ext, p.y + ext, id, (x, y) => pointInPad(p.inst, p.pad, x, y, vI));
     if (p.pad.type === 'tht') { const h = padHole(p.inst, p.pad); capsule(base.v, h.a, h.b, h.d / 2 + viaH / 2 + rules.minHoleToHoleMm + margin, id); }
@@ -250,7 +250,7 @@ export async function autoroute(pcb, rules, opt = {}) {
   /** パッドの中のマス（パッドが載る配線層） */
   const padCells = (p, id, ex, relaxed) => {
     const out = [];
-    const e2 = Math.max(p.pad.w, p.pad.h) / 2;
+    const e2 = padReach(p.pad);
     const i0 = Math.max(0, Math.floor((p.x - e2 - br.x0) / g)), i1 = Math.min(nx - 1, Math.ceil((p.x + e2 - br.x0) / g));
     const j0 = Math.max(0, Math.floor((p.y - e2 - br.y0) / g)), j1 = Math.min(ny - 1, Math.ceil((p.y + e2 - br.y0) / g));
     for (let l = 0; l < K; l++) {
@@ -297,7 +297,7 @@ export async function autoroute(pcb, rules, opt = {}) {
   const inPad = new Uint8Array(N);
   for (const p of pads) {
     if (p.pad.w >= 1.5 && p.pad.h >= 1.5) continue;
-    const e2 = Math.max(p.pad.w, p.pad.h) / 2 + 0.1;
+    const e2 = padReach(p.pad) + 0.1;
     paint(inPad, p.x - e2, p.y - e2, p.x + e2, p.y + e2, 1, (x, y) => pointInPad(p.inst, p.pad, x, y, 0.05));
   }
 

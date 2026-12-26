@@ -1,6 +1,6 @@
 // PCB 要素 → 2D 形状（DRC・シルク生成で使う。単位 mm、基板座標）
 import { toMm, fpToBoard, boardToFp, padLayers, fpBox, boardShape } from './model.js';
-import { segSegDist } from '../core/geom2d.js';
+import { segSegDist, padPoint, padBox } from '../core/geom2d.js';
 import { textStrokes, strokeWidthFor, textWidth } from './text.js';
 
 /** 角丸パッドの角の半径 = 短辺 × この値（画面・Gerber・3D で共通） */
@@ -14,15 +14,17 @@ export function padShape(inst, pad) {
     const c = fpToBoard(inst, pad.x, pad.y);
     return { type: 'cap', a: c, b: c, r: Math.max(pad.w, pad.h) / 2 };
   }
+  const at = (dx, dy) => { const p = padPoint(pad, dx, dy); return fpToBoard(inst, p.x, p.y); };
+  if (pad.ring) return { type: 'poly', concave: true, pts: pad.ring.map((p) => at(p.x, p.y)), c: fpToBoard(inst, pad.x, pad.y) };
   if (pad.shape === 'oval') {
     const r = Math.min(pad.w, pad.h) / 2;
     const hx = pad.w / 2 - r, hy = pad.h / 2 - r;
-    return { type: 'cap', a: fpToBoard(inst, pad.x - hx, pad.y - hy), b: fpToBoard(inst, pad.x + hx, pad.y + hy), r };
+    return { type: 'cap', a: at(-hx, -hy), b: at(hx, hy), r };
   }
   // 角丸は、角の半径 r だけ内側の長方形 ＋ 半径 r（Gerber・KiCad の角丸と同じ形）
   const r = pad.shape === 'roundrect' ? cornerRadius(pad) : 0;
   const hw = pad.w / 2 - r, hh = pad.h / 2 - r;
-  const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([dx, dy]) => fpToBoard(inst, pad.x + dx, pad.y + dy));
+  const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([dx, dy]) => at(dx, dy));
   return r ? { type: 'poly', pts, r } : { type: 'poly', pts };
 }
 
@@ -43,7 +45,7 @@ export function silkSegments(fpDef, clearance = 0.15) {
   if (!b) return [];
   const hw = b.w / 2, hh = b.h / 2;
   const ox = b.cx || 0, oy = b.cy || 0; // 本体の中心（KiCad データでは原点からずれることがある）
-  const rects = fpDef.pads.filter((p) => !p.opp).map((p) => ({ x0: p.x - p.w / 2 - clearance, x1: p.x + p.w / 2 + clearance, y0: p.y - p.h / 2 - clearance, y1: p.y + p.h / 2 + clearance }));
+  const rects = fpDef.pads.filter((p) => !p.opp).map(padBox).map((q) => ({ x0: q.x0 - clearance, x1: q.x1 + clearance, y0: q.y0 - clearance, y1: q.y1 + clearance }));
   const out = [];
   // 水平辺: y 固定で x 区間からパッドを除く
   const cutH = (y) => {
@@ -134,7 +136,8 @@ export function pin1Mark(fpDef) {
   const p1 = fpDef.pads.find((p) => p.num === '1');
   if (!p1 || fpDef.pads.length <= 2 && !fpDef.polarity) return null;
   const sx = p1.x === 0 ? -1 : Math.sign(p1.x);
-  return { x: p1.x + sx * (p1.w / 2 + 0.45), y: p1.y };
+  const b = padBox(p1);
+  return { x: sx < 0 ? b.x0 - 0.45 : b.x1 + 0.45, y: p1.y };
 }
 
 export { padLayers };
@@ -168,7 +171,7 @@ export function placeRefdes(pcb, { gap = 0.15, dryRun = false, refs = null } = {
   const br = boardShape(pcb);
   const padBoxes = { top: [], bottom: [] };
   for (const f of pcb.footprints) for (const p of f.fpDef.pads) {
-    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => fpToBoard(f, p.x + sx * p.w / 2, p.y + sy * p.h / 2));
+    const e = padBox(p), pts = [[e.x0, e.y0], [e.x1, e.y0], [e.x1, e.y1], [e.x0, e.y1]].map(([x, y]) => fpToBoard(f, x, y));
     const b = { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
     if (p.type === 'tht') { padBoxes.top.push(b); padBoxes.bottom.push(b); } else padBoxes[padLayers(f, p)[0] === 'B.Cu' ? 'bottom' : 'top'].push(b);
   }

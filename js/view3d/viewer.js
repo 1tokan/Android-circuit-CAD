@@ -33,7 +33,7 @@ function drawPrims(g, prims, color) {
       case 'C': g.arc(at.x, at.y, a.d / 2, 0, Math.PI * 2); g.fill(); break;
       case 'R': g.fillRect(at.x - a.w / 2, at.y - a.h / 2, a.w, a.h); break;
       case 'O': { const r = Math.min(a.w, a.h) / 2; g.roundRect(at.x - a.w / 2, at.y - a.h / 2, a.w, a.h, r); g.fill(); break; }
-      case 'OutlineRect': a.corners.forEach((c, i) => (i ? g.lineTo(at.x + c.x, at.y + c.y) : g.moveTo(at.x + c.x, at.y + c.y))); g.closePath(); g.fill(); break;
+      case 'Poly': case 'OutlineRect': a.corners.forEach((c, i) => (i ? g.lineTo(at.x + c.x, at.y + c.y) : g.moveTo(at.x + c.x, at.y + c.y))); g.closePath(); g.fill(); break;
       case 'RoundRect':
         a.corners.forEach((c, i) => (i ? g.lineTo(at.x + c.x, at.y + c.y) : g.moveTo(at.x + c.x, at.y + c.y))); g.closePath();
         g.lineWidth = a.r * 2; g.fill(); g.stroke(); break;

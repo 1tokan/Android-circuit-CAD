@@ -1,12 +1,14 @@
 // フットプリント定義（シンボルとは独立したデータ）
 // 単位: mm、y軸は下向き（KiCad と同じ）。原点は部品の中心（CPL の Mid X/Y に使う）。
-// パッド: { num, x, y, w, h, shape: 'rect'|'roundrect'|'circle'|'oval', type: 'smd'|'tht', drill?, slot?, rr? }
+// パッド: { num, x, y, w, h, shape: 'rect'|'roundrect'|'circle'|'oval'|'poly', type: 'smd'|'tht', drill?, slot?, rr?, rot?（中心のまわりの向き・度） }
+//   'poly' は ring: [{x,y}…]（中心からの外周 mm、回す前）が銅の形。hull: true ならベタは凸包から間隔を空ける
 // 同じ番号のパッドが複数あってもよい（SOT-223 のタブ、タクトスイッチの4端子など）。
 //
 // 内蔵フットプリントの寸法（パッド・外形枠・本体・位置決めの穴）は、すべて KiCad 公式ライブラリのデータ（fp-kicad.js。
 // tests/tools/kicad-import.mjs で生成）から取り、verified:true とする。ここには名前・説明・パッケージ名だけを書く。
 // KiCad 公式に無いもの（半固定抵抗）だけ寸法をここに書き、verified:false（画面・DRC で「未照合」と表示）。
 
+import { padBox, padExtent } from '../core/geom2d.js';
 import { generateFootprint } from './pkggen.js';
 import { KICAD_FP } from './fp-kicad.js';
 
@@ -16,7 +18,7 @@ function finish(fp) {
   // 外形（コートヤード）が無ければパッドから求めて 0.25mm 広げる
   if (!fp.courtyard) {
     const xs = [], ys = [];
-    for (const p of fp.pads) { xs.push(p.x - p.w / 2, p.x + p.w / 2); ys.push(p.y - p.h / 2, p.y + p.h / 2); }
+    for (const p of fp.pads) { const b = padBox(p); xs.push(b.x0, b.x1); ys.push(b.y0, b.y1); }
     if (fp.body) { xs.push(-fp.body.w / 2, fp.body.w / 2); ys.push(-fp.body.h / 2, fp.body.h / 2); }
     fp.courtyard = { x0: r4(Math.min(...xs) - 0.25), y0: r4(Math.min(...ys) - 0.25), x1: r4(Math.max(...xs) + 0.25), y1: r4(Math.max(...ys) + 0.25) };
   }
@@ -124,6 +126,14 @@ export function normalizeFootprint(def) {
     const n = { num: String(p.num ?? ''), x: Number(p.x), y: Number(p.y), w: Number(p.w), h: Number(p.h ?? p.w), shape: p.shape || 'roundrect', type: p.type || (p.drill ? 'tht' : 'smd') };
     if (n.type === 'smd' && p.opp) n.opp = true; // 部品と反対の面
     if (n.shape === 'roundrect' && p.rr > 0 && p.rr <= 0.5) n.rr = Number(p.rr); // 角丸の割合（無ければ 0.25）
+    if (Number(p.rot) % 360) n.rot = Number(p.rot) % 360;
+    if (n.shape === 'poly') {
+      n.ring = (Array.isArray(p.ring) ? p.ring : []).map((q) => ({ x: Number(q.x), y: Number(q.y) }));
+      if (n.ring.length < 3 || n.ring.some((q) => !Number.isFinite(q.x) || !Number.isFinite(q.y))) throw new Error(`${def.id}: パッド${n.num} の外周（ring）が不正です`);
+      const e = padExtent(n);
+      n.w = r4(e.x1 - e.x0); n.h = r4(e.y1 - e.y0);
+      if (p.hull) n.hull = true;
+    }
     if (!n.num) throw new Error(`${def.id}: ${i + 1}番目のパッドに番号がありません`);
     for (const k of ['x', 'y', 'w', 'h']) if (!Number.isFinite(n[k])) throw new Error(`${def.id}: パッド${n.num} の ${k} が数値ではありません`);
     if (n.w <= 0 || n.h <= 0) throw new Error(`${def.id}: パッド${n.num} の寸法が0以下です`);
@@ -139,7 +149,7 @@ export function normalizeFootprint(def) {
         if (!(n.drill > 0) || n.drill >= Math.min(n.w, n.h)) throw new Error(`${def.id}: パッド${n.num} の穴径が不正です`);
       }
     }
-    if (!['rect', 'roundrect', 'circle', 'oval'].includes(n.shape)) throw new Error(`${def.id}: パッド${n.num} の形状 ${n.shape} は未対応です`);
+    if (!['rect', 'roundrect', 'circle', 'oval', 'poly'].includes(n.shape)) throw new Error(`${def.id}: パッド${n.num} の形状 ${n.shape} は未対応です`);
     return n;
   });
   return finish({ ...def, name: def.name || def.id, pads, courtyard: def.courtyard || null, verified: !!def.verified, source: def.source || 'ユーザー定義' });

@@ -5,7 +5,7 @@
 //   ・ノイズ: 帰りの電流の道を短くする。電源層の分割をまたぐ配線の近くに打つと、またぐ所の帰り道ができる
 // ビアは、どの層の配線・パッド・穴・ほかのビア・基板の縁からも規則の間隔を空けた所にだけ打ち、
 // 表と裏の両方でそのネットのベタの中（塗られた所）にある点に限る（打っても孤立しない）。
-import { pointInRing } from '../core/geom2d.js';
+import { pointInRing, padReach } from '../core/geom2d.js';
 import { toMm, toNm, boardShape, allPads, padHole, pointInPad, boardHoles, holeClearRadiusMm, boardKeepouts } from './model.js';
 import { newId } from '../core/project.js';
 import { fillAllZones, pointInPolyWithHoles } from './zonefill.js';
@@ -54,7 +54,7 @@ export function addStitchVias(pcb, rules, { net = 'GND', pitchMm = 3, near = [],
     for (const v of vias) if (Math.hypot(p.x - v.x, p.y - v.y) < Math.max(v.d / 2 + r + clr, hole)) return false;
     for (const q of pads) {
       // パッドの外形から padClr＋ビアの半径 以上（同じネットでもパッドの中には打たない）
-      if (Math.hypot(p.x - q.x, p.y - q.y) > Math.max(q.pad.w, q.pad.h) + 3) continue;
+      if (Math.hypot(p.x - q.x, p.y - q.y) > 2 * padReach(q.pad) + 3) continue;
       if (pointInPad(q.inst, q.pad, p.x, p.y, r + padClr)) return false;
     }
     for (const h of holes) {

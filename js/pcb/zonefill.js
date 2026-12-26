@@ -9,7 +9,8 @@
 import pc from '../vendor/polygon-clipping.js';
 import { allPads, toMm, boardShape, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from './model.js';
 import { hash } from '../netlist/netlist.js';
-import { pointInRing as inRing } from '../core/geom2d.js';
+import { pointInRing as inRing, padPoint, padExit } from '../core/geom2d.js';
+import { grownRings, hullRing } from './padring.js';
 import { withDefaults } from '../check/rules.js';
 
 const SEG = 24; // 円の分割数
@@ -59,17 +60,18 @@ export function offsetConvex(pts, d) {
 }
 function close(pts) { const r = pts.slice(); if (r.length && (r[0][0] !== r.at(-1)[0] || r[0][1] !== r.at(-1)[1])) r.push([r[0][0], r[0][1]]); return r; }
 
-/** パッドを d だけ太らせた多角形（基板座標） */
-export function padPoly(inst, pad, d) {
-  if (pad.shape === 'circle') { const c = fpToBoard(inst, pad.x, pad.y); return capsulePoly(c, c, Math.max(pad.w, pad.h) / 2 + d); }
+/** パッドを d だけ太らせた形（基板座標）。多角形の一覧で、和が形になる（特殊形状は輪 ＋ 各辺を太らせた形） */
+export function padPolys(inst, pad, d) {
+  if (pad.shape === 'circle') { const c = fpToBoard(inst, pad.x, pad.y); return [[capsulePoly(c, c, Math.max(pad.w, pad.h) / 2 + d)]]; }
+  const at = (dx, dy) => { const p = padPoint(pad, dx, dy); return fpToBoard(inst, p.x, p.y); };
+  if (pad.ring) return grownRings((pad.hull ? hullRing(pad.ring) : pad.ring).map((p) => at(p.x, p.y)), d).map((r) => [r]);
   if (pad.shape === 'oval') {
     const r = Math.min(pad.w, pad.h) / 2;
     const hx = pad.w / 2 - r, hy = pad.h / 2 - r;
-    return capsulePoly(fpToBoard(inst, pad.x - hx, pad.y - hy), fpToBoard(inst, pad.x + hx, pad.y + hy), r + d);
+    return [[capsulePoly(at(-hx, -hy), at(hx, hy), r + d)]];
   }
   const hw = pad.w / 2, hh = pad.h / 2;
-  const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => fpToBoard(inst, pad.x + x, pad.y + y));
-  return offsetConvex(pts, d);
+  return [[offsetConvex([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => at(x, y)), d)]];
 }
 
 // ---------- 点と多角形 ----------
@@ -118,20 +120,21 @@ export function spokeGeom(p, P, angle = 0) {
   const pad = p.pad, hw = P.spoke / 2;
   const dirs = angle === 45 ? [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([x, y]) => [x / Math.SQRT2, y / Math.SQRT2]) : [[1, 0], [0, 1], [-1, 0], [0, -1]];
   // パッドの中心から方向 (dx,dy) に進んで、パッドの外へ出るまでの長さ
-  const exitLen = (dx, dy) => Math.min(dx ? pad.w / 2 / Math.abs(dx) : Infinity, dy ? pad.h / 2 / Math.abs(dy) : Infinity);
+  const exitLen = (dx, dy) => padExit(pad, dx, dy);
+  const at = (dx, dy) => { const q = padPoint(pad, dx, dy); return fpToBoard(p.inst, q.x, q.y); };
   const tips = [], rects = [];
   for (const [dx, dy] of dirs) {
     const slant = dx && dy ? Math.SQRT2 : 1; // 斜めに横切ると隙間の幅が長くなる
     const e = exitLen(dx, dy) + P.thermalGap * slant;
     // 先端は隙間の外へ「ベタの最小幅の半分」だけ出た点。そこを中心に最小幅の円が塗れていれば、つながったとみなす（KiCad は細い所を塗らない）
-    const t = fpToBoard(p.inst, pad.x + dx * (e + P.spoke / 2 + P.minWidth / 2), pad.y + dy * (e + P.spoke / 2 + P.minWidth / 2));
+    const t = at(dx * (e + P.spoke / 2 + P.minWidth / 2), dy * (e + P.spoke / 2 + P.minWidth / 2));
     const o = fpToBoard(p.inst, pad.x, pad.y), l = Math.hypot(t.x - o.x, t.y - o.y) || 1;
     tips.push({ x: t.x, y: t.y, ux: (t.x - o.x) / l, uy: (t.y - o.y) / l });
   }
   // 中心を通る 2 本の棒（向かい合う 2 方向で 1 本）
   for (const [dx, dy] of dirs.slice(0, 2)) { // 直交する 2 方向
-    const L = exitLen(dx, dy) + P.thermalGap * (dx && dy ? Math.SQRT2 : 1) + P.spoke;
-    const a = fpToBoard(p.inst, pad.x - dx * L, pad.y - dy * L), b = fpToBoard(p.inst, pad.x + dx * L, pad.y + dy * L);
+    const L = (s) => exitLen(s * dx, s * dy) + P.thermalGap * (dx && dy ? Math.SQRT2 : 1) + P.spoke;
+    const a = at(-dx * L(-1), -dy * L(-1)), b = at(dx * L(1), dy * L(1));
     const l = Math.hypot(b.x - a.x, b.y - a.y), nx = (-(b.y - a.y) / l) * hw, ny = ((b.x - a.x) / l) * hw;
     rects.push([close([[a.x + nx, a.y + ny], [b.x + nx, b.y + ny], [b.x - nx, b.y - ny], [a.x - nx, a.y - ny]])]);
   }
@@ -173,13 +176,13 @@ function rawFill(pcb, z, rules, higher = []) {
   for (const p of pads) {
     if (z.net && p.net === z.net) {
       anchors.push({ x: p.x, y: p.y });
-      if (P.padConnection === 'none') { anchors.pop(); obstacles.push([padPoly(p.inst, p.pad, P.clearance)]); continue; } // パッドにつながないベタ（KiCad の connect_pads no）
+      if (P.padConnection === 'none') { anchors.pop(); obstacles.push(...padPolys(p.inst, p.pad, P.clearance)); continue; } // パッドにつながないベタ（KiCad の connect_pads no）
       if (P.padConnection === 'solid' || p.inst.zoneConnect === 'solid') continue; // 直結（部品ごとの設定もある）
-      gaps.push([padPoly(p.inst, p.pad, P.thermalGap)]);
+      gaps.push(...padPolys(p.inst, p.pad, P.thermalGap));
       // スポークの向きは、まずパッドの縦横（部品の回転に合わせる）。足りなければ後で 45°（片面のパッドだけ。KiCad のパッドの「スポークの角度」）
       thermal.push({ ref: p.ref, pad: p.pad.num, x: p.x, y: p.y, p, angle: 0, single: p.layers.length === 1 });
     } else {
-      obstacles.push([padPoly(p.inst, p.pad, P.clearance)]);
+      obstacles.push(...padPolys(p.inst, p.pad, P.clearance));
     }
   }
   for (const t of pcb.tracks) {

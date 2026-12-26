@@ -1,11 +1,11 @@
 // KiCad の .kicad_pcb（KiCad 6 以降の形式）を Pocket EDA の基板データに変える
 // 単位: KiCad は mm。Pocket EDA の基板座標は nm（toNm）、フットプリント内は mm
-// できないこと（report.approx に書く）: 閉じていない・2 つ以上ある基板外形（外接する長方形にする）、45°などの斜めのパッド、
-// 特殊形状（custom）のパッド（外接する長方形）、ブラインド・ベリードビア（貫通ビアにする）
+// できないこと（report.approx に書く）: 閉じていない・2 つ以上ある基板外形（外接する長方形にする）、ブラインド・ベリードビア（貫通ビアにする）
 
 import { parseSexpr, child, children, val, atOf, layersOf, props, isLegacyPcb } from './sexpr-read.js';
 import { toNm, mirrorLayer } from '../pcb/model.js';
-import { pointInRing } from '../core/geom2d.js';
+import { pointInRing, padBox, padExtent } from '../core/geom2d.js';
+import { capsuleRing, rectRing, unionRing } from '../pcb/padring.js';
 
 const r4 = (v) => { const r = Math.round(v * 10000) / 10000; return r === 0 ? 0 : r; }; // −0 を出さない
 const norm360 = (a) => ((Math.round(a * 1000) / 1000) % 360 + 360) % 360;
@@ -57,6 +57,46 @@ function shapePoints(g) {
   if (k === 'poly') return children(child(g, 'pts'), 'xy').map(xy);
   return [];
 }
+/**
+ * 長方形・角丸・円・長円で表せないパッドの外周（パッドの向き・KiCad の座標、中心 = 穴の位置）。表せるものは null
+ * @returns { ring, dropped, hull } | { lost: true }
+ */
+function padRing(p, shape, w, h) {
+  const rr = shape === 'roundrect' ? Number(val(p, 'roundrect_rratio', 0.25)) * Math.min(w, h) : 0;
+  const cr = Number(val(p, 'chamfer_ratio', 0)), cc = child(p, 'chamfer');
+  const chamfer = shape === 'roundrect' && cr > 0 && cc ? { ratio: cr, corners: new Set(cc.slice(1).map(String)) } : null;
+  const off = child(child(p, 'drill') || [], 'offset'), ox = Number(off?.[1]) || 0, oy = Number(off?.[2]) || 0;
+  if (shape !== 'custom' && shape !== 'trapezoid' && !chamfer && !ox && !oy) return null;
+  const opt = child(p, 'options') || [];
+  const base = shape === 'custom' ? (val(opt, 'anchor', 'rect') === 'circle' ? 'circle' : 'rect') : shape;
+  const list = [];
+  if (base === 'circle') list.push(capsuleRing({ x: 0, y: 0 }, { x: 0, y: 0 }, w / 2));
+  else if (base === 'oval') { const r = Math.min(w, h) / 2; list.push(capsuleRing({ x: r - w / 2, y: r - h / 2 }, { x: w / 2 - r, y: h / 2 - r }, r)); }
+  else if (base === 'trapezoid') {
+    const d = child(p, 'rect_delta'), dx = (Number(d?.[1]) || 0) / 2, dy = (Number(d?.[2]) || 0) / 2, hx = w / 2, hy = h / 2;
+    list.push([[-hx - dy, hy + dx], [hx + dy, hy - dx], [hx - dy, -hy + dx], [-hx + dy, -hy - dx]]);
+  } else list.push(rectRing(w, h, rr, chamfer));
+  if (shape === 'custom') for (const g of (child(p, 'primitives') || []).filter(Array.isArray)) {
+    const kind = String(g[0]).replace(/^gr_/, '');
+    if (!['line', 'rect', 'circle', 'arc', 'poly', 'curve'].includes(kind)) continue;
+    const lw = Number(val(g, 'width', NaN)), sw = Number.isFinite(lw) ? lw : Number(val(child(g, 'stroke') || [], 'width', 0)) || 0;
+    const f = child(g, 'fill'), fill = f ? ['yes', 'solid'].includes(String(f[1])) : kind === 'poly' || !sw;
+    let pts, closed = true;
+    if (kind === 'circle') { const c = pt(g, 'center'), e = pt(g, 'end'); if (!c || !e) continue; pts = capsuleRing(c, c, Math.hypot(e.x - c.x, e.y - c.y)).map(([x, y]) => ({ x, y })); }
+    else if (kind === 'rect') { const a = pt(g, 'start'), b = pt(g, 'end'); if (!a || !b) continue; pts = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]; }
+    else if (kind === 'poly') pts = (child(g, 'pts') || []).filter(Array.isArray).flatMap((c) => (c[0] === 'arc' ? arcPoints(pt(c, 'start'), pt(c, 'mid'), pt(c, 'end'), 0.002) : [xy(c)]));
+    else {
+      closed = false;
+      if (kind === 'curve') { const c = children(child(g, 'pts') || [], 'xy').map(xy); if (c.length !== 4) continue; pts = Array.from({ length: 33 }, (_, i) => { const t = i / 32, u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; return { x: k.reduce((s, v, j) => s + v * c[j].x, 0), y: k.reduce((s, v, j) => s + v * c[j].y, 0) }; }); }
+      else { const a = pt(g, 'start'), b = pt(g, 'end'), m = pt(g, 'mid'); if (!a || !b) continue; pts = kind === 'arc' && m ? arcPoints(a, m, b, 0.002) : [a, b]; }
+    }
+    if (closed && fill && pts.length > 2) list.push(pts.map((v) => [v.x, v.y]));
+    if (sw > 0) for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) list.push(capsuleRing(pts[i], pts[(i + 1) % pts.length], sw / 2));
+  }
+  const u = unionRing(list.map((r) => r.map(([x, y]) => [x + ox, y + oy])));
+  return u ? { ...u, hull: val(opt, 'clearance', '') === 'convexhull' } : { lost: true };
+}
+
 const EDGE_ARC_TOL = 0.005; // 外形の円弧を折れ線にするときの誤差（mm。KiCad の既定と同じ）
 /** 外形線の図形（gr_* / fp_*）→ 点の並び { pts, closed } */
 function edgePath(g) {
@@ -232,41 +272,33 @@ export function readKicadPcb(text) {
       }
       // パッドの向き: KiCad はパッドの角度に部品の角度を含めて書く
       const rel = norm360((pa.a || 0) - (at.a || 0));
-      const q = rel % 180;
-      if (Math.abs(q - 90) < 1e-3) [w, h] = [h, w];
-      else if (q > 1e-3 && Math.abs(q - 90) >= 1e-3) { note('斜めのパッド（縦横に置き換えた）'); if (q > 45 && q < 135) [w, h] = [h, w]; }
-      if (shape === 'custom' || shape === 'trapezoid') {
-        if (shape === 'custom') {
-          // 特殊形状: 基本形（アンカー）と図形の外接矩形
-          const prims = child(p, 'primitives') || [];
-          const pts = prims.filter(Array.isArray).flatMap((g) => shapePoints(g.map((x, i) => (i === 0 ? `gr_${String(x).replace(/^gr_/, '')}` : x))));
-          const bb = bboxOf([...pts, { x: -w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }]);
-          if (bb) {
-            const ww = bb.x1 - bb.x0, hh = bb.y1 - bb.y0;
-            if (Math.abs(q - 90) < 1e-3) { w = hh; h = ww; } else { w = ww; h = hh; }
-            // 外接矩形の中心へパッドを動かす（図形はパッドの向きで回す。KiCad の角度は画面で反時計回り）
-            const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2, ar = (rel * Math.PI) / 180;
-            const dx = cx * Math.cos(ar) + cy * Math.sin(ar), dy = -cx * Math.sin(ar) + cy * Math.cos(ar);
-            lp.x = r4(lp.x + dx); lp.y = r4(lp.y + (bottom ? -dy : dy));
-          }
-        }
-        note(shape === 'custom' ? '特殊形状のパッド（外接する長方形にした）' : '台形のパッド（長方形にした）');
-        shape = 'rect';
-      }
-      const sh = shape === 'roundrect' ? 'roundrect' : shape === 'oval' ? (Math.abs(w - h) < 1e-6 ? 'circle' : 'oval') : shape === 'circle' ? 'circle' : 'rect';
+      const q = rel % 180, turned = Math.abs(q - 90) < 1e-3, slant = q > 1e-3 && !turned && 180 - q > 1e-3;
+      // 長方形・角丸・円・長円で表せない形（特殊形状・台形・角落とし・穴からずれた銅）は、外周の輪にする
+      let odd = padRing(p, shape, w, h);
+      if (odd?.lost) note('形にできない特殊形状のパッド（基本の形にした）');
+      if (odd?.dropped) note('離れた銅のある特殊形状のパッド（中心の銅だけ）');
+      if (!odd?.ring) odd = null;
+      if (!odd && turned) [w, h] = [h, w];
+      const sh = odd ? 'poly' : shape === 'roundrect' ? 'roundrect' : shape === 'oval' ? (Math.abs(w - h) < 1e-6 ? 'circle' : 'oval') : shape === 'circle' ? 'circle' : 'rect';
       const pad = { num: pnum, x: lp.x, y: lp.y, w: r4(w), h: r4(h), shape: sh, type: type === 'thru_hole' ? 'tht' : 'smd' };
+      // 向き: KiCad は反時計回り。表は逆にし、裏は部品内の y を反転しているのでそのまま
+      if ((odd && rel) || (slant && sh !== 'circle')) pad.rot = r4(norm360(bottom ? rel : -rel));
+      if (odd) {
+        pad.ring = bottom ? odd.ring.map((v) => ({ x: v.x, y: v.y === 0 ? 0 : -v.y })) : odd.ring;
+        const e = padExtent(pad);
+        pad.w = r4(e.x1 - e.x0); pad.h = r4(e.y1 - e.y0);
+        if (odd.hull) pad.hull = true;
+      }
       if (opp) pad.opp = true;
       if (pad.type === 'tht') {
         if (drill && drill[1] === 'oval') {
           let sw = Number(drill[2]), sh2 = Number(drill[3] ?? drill[2]);
-          if (Math.abs(q - 90) < 1e-3 || (q > 45 && q < 135)) [sw, sh2] = [sh2, sw];
+          if (!pad.rot && turned) [sw, sh2] = [sh2, sw];
           if (Math.abs(sw - sh2) > 1e-6) { pad.slot = { w: r4(sw), h: r4(sh2) }; pad.drill = r4(Math.min(sw, sh2)); } else pad.drill = r4(sw);
         } else pad.drill = r4(Number(drill?.[1]) || Math.min(w, h) / 2);
         // Pocket EDA は「穴 < パッド」が決まり。穴と同じ大きさのパッド（銅の輪が無いもの）は 0.1mm 大きくする
         const need = (pad.slot ? Math.max(pad.slot.w - pad.w, pad.slot.h - pad.h) : pad.drill - Math.min(pad.w, pad.h));
-        if (need > -0.05) { pad.w = r4(pad.w + need + 0.1); pad.h = r4(pad.h + need + 0.1); note('穴と同じ大きさのパッド（銅の輪を 0.05mm 付けた）'); }
-        const off = child(drill || [], 'offset');
-        if (off && (Number(off[1]) || Number(off[2]))) note('穴の位置ずれ（offset。パッドの中心に穴を置いた）');
+        if (need > -0.05) { if (pad.ring) { delete pad.ring; delete pad.hull; pad.shape = 'rect'; note('穴より小さい特殊形状のパッド（長方形にした）'); } pad.w = r4(pad.w + need + 0.1); pad.h = r4(pad.h + need + 0.1); note('穴と同じ大きさのパッド（銅の輪を 0.05mm 付けた）'); }
       }
       const rr = Number(val(p, 'roundrect_rratio', NaN));
       if (sh === 'roundrect' && Number.isFinite(rr) && Math.abs(rr - 0.25) > 1e-6) pad.rr = r4(rr);
@@ -304,10 +336,10 @@ export function readKicadPcb(text) {
     // 外形枠・本体
     const gfx = f.filter((c) => Array.isArray(c) && /^fp_(line|rect|circle|arc|poly)$/.test(c[0]));
     const box = (layer) => bboxOf(gfx.filter((g) => layerOf(g) === layer).flatMap(shapePoints).map(L));
-    const padBox = bboxOf(pads.flatMap((p) => [{ x: p.x - p.w / 2, y: p.y - p.h / 2 }, { x: p.x + p.w / 2, y: p.y + p.h / 2 }]));
+    const padsBox = bboxOf(pads.map(padBox).flatMap((b) => [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y1 }]));
     let cy = box(`${side}.CrtYd`);
-    if (!cy) { cy = { x0: padBox.x0 - 0.25, y0: padBox.y0 - 0.25, x1: padBox.x1 + 0.25, y1: padBox.y1 + 0.25 }; }
-    const fab = box(`${side}.Fab`) || padBox;
+    if (!cy) { cy = { x0: padsBox.x0 - 0.25, y0: padsBox.y0 - 0.25, x1: padsBox.x1 + 0.25, y1: padsBox.y1 + 0.25 }; }
+    const fab = box(`${side}.Fab`) || padsBox;
     const def = {
       id: name, name, package: '', kicad: name,
       pads,
