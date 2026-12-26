@@ -1,0 +1,7 @@
+Starting: Intent { cmp=jp.tokan.pocketeda/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: jp.tokan.pocketeda/.MainActivity
+TotalTime: 1445
+WaitTime: 1479
+Complete
