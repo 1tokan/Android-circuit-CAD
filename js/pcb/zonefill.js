@@ -7,7 +7,7 @@
 // 座標は mm。結果の多角形は [[[x,y],...外周], [[x,y],...穴]...] の配列（polygon-clipping 形式）。
 
 import pc from '../vendor/polygon-clipping.js';
-import { allPads, toMm, boardRect, fpToBoard, boardHoles, holeClearRadiusMm } from './model.js';
+import { allPads, toMm, boardShape, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from './model.js';
 import { hash } from '../netlist/netlist.js';
 import { pointInRing as inRing } from '../core/geom2d.js';
 import { withDefaults } from '../check/rules.js';
@@ -145,11 +145,21 @@ export function spokeGeom(p, P, angle = 0) {
  */
 export function fillZone(pcb, z, rules = {}) { return finishZone(z, rawFill(pcb, z, rules)); }
 
+const boardAreas = new WeakMap(); // 外形（オブジェクト）→ { e, area }。ベタごとに計算し直さない
+/** 長方形でない基板の、縁から e 以上内側（外周・切り抜きの各辺を e だけ太らせて引く） */
+function polyBoardArea(outline, br, e) {
+  const hit = boardAreas.get(outline);
+  if (hit?.e === e) return hit.area;
+  const area = safeDifference([br.rings.map((r) => close(r.map((p) => [p.x, p.y])))], br.edges.map(([a, b]) => [capsulePoly(a, b, e)]));
+  boardAreas.set(outline, { e, area });
+  return area;
+}
+
 function rawFill(pcb, z, rules, higher = []) {
   const P = zoneParams(z, withDefaults(rules));
-  const br = boardRect(pcb);
+  const br = boardShape(pcb);
   const e = P.edge;
-  const boardArea = [[[br.x0 + e, br.y0 + e], [br.x1 - e, br.y0 + e], [br.x1 - e, br.y1 - e], [br.x0 + e, br.y1 - e], [br.x0 + e, br.y0 + e]]];
+  const boardArea = br.poly ? polyBoardArea(pcb.outline, br, e) : [[[br.x0 + e, br.y0 + e], [br.x1 - e, br.y0 + e], [br.x1 - e, br.y1 - e], [br.x0 + e, br.y1 - e], [br.x0 + e, br.y0 + e]]];
   const zonePoly = [close(z.polygon.map((q) => [toMm(q.x), toMm(q.y)]))];
   let area = pc.intersection(zonePoly, boardArea);
   if (!area.length) return { fill: [], anchors: [], thermal: [], P };
@@ -187,6 +197,8 @@ function rawFill(pcb, z, rules, higher = []) {
     const c = { x: toMm(h.x), y: toMm(h.y) };
     obstacles.push([capsulePoly(c, c, holeClearRadiusMm(h, P.npth))]); // ネジの頭の範囲（keepout）にもベタを入れない
   }
+
+  for (const k of boardKeepouts(pcb)) if (k.pour && k.layers.includes(z.layer)) obstacles.push([close(k.ring.map((p) => [p.x, p.y]))]); // ベタの禁止領域（間隔は空けない。KiCad と同じ）
 
   // 優先度の高い別ネットのベタの塗りから、間隔を空ける（間隔は両方のベタの大きい方。KiCad と同じ）
   for (const h of higher) if (!z.net || h.z.net !== z.net) obstacles.push(...fillObstacles(h.raw.fill, Math.max(P.clearance, h.raw.P.clearance), bboxOf([zonePoly]), z.net ? anchors : null));
@@ -342,6 +354,9 @@ function linkedIslands(raws) {
   return keep;
 }
 
+/** ベタの禁止領域（鍵に入れる分。無ければ何も足さない = 前の版で保存した鍵のまま） */
+const pourKeepouts = (pcb) => { const k = boardKeepouts(pcb).filter((q) => q.pour); return k.length ? { k: k.map((q) => [q.layers, q.ring]) } : {}; };
+
 /** 塗りつぶし結果に影響する情報のハッシュ */
 export function fillHash(pcb, rules = {}) {
   const geo = {
@@ -349,6 +364,7 @@ export function fillHash(pcb, rules = {}) {
     f: pcb.footprints.map((f) => [f.id, f.x, f.y, f.rot, f.side, f.padNets, f.fpDef.pads, f.zoneConnect || '']),
     t: pcb.tracks, v: pcb.vias, h: pcb.holes, z: pcb.zones,
     r: [rules.minClearanceMm, rules.minPadClearanceMm, rules.boardEdgeClearanceMm, rules.minNpthToCopperMm, rules.minThermalSpokes],
+    ...pourKeepouts(pcb),
   };
   return hash(JSON.stringify(geo));
 }
@@ -363,6 +379,7 @@ export function kicadFillKey(pcb) {
     o: pcb.outline, f: pcb.footprints.map((f) => [f.id, f.x, f.y, f.rot, f.side, f.padNets, f.fpDef?.pads, f.zoneConnect || '']),
     t: pcb.tracks, v: pcb.vias, h: pcb.holes,
     z: pcb.zones.map((z) => [z.id, z.layer, z.net, z.polygon, z.clearance, z.minWidth, z.thermalGap, z.spokeWidth, z.padConnection, z.priority]),
+    ...pourKeepouts(pcb),
   }));
 }
 

@@ -1,10 +1,11 @@
 // KiCad の .kicad_pcb（KiCad 6 以降の形式）を Pocket EDA の基板データに変える
 // 単位: KiCad は mm。Pocket EDA の基板座標は nm（toNm）、フットプリント内は mm
-// できないこと（report.approx に書く）: 長方形でない基板外形（外接する長方形にする）、45°などの斜めのパッド、
-// 特殊形状（custom）のパッド（外接する長方形）、ブラインド・ベリードビア（貫通ビアにする）、禁止領域（読まない）
+// できないこと（report.approx に書く）: 閉じていない・2 つ以上ある基板外形（外接する長方形にする）、45°などの斜めのパッド、
+// 特殊形状（custom）のパッド（外接する長方形）、ブラインド・ベリードビア（貫通ビアにする）
 
 import { parseSexpr, child, children, val, atOf, layersOf, props, isLegacyPcb } from './sexpr-read.js';
-import { toNm } from '../pcb/model.js';
+import { toNm, mirrorLayer } from '../pcb/model.js';
+import { pointInRing } from '../core/geom2d.js';
 
 const r4 = (v) => { const r = Math.round(v * 10000) / 10000; return r === 0 ? 0 : r; }; // −0 を出さない
 const norm360 = (a) => ((Math.round(a * 1000) / 1000) % 360 + 360) % 360;
@@ -56,6 +57,59 @@ function shapePoints(g) {
   if (k === 'poly') return children(child(g, 'pts'), 'xy').map(xy);
   return [];
 }
+const EDGE_ARC_TOL = 0.005; // 外形の円弧を折れ線にするときの誤差（mm。KiCad の既定と同じ）
+/** 外形線の図形（gr_* / fp_*）→ 点の並び { pts, closed } */
+function edgePath(g) {
+  const k = String(g[0]).replace(/^(gr|fp)_/, '');
+  const s = pt(g, 'start'), e = pt(g, 'end');
+  if (k === 'line') return s && e ? { pts: [s, e] } : null;
+  if (k === 'rect') return s && e ? { pts: [s, { x: e.x, y: s.y }, e, { x: s.x, y: e.y }], closed: true } : null;
+  if (k === 'circle') {
+    const c = pt(g, 'center');
+    if (!c || !e) return null;
+    const r = Math.hypot(e.x - c.x, e.y - c.y);
+    const n = 4 * Math.max(2, Math.ceil(Math.PI / (4 * Math.acos(Math.max(0, 1 - EDGE_ARC_TOL / Math.max(r, EDGE_ARC_TOL))))));
+    return { pts: Array.from({ length: n }, (_, i) => ({ x: c.x + r * Math.cos((2 * Math.PI * i) / n), y: c.y + r * Math.sin((2 * Math.PI * i) / n) })), closed: true };
+  }
+  if (k === 'arc') { const m = pt(g, 'mid'); return s && e ? { pts: m ? arcPoints(s, m, e, EDGE_ARC_TOL) : [s, e] } : null; }
+  const p = children(child(g, 'pts') || [], 'xy').map(xy);
+  if (k === 'curve' && p.length === 4) { // 3 次ベジエ
+    const B = (t, a) => (1 - t) ** 3 * p[0][a] + 3 * (1 - t) ** 2 * t * p[1][a] + 3 * (1 - t) * t * t * p[2][a] + t ** 3 * p[3][a];
+    return { pts: Array.from({ length: 65 }, (_, i) => ({ x: B(i / 64, 'x'), y: B(i / 64, 'y') })) };
+  }
+  return k === 'poly' && p.length > 2 ? { pts: p, closed: true } : null;
+}
+
+const same = (a, b, tol) => Math.hypot(a.x - b.x, a.y - b.y) <= tol;
+const areaOf = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2);
+/** 外形線をつないで閉じた輪にする → { rings: [外周, 切り抜き…], problem: 直せないわけ | null }。端どうしは 0.01mm までずれてよい */
+export function outlineRings(paths, tol = 0.01) {
+  const rings = paths.filter((p) => p.closed).map((p) => p.pts.slice());
+  const rest = paths.filter((p) => !p.closed && !(p.pts.length === 2 && same(p.pts[0], p.pts[1], 1e-6))).map((p) => p.pts);
+  while (rest.length) {
+    const r = rest.pop().slice();
+    while (r.length < 3 || !same(r[0], r.at(-1), tol)) {
+      const end = r.at(-1);
+      let best = -1, bd = tol, rev = false;
+      rest.forEach((q, i) => { for (const [p, v] of [[q[0], false], [q.at(-1), true]]) { const d = Math.hypot(p.x - end.x, p.y - end.y); if (d <= bd) { bd = d; best = i; rev = v; } } });
+      if (best < 0) return { rings: [], problem: `外形線が閉じていません（(${r4(end.x)}, ${r4(end.y)}) で切れています）` };
+      const [q] = rest.splice(best, 1);
+      r.push(...(rev ? q.slice().reverse() : q).slice(1));
+    }
+    r.pop();
+    rings.push(r);
+  }
+  const out = rings.map((r) => r.filter((p, i) => !same(p, r[(i + 1) % r.length], 1e-6))).filter((r) => r.length > 2 && areaOf(r) > 1e-4).sort((a, b) => areaOf(b) - areaOf(a));
+  if (!out.length) return { rings: [], problem: '外形線が輪になっていません' };
+  if (out.slice(1).some((r) => !r.every((p) => pointInRing(p, out[0])))) return { rings: [], problem: '外形が 2 つ以上あります（面付けなど）' };
+  if (out.slice(1).some((r, i) => out.slice(1).some((q, j) => i !== j && pointInRing(r[0], q)))) return { rings: [], problem: '切り抜きの中に別の外形があります' };
+  return { rings: out, problem: null };
+}
+/** 縦横の辺だけの四角形か（同じ直線上の途中の点は除いて数える） */
+function isRect(ring) {
+  const c = ring.filter((p, i) => { const a = ring[(i - 1 + ring.length) % ring.length], b = ring[(i + 1) % ring.length]; return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-7; });
+  return c.length === 4 && c.every((p, i) => { const q = c[(i + 1) % 4]; return Math.abs(p.x - q.x) < 1e-4 || Math.abs(p.y - q.y) < 1e-4; });
+}
 const bboxOf = (pts) => (pts.length ? { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) } : null);
 
 /** 図形の層（fp_text などは (layer "F.SilkS")） */
@@ -106,14 +160,26 @@ export function readKicadPcb(text) {
   const cuOk = new Set(['F.Cu', 'B.Cu', ...Array.from({ length: layers - 2 }, (_, i) => `In${i + 1}.Cu`)]);
 
   // ---------- 基板外形 ----------
-  const edgePts = [];
-  let edgeShapes = 0, edgeRect = false;
-  for (const g of root.filter((c) => Array.isArray(c) && /^gr_(line|rect|circle|arc|poly)$/.test(c[0]))) {
-    if (layerOf(g) !== 'Edge.Cuts') continue;
-    edgeShapes++;
-    if (g[0] === 'gr_rect') edgeRect = true;
-    edgePts.push(...shapePoints(g));
-  }
+  const EDGE = /^(gr|fp)_(line|rect|circle|arc|poly|curve)$/;
+  const edgePaths = root.filter((c) => Array.isArray(c) && EDGE.test(c[0]) && layerOf(c) === 'Edge.Cuts').map(edgePath).filter(Boolean);
+
+  // ---------- ベタ・禁止領域の範囲 ----------
+  const zoneShape = (z) => {
+    const zl = (child(z, 'layers') ? layersOf(z) : [String(val(z, 'layer', ''))]).map(layerName);
+    const ls = zl.flatMap((l) => (l === 'F&B.Cu' ? ['F.Cu', 'B.Cu'] : l === '*.Cu' ? [...cuOk] : [l])).filter((l) => cuOk.has(l));
+    const poly = child(z, 'polygon');
+    const pts = poly ? (child(poly, 'pts') || []).filter(Array.isArray).flatMap((q) => (q[0] === 'xy' ? [xy(q)] : q[0] === 'arc' ? arcPoints(pt(q, 'start'), pt(q, 'mid'), pt(q, 'end'), 0.02) : [])) : [];
+    return { zl, ls, pts };
+  };
+  const keepouts = [];
+  const keepoutOf = (z) => {
+    const k = child(z, 'keepout');
+    if (!k) return null;
+    const { ls, pts } = zoneShape(z);
+    if (pts.length < 3 || !ls.length) return null;
+    const no = (key) => val(k, key, 'allowed') === 'not_allowed';
+    return { name: String(val(z, 'name', '') || ''), layers: ls, polygon: pts, tracks: no('tracks'), vias: no('vias'), pads: no('pads'), pour: no('copperpour'), parts: no('footprints') };
+  };
 
   // ---------- 部品 ----------
   const footprints = [], holes = [];
@@ -137,7 +203,7 @@ export function readKicadPcb(text) {
     const L = (p) => ({ x: r4(p.x), y: r4(bottom ? -p.y : p.y) });
     const side = bottom ? 'B' : 'F';
     const pads = [], npth = [], padNets = {};
-    let noNum = 0, offB = 0;
+    let noNum = 0;
     for (const p of children(f, 'pad')) {
       const num = p[1] == null ? '' : String(p[1]);
       const type = String(p[2]);
@@ -160,9 +226,9 @@ export function readKicadPcb(text) {
       // 番号の無い銅のパッド（取付けのタブなど。ネットにつながらない）は "MP" として読む（穴・銅の形を失わない）
       const pnum = num || 'MP';
       if (!num) noNum++;
+      let opp = false;
       if (type === 'smd' || type === 'connect') {
-        const onOther = lay.includes(`${bottom ? 'F' : 'B'}.Cu`) && !lay.includes(`${side}.Cu`);
-        if (onOther) { offB++; continue; }
+        opp = lay.includes(`${bottom ? 'F' : 'B'}.Cu`) && !lay.includes(`${side}.Cu`); // 部品と反対の面
       }
       // パッドの向き: KiCad はパッドの角度に部品の角度を含めて書く
       const rel = norm360((pa.a || 0) - (at.a || 0));
@@ -189,6 +255,7 @@ export function readKicadPcb(text) {
       }
       const sh = shape === 'roundrect' ? 'roundrect' : shape === 'oval' ? (Math.abs(w - h) < 1e-6 ? 'circle' : 'oval') : shape === 'circle' ? 'circle' : 'rect';
       const pad = { num: pnum, x: lp.x, y: lp.y, w: r4(w), h: r4(h), shape: sh, type: type === 'thru_hole' ? 'tht' : 'smd' };
+      if (opp) pad.opp = true;
       if (pad.type === 'tht') {
         if (drill && drill[1] === 'oval') {
           let sw = Number(drill[2]), sh2 = Number(drill[3] ?? drill[2]);
@@ -208,18 +275,21 @@ export function readKicadPcb(text) {
       if (nn && num) padNets[num] = nn;
     }
     if (noNum) note('番号の無い銅のパッド（番号 MP・ネットなしにした）');
-    if (offB) report.warnings.push(`${ref || name}: 部品と反対の面にある表面実装パッド ${offB} 個を読み込みませんでした（Pocket EDA では部品と同じ面だけ）`);
+    // 部品の中の禁止領域（アンテナのまわりなど）。KiCad は基板の座標で書くので部品内の座標に直す
+    const keep = children(f, 'zone').map(keepoutOf).filter(Boolean).map((k) => {
+      const a = (-(at.a || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      return { ...k, layers: bottom ? k.layers.map((l) => mirrorLayer(l, layers)) : k.layers, polygon: k.polygon.map((p) => { const dx = p.x - at.x, dy = p.y - at.y; return L({ x: dx * c + dy * s, y: -dx * s + dy * c }); }) };
+    });
     // 外形線を含む部品（基板外形の一部）
-    for (const g of f.filter((c) => Array.isArray(c) && /^fp_(line|rect|circle|arc|poly)$/.test(c[0]))) {
-      if (layerOf(g) !== 'Edge.Cuts') continue;
-      edgeShapes++;
-      for (const q of shapePoints(g)) {
-        // 部品内 → 基板（KiCad: 部品の角度は反時計回り）
-        const a = (-(at.a || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-        edgePts.push({ x: at.x + q.x * c - q.y * s, y: at.y + q.x * s + q.y * c });
-      }
+    for (const g of f.filter((c) => Array.isArray(c) && EDGE.test(c[0]) && layerOf(c) === 'Edge.Cuts')) {
+      const e = edgePath(g);
+      if (!e) continue;
+      // 部品内 → 基板（KiCad: 部品の角度は反時計回り）
+      const a = (-(at.a || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      edgePaths.push({ ...e, pts: e.pts.map((q) => ({ x: at.x + q.x * c - q.y * s, y: at.y + q.x * s + q.y * c })) });
     }
     if (!pads.length) {
+      for (const z of children(f, 'zone')) { const k = keepoutOf(z); if (k) keepouts.push({ id: `k_k${++seq}`, ...k }); } // 部品として読まないので、基板の禁止領域に
       // 銅のパッドの無い部品: 取付穴（非メッキ）は基板の穴に。それ以外（ロゴなど）は読まない
       if (npth.length) {
         for (const h of npth) {
@@ -243,7 +313,7 @@ export function readKicadPcb(text) {
       pads,
       body: { w: r4(fab.x1 - fab.x0), h: r4(fab.y1 - fab.y0), cx: r4((fab.x0 + fab.x1) / 2), cy: r4((fab.y0 + fab.y1) / 2) },
       courtyard: { x0: r4(Math.min(cy.x0, cy.x1)), y0: r4(Math.min(cy.y0, cy.y1)), x1: r4(Math.max(cy.x0, cy.x1)), y1: r4(Math.max(cy.y0, cy.y1)) },
-      ...(npth.length ? { npth } : {}),
+      ...(npth.length ? { npth } : {}), ...(keep.length ? { keepouts: keep } : {}),
       generated: false, verified: false, source: 'kicad',
     };
     // 角度: 表は rot = −A、裏は rot = 180 − A（kicad.js の書き出しの逆）
@@ -284,13 +354,10 @@ export function readKicadPcb(text) {
   // ---------- ベタ ----------
   const zones = [];
   for (const z of children(root, 'zone')) {
-    if (child(z, 'keepout')) { report.skipped.push('禁止領域（ルールエリア）'); continue; }
+    if (child(z, 'keepout')) { const k = keepoutOf(z); if (k) keepouts.push({ id: `k_k${++seq}`, ...k }); continue; }
     const zn = val(z, 'net_name', '');
     const net = (zn ? uniqNet(String(zn)) : null) || netOf(z);
-    const zl = (child(z, 'layers') ? layersOf(z) : [String(val(z, 'layer', ''))]).map(layerName);
-    const ls = zl.flatMap((l) => (l === 'F&B.Cu' ? ['F.Cu', 'B.Cu'] : l === '*.Cu' ? [...cuOk] : [l])).filter((l) => cuOk.has(l));
-    const poly = child(z, 'polygon');
-    const pts = poly ? (child(poly, 'pts') || []).filter(Array.isArray).flatMap((q) => (q[0] === 'xy' ? [xy(q)] : q[0] === 'arc' ? arcPoints(pt(q, 'start'), pt(q, 'mid'), pt(q, 'end'), 0.02) : [])) : [];
+    const { zl, ls, pts } = zoneShape(z);
     if (pts.length < 3 || !ls.length) continue;
     const cp = child(z, 'connect_pads');
     const clearance = Number(val(cp || [], 'clearance', 0.3)) || 0.3;
@@ -329,26 +396,29 @@ export function readKicadPcb(text) {
     texts.push({ id: `x_k${++seq}`, layer, text: String(t[1] ?? ''), x: at.x, y: at.y, size: Number(size?.[1]) || 1, rot: norm360(-(at.a || 0)) });
   }
 
-  // ---------- 外形（長方形にする）と原点 ----------
-  let bb = bboxOf(edgePts);
+  // ---------- 外形と原点 ----------
+  const edge = edgePaths.length ? outlineRings(edgePaths) : null;
+  let bb = bboxOf(edge?.rings[0] || edgePaths.flatMap((e) => e.pts));
   if (!bb) {
     const all = [...footprints.map((f) => ({ x: f.x, y: f.y })), ...tracks.flatMap((t) => [t.a, t.b]), ...vias];
     const b0 = bboxOf(all);
     bb = b0 ? { x0: b0.x0 - 5, y0: b0.y0 - 5, x1: b0.x1 + 5, y1: b0.y1 + 5 } : { x0: 0, y0: 0, x1: 50, y1: 40 };
     report.warnings.push('基板外形（Edge.Cuts）がありません。部品と配線を囲む長方形にしました');
-  } else if (!(edgeRect && edgeShapes === 1) && !isRectOutline(root, f => f)) {
-    report.approx.push('基板外形: 長方形でない形は外接する長方形にしました（Pocket EDA の外形は長方形だけ）');
+  } else if (edge.problem) {
+    report.approx.push(`基板外形: ${edge.problem}。外接する長方形にしました`);
   }
+  const polyEdge = edge?.rings.length && !(edge.rings.length === 1 && isRect(edge.rings[0])) ? edge.rings : null;
   const ox = bb.x0, oy = bb.y0;
   const N = (v) => toNm(v);
   const P = (p) => ({ x: N(p.x - ox), y: N(p.y - oy) });
   const pcb = {
     version: 3,
-    outline: { type: 'rect', x: 0, y: 0, w: N(bb.x1 - bb.x0), h: N(bb.y1 - bb.y0) },
+    outline: { type: polyEdge ? 'poly' : 'rect', x: 0, y: 0, w: N(bb.x1 - bb.x0), h: N(bb.y1 - bb.y0), ...(polyEdge ? { points: polyEdge[0].map(P), cutouts: polyEdge.slice(1).map((r) => r.map(P)) } : {}) },
     footprints: footprints.map((f) => ({ ...f, x: N(f.x - ox), y: N(f.y - oy) })),
     tracks: tracks.map((t) => ({ ...t, width: N(t.width), a: P(t.a), b: P(t.b) })),
     vias: vias.map((v) => ({ ...v, x: N(v.x - ox), y: N(v.y - oy), diameter: N(v.diameter), drill: N(v.drill) })),
     zones: zones.map((z) => ({ ...z, polygon: z.polygon.map(P), clearance: N(z.clearance), minWidth: N(z.minWidth), ...(z.thermalGap ? { thermalGap: N(z.thermalGap) } : {}), ...(z.spokeWidth ? { spokeWidth: N(z.spokeWidth) } : {}), ...(z.kicadFill ? { kicadFill: z.kicadFill.map((r) => r.map(P)) } : {}) })),
+    keepouts: keepouts.map((k) => ({ ...k, polygon: k.polygon.map(P) })),
     texts: texts.map((t) => ({ ...t, x: N(t.x - ox), y: N(t.y - oy), size: N(t.size) })),
     holes: holes.map((h) => ({ ...h, x: N(h.x - ox), y: N(h.y - oy), drill: N(h.drill) })),
     settings: {
@@ -365,14 +435,3 @@ export function readKicadPcb(text) {
 }
 
 const mostCommon = (m) => { let best = null, bn = -1; for (const [k, n] of m) if (n > bn) { best = k; bn = n; } return best; };
-
-// 基板外形が 4 本の線で長方形を作っているか
-function isRectOutline(root) {
-  const lines = root.filter((c) => Array.isArray(c) && /^gr_(line|arc|circle|poly|rect)$/.test(c[0]) && layerOf(c) === 'Edge.Cuts');
-  if (lines.length === 1 && lines[0][0] === 'gr_poly') {
-    const p = shapePoints(lines[0]);
-    return p.length === 4 && p.every((a) => p.filter((b) => Math.abs(a.x - b.x) < 1e-4 || Math.abs(a.y - b.y) < 1e-4).length >= 3);
-  }
-  if (lines.length !== 4 || lines.some((l) => l[0] !== 'gr_line')) return false;
-  return lines.every((l) => { const a = pt(l, 'start'), b = pt(l, 'end'); return Math.abs(a.x - b.x) < 1e-4 || Math.abs(a.y - b.y) < 1e-4; });
-}

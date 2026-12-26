@@ -1,5 +1,5 @@
 // PCB の SVG 描画（単位 mm）
-import { toMm, boardRect, copperLayers, padHoleLocal, holeSvg, boardHoles } from './model.js';
+import { toMm, boardShape, copperLayers, padHoleLocal, holeSvg, boardHoles, boardKeepouts, padLayers } from './model.js';
 import { cornerRadius, silkSegments, pin1Mark, silkTexts } from './shapes.js';
 
 const mm = (q) => ({ x: toMm(q.x), y: toMm(q.y) });
@@ -21,8 +21,8 @@ function footprintLayer(f, layer, selected) {
   const side = f.side === 'bottom' ? 'B' : 'F';
   const out = [];
   if (layer === 'Cu') {
-    for (const p of f.fpDef.pads) {
-      const cls = p.type === 'tht' ? 'pad tht' : `pad ${side === 'F' ? 'fcu' : 'bcu'}`;
+    for (const p of [...f.fpDef.pads].sort((a, b) => (b.opp ? 1 : 0) - (a.opp ? 1 : 0))) { // 反対の面のパッドは下に描く
+      const cls = p.type === 'tht' ? 'pad tht' : `pad ${padLayers(f, p)[0] === 'F.Cu' ? 'fcu' : 'bcu'}`;
       out.push(padSvg(p, cls));
       if (p.type === 'tht') out.push(holeSvg(padHoleLocal(p), 'drill'));
     }
@@ -42,9 +42,11 @@ function footprintLayer(f, layer, selected) {
 export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer = 'F.Cu', show = {}, preview = {} } = {}) {
   const S = { ratsnest: true, silk: true, hiddenLayers: new Set(), ...show };
   const out = [];
-  const r = boardRect(pcb);
+  const r = boardShape(pcb);
   // 基板（背景と外形）
-  out.push(`<rect class="board" x="${r.x0}" y="${r.y0}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}"/>`);
+  const boardSvg = (cls) => (r.poly ? `<path class="${cls}" fill-rule="evenodd" d="${r.rings.map((ring) => 'M' + ring.map((p) => `${p.x} ${p.y}`).join('L') + 'Z').join('')}"/>`
+    : `<rect class="${cls}" x="${r.x0}" y="${r.y0}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}"/>`);
+  out.push(boardSvg('board'));
   const layerGroup = (cu, isActive) => {
     const g = [];
     for (const z of pcb.zones.filter((z) => z.layer === cu)) {
@@ -66,6 +68,9 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
   // パッド（面の違うものを先に）
   const fps = [...pcb.footprints].sort((a, b) => ((a.side === 'bottom') === (activeLayer === 'B.Cu') ? 1 : 0) - ((b.side === 'bottom') === (activeLayer === 'B.Cu') ? 1 : 0));
   out.push('<g class="pads">' + fps.map((f) => footprintLayer(f, 'Cu', selection.has(`f:${f.id}`))).join('') + '</g>');
+  // 禁止領域（どれかの表示中の層にかかるもの）
+  const keep = boardKeepouts(pcb).filter((k) => k.layers.some((l) => !S.hiddenLayers.has(l)));
+  if (keep.length) out.push('<g class="keepouts">' + keep.map((k) => `<polygon class="keepout${selection.has(`k:${k.id}`) ? ' sel' : ''}" points="${k.ring.map((q) => `${q.x},${q.y}`).join(' ')}"/>`).join('') + '</g>');
   // ビア・穴
   out.push('<g class="vias">' + pcb.vias.map((v) => `<circle class="via${selection.has(`v:${v.id}`) ? ' sel' : ''}" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.diameter) / 2}"/><circle class="drill" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.drill) / 2}"/>`).join('') + '</g>');
   // 取付穴のネジの頭の範囲（keepout）は破線の円
@@ -81,7 +86,7 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
     }
     out.push('</g>');
   }
-  out.push(`<rect class="edge" x="${r.x0}" y="${r.y0}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}"/>`);
+  out.push(boardSvg('edge'));
   // ラッツネスト
   if (S.ratsnest && conn) {
     out.push('<g class="ratsnest">' + conn.ratsnest.map((l) => `<line x1="${l.a.x}" y1="${l.a.y}" x2="${l.b.x}" y2="${l.b.y}"/>`).join('') + '</g>');

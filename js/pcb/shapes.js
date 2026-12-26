@@ -1,5 +1,6 @@
 // PCB 要素 → 2D 形状（DRC・シルク生成で使う。単位 mm、基板座標）
-import { toMm, fpToBoard, boardToFp, padLayers, fpBox, boardRect } from './model.js';
+import { toMm, fpToBoard, boardToFp, padLayers, fpBox, boardShape } from './model.js';
+import { segSegDist } from '../core/geom2d.js';
 import { textStrokes, strokeWidthFor, textWidth } from './text.js';
 
 /** 角丸パッドの角の半径 = 短辺 × この値（画面・Gerber・3D で共通） */
@@ -42,7 +43,7 @@ export function silkSegments(fpDef, clearance = 0.15) {
   if (!b) return [];
   const hw = b.w / 2, hh = b.h / 2;
   const ox = b.cx || 0, oy = b.cy || 0; // 本体の中心（KiCad データでは原点からずれることがある）
-  const rects = fpDef.pads.map((p) => ({ x0: p.x - p.w / 2 - clearance, x1: p.x + p.w / 2 + clearance, y0: p.y - p.h / 2 - clearance, y1: p.y + p.h / 2 + clearance }));
+  const rects = fpDef.pads.filter((p) => !p.opp).map((p) => ({ x0: p.x - p.w / 2 - clearance, x1: p.x + p.w / 2 + clearance, y0: p.y - p.h / 2 - clearance, y1: p.y + p.h / 2 + clearance }));
   const out = [];
   // 水平辺: y 固定で x 区間からパッドを除く
   const cutH = (y) => {
@@ -74,6 +75,21 @@ export function clipToRect(r) {
   };
 }
 
+/** 線分のうち、多角形の基板の縁から e 以上内側にある部分（0.05mm 刻みで調べる。切るときは内側へ短くなる）。全部内側なら元の線 */
+function clipToPoly(board, e, a, b) {
+  const l = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(l / 0.05));
+  const at = (k) => (k === 0 ? a : k === n ? b : { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  if (board.inside(a) && board.edges.every(([p, q]) => segSegDist(a, b, p, q) >= e)) return [{ a, b }];
+  const runs = [];
+  let from = null;
+  for (let k = 0; k <= n + 1; k++) {
+    const p = k <= n ? at(k) : null, ok = p && board.inside(p) && board.edgeDist(p) >= e;
+    if (ok && from === null) from = k;
+    if (!ok && from !== null) { if (k - 1 > from) runs.push({ a: at(from), b: at(k - 1) }); from = null; }
+  }
+  return runs;
+}
+
 /**
  * 基板に置いた部品のシルクの外形線（フットプリント内座標）。基板の端からはみ出すコネクタの外形線は、基板の内側で切る
  * （はみ出した分は製造で削られるだけ。Gerber と KiCad 書き出しで同じ線にする）
@@ -81,16 +97,17 @@ export function clipToRect(r) {
  */
 export function boardSilkSegments(pcb, inst, lineW = 0.12) {
   const segs = silkSegments(inst.fpDef);
-  const bb = boardRect(pcb), e = lineW / 2 + 0.06; // 線の半分 ＋ 外形線（0.1mm）の半分 ＋ 少し（KiCad の「シルクが基板の端で切れる」を出さない）
+  const bb = boardShape(pcb), e = lineW / 2 + 0.06; // 線の半分 ＋ 外形線（0.1mm）の半分 ＋ 少し（KiCad の「シルクが基板の端で切れる」を出さない）
   const clip = clipToRect({ x0: bb.x0 + e, y0: bb.y0 + e, x1: bb.x1 - e, y1: bb.y1 - e });
   const out = [];
   let clipped = false;
   const r6 = (v) => Math.round(v * 1e6) / 1e6;
   for (const sg of segs) {
     const A = fpToBoard(inst, sg.a.x, sg.a.y), B = fpToBoard(inst, sg.b.x, sg.b.y);
-    const c = clip(A, B);
-    if (!c) { clipped = true; continue; }
-    if (Math.hypot(c.a.x - A.x, c.a.y - A.y) > 1e-6 || Math.hypot(c.b.x - B.x, c.b.y - B.y) > 1e-6) {
+    const c0 = clip(A, B);
+    const runs = !c0 ? [] : bb.poly ? clipToPoly(bb, e, c0.a, c0.b) : [c0];
+    if (!runs.length) { clipped = true; continue; }
+    for (const c of runs) if (Math.hypot(c.a.x - A.x, c.a.y - A.y) > 1e-6 || Math.hypot(c.b.x - B.x, c.b.y - B.y) > 1e-6) {
       clipped = true;
       const la = boardToFp(inst, c.a.x, c.a.y), lb = boardToFp(inst, c.b.x, c.b.y);
       out.push({ a: { x: r6(la.x), y: r6(la.y) }, b: { x: r6(lb.x), y: r6(lb.y) } });
@@ -148,12 +165,12 @@ export function refdesConflicts(pcb, { gap = 0.15 } = {}) {
  * @returns { moved:[ref], conflicts:[ref] }
  */
 export function placeRefdes(pcb, { gap = 0.15, dryRun = false, refs = null } = {}) {
-  const br = boardRect(pcb);
+  const br = boardShape(pcb);
   const padBoxes = { top: [], bottom: [] };
   for (const f of pcb.footprints) for (const p of f.fpDef.pads) {
     const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => fpToBoard(f, p.x + sx * p.w / 2, p.y + sy * p.h / 2));
     const b = { x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) };
-    if (p.type === 'tht') { padBoxes.top.push(b); padBoxes.bottom.push(b); } else padBoxes[f.side === 'bottom' ? 'bottom' : 'top'].push(b);
+    if (p.type === 'tht') { padBoxes.top.push(b); padBoxes.bottom.push(b); } else padBoxes[padLayers(f, p)[0] === 'B.Cu' ? 'bottom' : 'top'].push(b);
   }
   const texts = { top: [], bottom: [] };
   // 部品の外形線（シルク）も避ける（KiCad の「シルクの重なり」）
@@ -171,7 +188,7 @@ export function placeRefdes(pcb, { gap = 0.15, dryRun = false, refs = null } = {
     const c = fpToBoard(f, m.x, m.y), r = PIN1_MARK_R;
     texts[f.side === 'bottom' ? 'bottom' : 'top'].push({ x0: c.x - r, y0: c.y - r, x1: c.x + r, y1: c.y + r });
   }
-  const okAt = (side, b) => b.x0 >= br.x0 + 0.2 && b.x1 <= br.x1 - 0.2 && b.y0 >= br.y0 + 0.2 && b.y1 <= br.y1 - 0.2
+  const okAt = (side, b) => br.contains(b, 0.2, 0)
     && padBoxes[side].every((q) => boxGap(b, q) >= gap) && texts[side].every((q) => boxGap(b, q) >= 0.1);
   const moved = [], conflicts = [];
   const list = pcb.footprints.filter((f) => !f.hideRef);

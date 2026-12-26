@@ -4,7 +4,7 @@
 // 結合は、配線を電荷の並び（基準面の鏡像つき）とみなした 1 次の近似。平行な長い線では、よく使われる Lm ∝ ln(1+4h²/D²) の式と同じになる。
 // 電波として回り込む分・ケーブル・IC の中・電源を通る分は計算しない（unchecked に書く）。
 import { toMm } from '../pcb/model.js';
-import { fpToBoard } from '../pcb/model.js';
+import { fpToBoard, padLayers } from '../pcb/model.js';
 import { PROFILES, WORST, kindOf } from '../sim/noise.js';
 import { drcHash } from './drc.js';
 import { parseValue, railVoltage } from './signal.js';
@@ -106,7 +106,7 @@ function bitsOf(pcb, nets, H, step) {
   for (const f of pcb.footprints) for (const q of f.fpDef?.pads || []) {
     if (!S.has(f.padNets?.[q.num])) continue;
     const long = q.w >= q.h, h = Math.max(q.w, q.h) / 2, a = fpToBoard(f, q.x - (long ? h : 0), q.y - (long ? 0 : h)), b = fpToBoard(f, q.x + (long ? h : 0), q.y + (long ? 0 : h));
-    for (const l of q.type === 'smd' ? [f.side === 'bottom' ? 'B.Cu' : 'F.Cu'] : H.names.filter((x) => !H.planes.includes(x))) put(a, b, Math.min(q.w, q.h), l);
+    for (const l of q.type === 'smd' ? padLayers(f, q) : H.names.filter((x) => !H.planes.includes(x))) put(a, b, Math.min(q.w, q.h), l);
   }
   return out;
 }

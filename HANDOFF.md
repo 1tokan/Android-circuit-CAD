@@ -1,13 +1,13 @@
-# HANDOFF — Pocket EDA（2026-12-26、0.28.2）
+# HANDOFF — Pocket EDA（2026-12-26、0.29.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
+- 0.29.0: KiCad の長方形でない外形・切り抜き（outline.type 'poly'。形は model.js の `boardShape`）、反対面のパッド（pad.opp）、禁止領域（pcb.keepouts・fpDef.keepouts、`boardKeepouts`、DRC の keepout_area）。KiCad 7.0.11 と照合済み（tests/fixtures の outline-cutout・keepout）。StickHub の GND の残りの差は、縁の間隔（KiCad 側 0、こちらは最小 0.5mm）が主で、残り 16〜26mm² は未調査
 - main = 0.28.2（サンプル USB DAC アンプの DAC を在庫切れの PCM5102A → PCM5100A C131154。直流カット 0.22µF は帯域の決定どおり据え置き）。APK は配布済み。実機テストは API 30・34 が成功、API 35 は共有シートが閉じず 3 件失敗（再実行でも同じ。次の出荷でも出るなら tests の端末試験を調べる）
 - main = 0.28.1（mini USB DAC を発注版に差し替え = DAC PCM5100A・R12・R17・C29/C30、CPL の QFN の回転補正を 90° → 270°）。0.28.0（検査タブに「電波の干渉」= js/check/radio.js。結合は桁の見当で、実機の測定とは未照合）。0.27.0（USB の 5V をノイズ込みの直流に: js/sim/noise.js。測定値は出典つき。スマホの実測は 1 台だけなので、利用者が測ったら PROFILES.phone を直す）。0.26.0（画面の整理: ボタンは js/ui/icons.js の絵＋aria-label、長押しで名前。下のツールは回路図・PCB だけ。サンプル mini USB DAC を追加 = 1tokan/mini-usb-dac の docs/pocketeda-sim/*.json の写し。向こうを直したら上書きし tests/e2e-sample.mjs の期待値を直す）。0.25.0（ベタの優先度: 塗り直し・接続・DRC・KiCad 書き出し）。0.24.0（電圧ロス・電源ノイズの審査: js/sim/supply.js）。0.23.0（信号ごとに見る出力 `sim.review.pairs`・動かす信号 `sim.review.play`。使う例は 1tokan/mini-usb-dac の build/pocketeda_sim.mjs）。0.22.0（入力の場所を指定する審査: js/sim/review.js）。0.21.0（実行ログ: js/sim/benchlog.js）。0.20.0（回路を動かして試す: js/sim/live.js・bench.js・benchview.js。例を足すなら EXAMPLES に。残り: IC のモデル、描いた図を新しいプロジェクトにする、リレーの接点の連動）
-- 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）
-- 0.17.0（LTspice の機能を追加: .asc を開いて計算・JFET・線路・論理・OTA・Laplace・温度・.net・.wave・ばらつき・式の波形）。単体テスト 294 件・ngspice との照合が成功
+- 0.18.0〜0.19.0（「波形で設計」js/sim/lab.js・labview.js、「この回路を波形で評価」js/sim/own.js）。0.17.0（LTspice の機能: .asc・JFET・線路・ばらつきなど）
 - 動く: 回路図 → PCB → 自動配線 → ERC/DRC → Gerber/BOM/CPL、KiCad 書き出し、Claude での回路設計、3D、在庫確認、信号経路・基板どうしの接続の審査
 - 一部だけ（registry.js の status: partial）: `sim`（LTspice 互換のシミュレーション）、`kicadin`（KiCad 読み込み）。できないことは各 note に書いてある
 - サンプル USB DAC アンプ（60×34mm・4 層）: ERC・DRC・KiCad 7.0.11 の DRC とも誤り 0（0.16.0 の出荷時の記録）
@@ -19,8 +19,8 @@
 - KiCad から読んだ基板は、形を変えるまで KiCad の塗りで調べる（`kicadFillKey`）
 
 ## 次の一手（上から）
-1. KiCad 読み込みの残り: 長方形でない外形 → 反対面の SMD パッド → 禁止領域（js/io/kicad-pcb-read.js・js/pcb/zonefill.js。塗りの差は `node tests/tools/zone-fill-verify.mjs <塗り済み.kicad_pcb>` で測る。StickHub の GND がまだ合わない）
-   - 完了条件: tests/kicad-import.test.mjs に試験を足し、`node tests/tools/kicad-import-verify.mjs` で KiCad と照合、registry の note を直す
+1. KiCad 読み込みの残り: 斜め・特殊形状のパッド（今は長方形に近似。js/io/kicad-pcb-read.js、形は js/pcb/shapes.js の padShape・zonefill.js の padPoly・plot.js の padAperture）。外形・禁止領域をアプリで描く機能も無い
+   - 完了条件: tests/kicad-import.test.mjs に試験を足し、KiCad のベタの塗り・DRC と照合、registry の note を直す
 2. 大きな基板の DRC が遅い（KiCad デモ video で約 2 分半）: js/check/drc.js
 3. 基板どうしの審査の残り: 電圧レベル・電流とコネクタの定格・差動（js/check/interboard.js）
 4. シミュレータの残り（js/sim/。一覧は registry.js の `sim` の note の「未実装」）: 損失のある線路 O・U、SAMPLEHOLD・COUNTER などの A 素子、非線形の L（Flux・Chan）、IGBT。.asc を Pocket EDA の回路図にする変換は js/sim/asc.js を土台に。極零・感度は LTspice に無いので対象外
@@ -30,7 +30,6 @@
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm
-
 - 未修正の不具合（0.27.0 のログで判明、直すか返事待ち）: ① 動かしている途中で信号を切り替えると、抵抗の無いコンデンサの輪（C38・C39）に台形則の振動が残り、実在しない電流が出る ② 同じネットのピンが 2 本以上ある部品は端子電流が 0A と出て、電力も合わない ③「動かす信号」を選ぶだけで審査が古い扱いになる
 
 ## 環境の注意

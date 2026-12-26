@@ -8,7 +8,7 @@
 // - 実行前からある配線・ビアには手を付けない
 // 単位: mm（基板座標）。PCB には nm で書き込む。
 
-import { allPads, pointInPad, toMm, toNm, boardRect, copperLayers, padHole, addTrackPath, addVia, boardHoles, holeClearRadiusMm, fpToBoard } from './model.js';
+import { allPads, pointInPad, toMm, toNm, boardShape, copperLayers, padHole, addTrackPath, addVia, boardHoles, holeClearRadiusMm, boardKeepouts, fpToBoard } from './model.js';
 import { mergeCloseVias } from './viafix.js';
 import { DSU } from '../core/util.js';
 import { pointInRing } from '../core/geom2d.js';
@@ -66,7 +66,7 @@ export async function autoroute(pcb, rules, opt = {}) {
   const viaD = toMm(pcb.settings.viaDiameter), viaH = toMm(pcb.settings.viaDrill);
   const clr = rules.minClearanceMm + 0.01, padClr = Math.max(rules.minPadClearanceMm, rules.minClearanceMm) + 0.005;
   const margin = 0.005; // 格子の点の間を線が通るときに近づく分（0.002mm 未満）＋丸め
-  const br = boardRect(pcb);
+  const br = boardShape(pcb);
   const cu = copperLayers(pcb);
   const LAY = (opt.layers || ['F.Cu', 'B.Cu']).filter((l) => cu.includes(l));
   const K = LAY.length;
@@ -165,6 +165,15 @@ export async function autoroute(pcb, rules, opt = {}) {
     for (const L of LAY) capsule(base.t[L], c, c, keep + W / 2 + margin, BLOCK);
     capsule(base.v, c, c, Math.max(keep + viaD / 2, r + rules.minHoleToHoleMm + viaH / 2) + margin, BLOCK);
   }
+  // 禁止領域: 中と、縁から配線・ビアの半分まで（配線は層ごと、ビアは全層を貫くのでどれかの層にかかれば）
+  for (const k of boardKeepouts(pcb)) {
+    const area = (arr, r) => {
+      paint(arr, Math.min(...k.ring.map((p) => p.x)), Math.min(...k.ring.map((p) => p.y)), Math.max(...k.ring.map((p) => p.x)), Math.max(...k.ring.map((p) => p.y)), BLOCK, (x, y) => pointInRing({ x, y }, k.ring));
+      k.ring.forEach((a, i) => capsule(arr, a, k.ring[(i + 1) % k.ring.length], r, BLOCK));
+    };
+    if (k.tracks) for (const L of LAY) if (k.layers.includes(L)) area(base.t[L], W / 2 + margin);
+    if (k.vias) area(base.v, viaD / 2 + margin);
+  }
   const isInner = (l) => l !== 'F.Cu' && l !== 'B.Cu';
   const eT = LAY.map((l) => (isInner(l) ? rules.innerEdgeClearanceMm || rules.boardEdgeClearanceMm : rules.boardEdgeClearanceMm) + W / 2 + margin);
   const eV = Math.max(rules.boardEdgeClearanceMm, cu.length > 2 ? rules.innerEdgeClearanceMm || 0 : 0) + viaD / 2 + margin;
@@ -172,7 +181,9 @@ export async function autoroute(pcb, rules, opt = {}) {
     const x = X(i), y = Y(j), d = Math.min(x - br.x0, br.x1 - x, y - br.y0, br.y1 - y);
     LAY.forEach((l, k) => { if (d < eT[k]) base.t[l][j * nx + i] = BLOCK; });
     if (d < eV) base.v[j * nx + i] = BLOCK;
+    if (br.poly && !br.inside({ x, y })) { LAY.forEach((l) => { base.t[l][j * nx + i] = BLOCK; }); base.v[j * nx + i] = BLOCK; }
   }
+  if (br.poly) for (const [a, b] of br.edges) { LAY.forEach((l, k) => capsule(base.t[l], a, b, eT[k], BLOCK)); capsule(base.v, a, b, eV, BLOCK); }
 
   // ---- 通れるか ----
   const okCell = (o, id) => o === 0 || o === id;
@@ -261,6 +272,7 @@ export async function autoroute(pcb, rules, opt = {}) {
       const ring = z.polygon.map((q) => ({ x: toMm(q.x), y: toMm(q.y) }));
       // 優先度の高い別ネットのベタの範囲は、この面の銅が無い
       const over = pcb.zones.filter((o) => o.layer === z.layer && o.net !== z.net && (o.priority || 0) > (z.priority || 0)).map((o) => o.polygon.map((q) => ({ x: toMm(q.x), y: toMm(q.y) })));
+      for (const k of boardKeepouts(pcb)) if (k.pour && k.layers.includes(z.layer)) over.push(k.ring); // ベタの入らない所
       const m = planeMask.get(z.net) || new Uint16Array(N);
       planeZones.push(z);
       const pz = planeZones.length;

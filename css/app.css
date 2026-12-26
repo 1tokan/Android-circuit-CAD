@@ -369,6 +369,8 @@ button { font: inherit; color: inherit; }
 #pcb-content .drill.slot { fill: none; stroke: #0b0b0b; }
 #pcb-content .via { fill: #9aa3ad; }
 #pcb-content .via.sel { fill: var(--sel); }
+#pcb-content .keepout { fill: #ff5a5a; fill-opacity: .1; stroke: #ff5a5a; stroke-width: 0.12; stroke-dasharray: 0.5 0.3; }
+#pcb-content .keepout.sel { stroke: var(--sel); fill-opacity: .25; }
 #pcb-content .hole { fill: #0b0b0b; stroke: var(--edge); stroke-width: 0.1; }
 #pcb-content .hole.sel { stroke: var(--sel); }
 #pcb-content .silk { fill: none; stroke: var(--silk); stroke-width: 0.12; opacity: .8; }

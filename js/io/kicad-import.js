@@ -238,7 +238,7 @@ export function importKicadProject(files, { now = Date.now() } = {}) {
   const pcb = ensurePcb(project);
   if (pcbR) {
     const P = pcbR.pcb;
-    Object.assign(pcb, { outline: P.outline, tracks: P.tracks, vias: P.vias, zones: P.zones, texts: P.texts, holes: P.holes });
+    Object.assign(pcb, { outline: P.outline, tracks: P.tracks, vias: P.vias, zones: P.zones, texts: P.texts, holes: P.holes, keepouts: P.keepouts });
     pcb.settings = { ...pcb.settings, ...P.settings };
     const compByRef = new Map(project.schematic.sheets[0].components.map((c) => [c.ref, c]));
     pcb.footprints = P.footprints.filter((f) => newRef.has(f.key)).map((f) => {
@@ -260,7 +260,7 @@ export function importKicadProject(files, { now = Date.now() } = {}) {
     // KiCad が塗ったベタ（filled_polygon）は、形を変えるまでそのまま使う（接続・DRC が KiCad と同じになる）
     const kk = kicadFillKey(pcb);
     for (const z of pcb.zones) if (z.kicadFill) z.kicadKey = kk;
-    lines.push(`基板: ${(P.outline.w / 1e6).toFixed(1)} × ${(P.outline.h / 1e6).toFixed(1)} mm・${P.settings.layers} 層・部品 ${pcb.footprints.length}・配線 ${pcb.tracks.length}・ビア ${pcb.vias.length}・ベタ ${pcb.zones.length}・取付穴 ${pcb.holes.length}`);
+    lines.push(`基板: ${(P.outline.w / 1e6).toFixed(1)} × ${(P.outline.h / 1e6).toFixed(1)} mm・${P.settings.layers} 層・部品 ${pcb.footprints.length}・配線 ${pcb.tracks.length}・ビア ${pcb.vias.length}・ベタ ${pcb.zones.length}・取付穴 ${pcb.holes.length}${pcb.keepouts.length ? `・禁止領域 ${pcb.keepouts.length}` : ''}`);
   }
   lines.unshift(`部品 ${parts.length}・ネット ${nets.length}${schR ? `・回路図 ${schR.sheets} 枚` : ''}${fromSch ? `（回路図だけの接続 ${fromSch} ピン）` : ''}`);
   if (noBom.length) warnings.push(`KiCad で「BOM から外す」にした部品（Pocket EDA では実装する部品として扱います。実装しないなら部品の「実装しない（DNP）」を付けてください）: ${noBom.join(', ')}`);

@@ -122,6 +122,8 @@ export function normalizeFootprint(def) {
   if (!Array.isArray(def.pads) || !def.pads.length) throw new Error(`${def.id}: pads がありません`);
   const pads = def.pads.map((p, i) => {
     const n = { num: String(p.num ?? ''), x: Number(p.x), y: Number(p.y), w: Number(p.w), h: Number(p.h ?? p.w), shape: p.shape || 'roundrect', type: p.type || (p.drill ? 'tht' : 'smd') };
+    if (n.type === 'smd' && p.opp) n.opp = true; // 部品と反対の面
+    if (n.shape === 'roundrect' && p.rr > 0 && p.rr <= 0.5) n.rr = Number(p.rr); // 角丸の割合（無ければ 0.25）
     if (!n.num) throw new Error(`${def.id}: ${i + 1}番目のパッドに番号がありません`);
     for (const k of ['x', 'y', 'w', 'h']) if (!Number.isFinite(n[k])) throw new Error(`${def.id}: パッド${n.num} の ${k} が数値ではありません`);
     if (n.w <= 0 || n.h <= 0) throw new Error(`${def.id}: パッド${n.num} の寸法が0以下です`);

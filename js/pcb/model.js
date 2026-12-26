@@ -4,7 +4,7 @@
 // 層数は pcb.settings.layers（2・4・6）。ビアとスルーホールは全層を貫通する（ブラインド・ベリードビアは扱わない）
 
 import { newId } from '../core/project.js';
-import { pointSegDist as distToSeg, pointInRing as pointInPolygon } from '../core/geom2d.js';
+import { pointSegDist as distToSeg, segSegDist, pointInRing as pointInPolygon } from '../core/geom2d.js';
 
 export const NM = 1e6;
 export const toNm = (mm) => Math.round(Number(mm) * NM);
@@ -38,6 +38,7 @@ export function ensurePcb(project) {
     zones: Array.isArray(p.zones) ? p.zones : [],
     texts: Array.isArray(p.texts) ? p.texts : [],
     holes: Array.isArray(p.holes) ? p.holes : [],
+    ...(Array.isArray(p.keepouts) ? { keepouts: p.keepouts } : {}),
     settings: {
       trackWidth: toNm(0.25),
       viaDiameter: toNm(0.6),
@@ -94,7 +95,7 @@ export function holeSvg(h, cls) {
 
 export function padLayers(inst, pad, cu = ['F.Cu', 'B.Cu']) {
   if (pad.type === 'tht') return cu;
-  return [inst.side === 'bottom' ? 'B.Cu' : 'F.Cu'];
+  return [(inst.side === 'bottom') !== !!pad.opp ? 'B.Cu' : 'F.Cu']; // opp: 部品と反対の面のパッド（カードエッジなど）
 }
 
 /** 点(mm, 基板座標)がパッドの銅箔内か */
@@ -129,6 +130,46 @@ export function boardRect(pcb) {
   const o = pcb.outline;
   return { x0: toMm(o.x), y0: toMm(o.y), x1: toMm(o.x + o.w), y1: toMm(o.y + o.h) };
 }
+/**
+ * 基板の形（mm）。外形は長方形 { type:'rect', x, y, w, h }、または多角形 { type:'poly', x, y, w, h（外接する長方形）, points, cutouts }（nm）。
+ * rings = [外周, 切り抜き…]（閉じる点は付けない）。円弧は読み込み時に折れ線にしてある
+ */
+export function boardShape(pcb) {
+  const o = pcb.outline, br = boardRect(pcb);
+  const poly = o.type === 'poly' && o.points?.length >= 3;
+  const rings = poly ? [o.points, ...(o.cutouts || [])].map((r) => r.map((p) => ({ x: toMm(p.x), y: toMm(p.y) })))
+    : [[{ x: br.x0, y: br.y0 }, { x: br.x1, y: br.y0 }, { x: br.x1, y: br.y1 }, { x: br.x0, y: br.y1 }]];
+  const edges = rings.flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]]));
+  const inRect = (p) => p.x >= br.x0 && p.x <= br.x1 && p.y >= br.y0 && p.y <= br.y1;
+  const inside = poly ? (p) => inRect(p) && pointInPolygon(p, rings[0]) && !rings.slice(1).some((r) => pointInPolygon(p, r)) : inRect;
+  const edgeDist = (p) => edges.reduce((d, [a, b]) => Math.min(d, distToSeg(p, a, b)), Infinity);
+  // 四角 b の全部が、縁から margin 以上内側にあるか
+  const contains = (b, margin = 0, tol = 1e-9) => {
+    if (b.x0 < br.x0 + margin - tol || b.y0 < br.y0 + margin - tol || b.x1 > br.x1 - margin + tol || b.y1 > br.y1 - margin + tol) return false;
+    if (!poly) return true;
+    if (!inside({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 })) return false;
+    const c = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+    const m = Math.max(margin - tol, 0);
+    return edges.every(([p, q]) => {
+      if (Math.max(p.x, q.x) < b.x0 - m || Math.min(p.x, q.x) > b.x1 + m || Math.max(p.y, q.y) < b.y0 - m || Math.min(p.y, q.y) > b.y1 + m) return true;
+      if (p.x > b.x0 + tol && p.x < b.x1 - tol && p.y > b.y0 + tol && p.y < b.y1 - tol) return false; // 縁が四角の中にある
+      const d = Math.min(...c.map((k, i) => segSegDist(p, q, k, c[(i + 1) % 4])));
+      return m > 0 ? d >= m : d > 0 || !crossesBox(p, q, b, tol);
+    });
+  };
+  return { ...br, poly, rings, edges, inside, edgeDist, contains };
+}
+/** 線分 p-q が四角 b の内部（縁に触れるだけは除く）を通るか */
+function crossesBox(p, q, b, tol) {
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  for (const [d, s, lo, hi] of [[dx, p.x, b.x0 + tol, b.x1 - tol], [dy, p.y, b.y0 + tol, b.y1 - tol]]) {
+    if (Math.abs(d) < 1e-12) { if (s <= lo || s >= hi) return false; continue; }
+    const u = (lo - s) / d, v = (hi - s) / d;
+    t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+  }
+  return t1 - t0 > 1e-9;
+}
 export function boardSizeText(pcb) {
   const o = pcb.outline;
   return `${toMm(o.w).toFixed(1)} × ${toMm(o.h).toFixed(1)} mm`;
@@ -159,10 +200,10 @@ export function importNetlist(pcb, nl, resolveFp) {
     const def = resolveFp(c);
     if (!def) { report.noFootprint.push(c.ref); continue; }
     // 部品に写す形: パッド・本体・外形枠・位置決めの穴（npth）・極性（シルクの 1 番の印）
-    const snap = JSON.parse(JSON.stringify({ id: def.id, name: def.name, package: def.package || '', pads: def.pads, body: def.body, courtyard: def.courtyard, ...(def.npth?.length ? { npth: def.npth } : {}), ...(def.polarity ? { polarity: true } : {}), generated: !!def.generated, verified: !!def.verified }));
+    const snap = JSON.parse(JSON.stringify({ id: def.id, name: def.name, package: def.package || '', pads: def.pads, body: def.body, courtyard: def.courtyard, ...(def.npth?.length ? { npth: def.npth } : {}), ...(def.keepouts?.length ? { keepouts: def.keepouts } : {}), ...(def.polarity ? { polarity: true } : {}), generated: !!def.generated, verified: !!def.verified }));
     let inst = (c.compId && byComp.get(c.compId)) || byRef.get(c.ref);
     if (inst) {
-      const shape = (d) => JSON.stringify([d.id, d.pads, d.body, d.npth || null]);
+      const shape = (d) => JSON.stringify([d.id, d.pads, d.body, d.npth || null, ...(d.keepouts ? [d.keepouts] : [])]);
       if (shape(inst.fpDef) !== shape(snap)) { inst.fpDef = snap; report.fpChanged.push(c.ref); } else if (!!inst.fpDef.polarity !== !!snap.polarity) inst.fpDef = snap;
       inst.ref = c.ref; inst.value = c.value; inst.compId = c.compId || inst.compId;
       inst.padNets = padNetsOf.get(c.ref) || {};
@@ -265,6 +306,19 @@ export function boardHoles(pcb) {
 }
 
 /**
+ * 禁止領域（KiCad のルールエリア）→ [{ id, ref, layers, ring（mm）, tracks, vias, pads, pour, parts }]。true = 置いてはいけない
+ * 基板のもの（pcb.keepouts、nm）と、部品のもの（fpDef.keepouts、部品内 mm・層は表に置いたとき。部品と一緒に動く）
+ */
+export function boardKeepouts(pcb) {
+  const out = (pcb.keepouts || []).map((k) => ({ ...k, ring: k.polygon.map((p) => ({ x: toMm(p.x), y: toMm(p.y) })) }));
+  for (const f of pcb.footprints) (f.fpDef?.keepouts || []).forEach((k, i) => out.push({
+    ...k, id: `f:${f.id}:${i}`, ref: f.ref, ring: k.polygon.map((p) => fpToBoard(f, p.x, p.y)),
+    layers: f.side === 'bottom' ? k.layers.map((l) => mirrorLayer(l, pcb)) : k.layers,
+  }));
+  return out;
+}
+
+/**
  * 取付穴（非メッキ）を置く
  * @param keepoutMm ネジの頭・スペーサーが当たる範囲の直径（0 = なし）。この円の中には別の銅（配線・ビア・ベタ・パッド）を置かない
  */
@@ -295,17 +349,19 @@ export function holeClearRadiusMm(h, npthToCopperMm = 0) {
 export function addCornerHoles(pcb, opt = {}) {
   const sp = SCREW_HOLES[opt.screw || 'M3'] || SCREW_HOLES.M3;
   const inset = opt.insetMm ?? sp.keepoutMm / 2 + 0.5;
-  const b = boardRect(pcb);
+  const b = boardShape(pcb), k = sp.keepoutMm / 2;
   const out = [];
   for (const [x, y] of [[b.x0 + inset, b.y0 + inset], [b.x1 - inset, b.y0 + inset], [b.x1 - inset, b.y1 - inset], [b.x0 + inset, b.y1 - inset]]) {
     if (pcb.holes.some((h) => Math.hypot(toMm(h.x) - x, toMm(h.y) - y) < 0.01)) continue;
+    if (b.poly && !b.contains({ x0: x - k, y0: y - k, x1: x + k, y1: y + k })) continue; // 長方形でない基板で、角が無い所には置かない
     out.push(addHole(pcb, x, y, sp.drillMm, sp.keepoutMm));
   }
   return out;
 }
 
 export function setOutlineRect(pcb, wMm, hMm) {
-  pcb.outline = { ...pcb.outline, type: 'rect', w: toNm(wMm), h: toNm(hMm) };
+  const { points, cutouts, ...o } = pcb.outline; // 長方形にするので、多角形の点は捨てる
+  pcb.outline = { ...o, type: 'rect', w: toNm(wMm), h: toNm(hMm) };
 }
 
 // ---------------- 選択・ヒットテスト ----------------
@@ -320,8 +376,8 @@ export function fpBox(inst) {
 }
 
 /**
- * 点 p(mm) の要素キー。優先: ビア > 配線(作業層) > 文字 > 穴 > フットプリント > 配線(他層) > ベタ
- * キー: 'f:'フットプリント 't:'配線 'v:'ビア 'z:'ベタ 'x:'文字 'h:'穴
+ * 点 p(mm) の要素キー。優先: ビア > 配線(作業層) > 文字 > 穴 > フットプリント > 配線(他層) > 禁止領域 > ベタ
+ * キー: 'f:'フットプリント 't:'配線 'v:'ビア 'z:'ベタ 'x:'文字 'h:'穴 'k:'禁止領域
  */
 export function hitTest(pcb, p, tol, activeLayer = 'F.Cu') {
   for (const v of pcb.vias) if (Math.hypot(p.x - toMm(v.x), p.y - toMm(v.y)) <= toMm(v.diameter) / 2 + tol) return `v:${v.id}`;
@@ -358,6 +414,7 @@ export function hitTest(pcb, p, tol, activeLayer = 'F.Cu') {
   if (best) return best;
   const tOther = trackHit(() => true);
   if (tOther) return tOther;
+  for (const k of pcb.keepouts || []) if (pointInPolygon(p, k.polygon.map(mmPt))) return `k:${k.id}`;
   for (const z of pcb.zones) if (pointInPolygon(p, z.polygon.map(mmPt))) return `z:${z.id}`;
   return null;
 }
@@ -376,7 +433,7 @@ export function itemsInRect(pcb, a, b) {
   return out;
 }
 
-const LIST = { f: 'footprints', t: 'tracks', v: 'vias', z: 'zones', x: 'texts', h: 'holes' };
+const LIST = { f: 'footprints', t: 'tracks', v: 'vias', z: 'zones', x: 'texts', h: 'holes', k: 'keepouts' };
 export function findItem(pcb, key) {
   const [k, id] = [key[0], key.slice(2)];
   return pcb[LIST[k]]?.find((o) => o.id === id) || null;
@@ -391,7 +448,7 @@ export function moveSelection(pcb, sel, dxMm, dyMm) {
     const o = findItem(pcb, key);
     if (!o || o.locked) continue;
     if (key[0] === 't') { o.a = { x: o.a.x + dx, y: o.a.y + dy }; o.b = { x: o.b.x + dx, y: o.b.y + dy }; }
-    else if (key[0] === 'z') o.polygon = o.polygon.map((q) => ({ x: q.x + dx, y: q.y + dy }));
+    else if (key[0] === 'z' || key[0] === 'k') o.polygon = o.polygon.map((q) => ({ x: q.x + dx, y: q.y + dy }));
     else { o.x += dx; o.y += dy; }
     moved = true;
   }
@@ -425,6 +482,7 @@ export function flipSelection(pcb, sel) {
     if (!o || o.locked) continue;
     if (key[0] === 'f') { o.side = o.side === 'bottom' ? 'top' : 'bottom'; changed = true; }
     if (key[0] === 'x') { o.layer = o.layer === 'B.SilkS' ? 'F.SilkS' : 'B.SilkS'; changed = true; }
+    if (key[0] === 'k') { o.layers = o.layers.map((l) => mirrorLayer(l, pcb)); changed = true; }
     if (key[0] === 't' || key[0] === 'z') { o.layer = mirrorLayer(o.layer, pcb); changed = true; }
   }
   return changed;
@@ -449,9 +507,9 @@ export function deleteSelection(pcb, sel) {
  * @returns {{ moved: string[], notFit: string[] }}
  */
 export function arrangeInBoard(pcb, { refs = null, gapMm = 1.0, edgeMm = 1.0 } = {}) {
-  const br = boardRect(pcb);
+  const br = boardShape(pcb);
   const grid = toMm(pcb.settings?.grid || toNm(0.25));
-  const inside = (b) => b.x0 >= br.x0 && b.x1 <= br.x1 && b.y0 >= br.y0 && b.y1 <= br.y1;
+  const inside = (b) => br.contains(b, 0, 0);
   // 外形枠の上に部品番号のシルク（高さ1mm＋隙間）が載るので、その分も場所を取る
   const REF_H = 1.5;
   const boxOf = (f) => { const b = fpBox(f); return f.hideRef ? b : { ...b, y0: b.y0 - REF_H }; };
@@ -472,8 +530,7 @@ export function arrangeInBoard(pcb, { refs = null, gapMm = 1.0, edgeMm = 1.0 } =
       for (let x = br.x0 + edgeMm; x + w <= br.x1 - edgeMm + 1e-9; x += grid * 2) {
         const px = snapMm(x + cx, grid), py = snapMm(y + cy, grid);
         const b = { x0: px - cx, y0: py - cy, x1: px - cx + w, y1: py - cy + h };
-        if (b.x0 < br.x0 + edgeMm - 1e-9 || b.y0 < br.y0 + edgeMm - 1e-9 || b.x1 > br.x1 - edgeMm + 1e-9 || b.y1 > br.y1 - edgeMm + 1e-9) continue;
-        if (hits(b)) continue;
+        if (hits(b) || !br.contains(b, edgeMm)) continue;
         f.x = toNm(px); f.y = toNm(py);
         placed.push(b); moved.push(f.ref); done = true;
         break;

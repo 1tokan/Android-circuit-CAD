@@ -9,7 +9,7 @@
 //   補正 = パッケージの基準向きの違い（下の表）＋ 部品ごとの手動補正（cplRotOffset）
 // 内蔵フットプリントは KiCad 標準と同じ向き（1番ピン左上など）で作ってあるので、KiCad 用の補正表がそのまま使える。
 
-import { toMm, copperLayers } from '../pcb/model.js';
+import { toMm, copperLayers, boardShape } from '../pcb/model.js';
 import { cmpRef } from '../schematic/connectivity.js';
 import { unitPrice } from '../library/parts.js';
 
@@ -156,10 +156,10 @@ export function buildAssembly(project, pcb, { boards = 5 } = {}) {
 
   // ---- CPL ----
   const cpl = [];
-  const br = { x0: toMm(pcb.outline.x), y0: toMm(pcb.outline.y), x1: toMm(pcb.outline.x + pcb.outline.w), y1: toMm(pcb.outline.y + pcb.outline.h) };
+  const br = boardShape(pcb);
   for (const f of mounted) {
     const x = toMm(f.x), y = toMm(f.y);
-    if (x < br.x0 || x > br.x1 || y < br.y0 || y > br.y1) err(`${f.ref} の中心が基板の外です（未配置）`, [f.ref]);
+    if (!br.inside({ x, y })) err(`${f.ref} の中心が基板の外です（未配置）`, [f.ref]);
     const bottom = f.side === 'bottom';
     const theta = -(f.rot || 0); // KiCad と同じ「反時計回りが正」
     const base = bottom ? 180 - theta : theta;

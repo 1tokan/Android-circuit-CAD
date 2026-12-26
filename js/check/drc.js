@@ -4,7 +4,7 @@
 //
 // 既定値は JLCPCB の製造能力（2026-12-02 確認。rules.js）。プロジェクトの board.rules で上書きできる。
 
-import { allPads, toMm, boardRect, fpBox, pointInPad, distToSeg, copperLayers, padHole, fpToBoard, boardHoles, holeClearRadiusMm } from '../pcb/model.js';
+import { allPads, toMm, boardShape, fpBox, pointInPad, distToSeg, copperLayers, padHole, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from '../pcb/model.js';
 import { computePcbConnectivity } from '../pcb/connectivity.js';
 import { padShape, trackShape, circleShape, boardSilkSegments, silkTexts, pin1Mark, PIN1_MARK_R } from '../pcb/shapes.js';
 import { SILK_LINE_MM, unsupportedChars } from '../pcb/text.js';
@@ -28,6 +28,7 @@ export const DRC_RULES = [
   { id: 'hole_to_hole', label: '穴どうしの間隔（ビアどうし・パッドや取付穴の穴）' },
   { id: 'npth_clearance', label: '取付穴（非メッキ）と銅の間隔' },
   { id: 'hole_keepout', label: '取付穴のネジの頭の範囲（keepout）にかかる銅・部品' },
+  { id: 'keepout_area', label: '禁止領域（KiCad のルールエリア）にかかる配線・ビア・パッド・部品' },
   { id: 'unrouted', label: '未配線の接続（ラッツネスト）' },
   { id: 'dangling_track', label: '端が何にも接続されていない配線' },
   { id: 'track_net', label: '配線のネットと、つながっているパッドのネットの食い違い' },
@@ -72,9 +73,7 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
     if (issues.length >= limit) { dropped++; return; }
     issues.push({ level, rule, message, refs, at });
   };
-  const br = boardRect(pcb);
-  const edges = [[{ x: br.x0, y: br.y0 }, { x: br.x1, y: br.y0 }], [{ x: br.x1, y: br.y0 }, { x: br.x1, y: br.y1 }], [{ x: br.x1, y: br.y1 }, { x: br.x0, y: br.y1 }], [{ x: br.x0, y: br.y1 }, { x: br.x0, y: br.y0 }]];
-  const inside = (p) => p.x >= br.x0 && p.x <= br.x1 && p.y >= br.y0 && p.y <= br.y1;
+  const br = boardShape(pcb), { edges, inside } = br;
 
   const conn = computePcbConnectivity(pcb, { rules: R });
   const pads = allPads(pcb);
@@ -214,6 +213,26 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
     if (!inside(c)) add('error', 'edge_clearance', '取付穴が基板の外にあります', [], c);
   }
 
+  // ---- 禁止領域 ----
+  // 部品の中の禁止領域は、その部品のパッドにも当てはまる（KiCad と同じ）
+  const KO = { track: 'tracks', via: 'vias', pad: 'pads' };
+  for (const k of boardKeepouts(pcb)) {
+    const xs = k.ring.map((p) => p.x), ys = k.ring.map((p) => p.y), box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    const sides = k.ring.map((p, i) => [p, k.ring[(i + 1) % k.ring.length]]);
+    const where = k.ref ? `${k.ref} の禁止領域` : '禁止領域';
+    for (const it of items) {
+      if (!k[KO[it.kind]] || !it.layers.some((l) => k.layers.includes(l)) || !boxesNear(it.box, box, 0)) continue;
+      if (!pointInRing(shapeCenter(it.shape), k.ring) && !sides.some(([a, b]) => shapeSegDist(it.shape, a, b) <= 1e-6)) continue;
+      add('error', 'keepout_area', `${it.label}（${netName(it.net)}）が${where}にかかっています`, it.ref ? [it.ref] : [], shapeCenter(it.shape));
+    }
+    if (k.parts) for (const f of pcb.footprints) {
+      if (f.ref === k.ref || !k.layers.includes(f.side === 'bottom' ? 'B.Cu' : 'F.Cu')) continue;
+      const b = fpBox(f), c = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+      const hit = boxesNear(b, box, 0) && (pointInRing(c[0], k.ring) || (k.ring[0].x > b.x0 && k.ring[0].x < b.x1 && k.ring[0].y > b.y0 && k.ring[0].y < b.y1) || sides.some(([p, q]) => c.some((u, i) => segSegDist(p, q, u, c[(i + 1) % 4]) <= 1e-6)));
+      if (hit) add('error', 'keepout_area', `${f.ref} が${where}（部品を置かない）にかかっています`, [f.ref], { x: toMm(f.x), y: toMm(f.y) });
+    }
+  }
+
   // ---- 未配線 ----
   const byNet = new Map();
   for (const l of conn.ratsnest) { if (!byNet.has(l.net)) byNet.set(l.net, []); byNet.get(l.net).push(l); }
@@ -242,11 +261,11 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
   for (const { f, b } of boxes) {
     const at = { x: toMm(f.x), y: toMm(f.y) };
     const fully = b.x1 < br.x0 || b.x0 > br.x1 || b.y1 < br.y0 || b.y0 > br.y1;
-    const contained = b.x0 >= br.x0 - 1e-6 && b.x1 <= br.x1 + 1e-6 && b.y0 >= br.y0 - 1e-6 && b.y1 <= br.y1 + 1e-6;
+    const contained = br.contains(b, 0, 1e-6);
     if (fully) add('error', 'outside_board', `${f.ref} が基板の外に置かれています（未配置）`, [f.ref], at);
     else if (!contained) {
       // 基板の端に差し込み口を出すコネクタ（パッドはすべて基板の中）はふつうの置き方なので「お知らせ」
-      const padsIn = allPads(pcb).filter((p) => p.inst === f).every((p) => p.x >= br.x0 && p.x <= br.x1 && p.y >= br.y0 && p.y <= br.y1);
+      const padsIn = allPads(pcb).filter((p) => p.inst === f).every((p) => inside(p));
       const edgeConnector = /^(J|P|CN|USB)\d/i.test(f.ref) && padsIn;
       if (edgeConnector) add('info', 'outside_board', `${f.ref} は基板の端からはみ出すコネクタです（パッドは基板の中）。差し込み口の向きを確認してください`, [f.ref], at);
       else add('warning', 'outside_board', `${f.ref} の外形枠が基板の端からはみ出しています`, [f.ref], at);

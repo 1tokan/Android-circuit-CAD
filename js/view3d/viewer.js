@@ -71,7 +71,9 @@ function lighten(hex, k) {
 function boardShape(plot) {
   const b = plot.board;
   const s = new THREE.Shape();
-  s.moveTo(b.x0, b.y0); s.lineTo(b.x1, b.y0); s.lineTo(b.x1, b.y1); s.lineTo(b.x0, b.y1); s.closePath();
+  const trace = (path, ring) => { ring.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y))); path.closePath(); return path; };
+  trace(s, b.rings[0]);
+  for (const ring of b.rings.slice(1)) s.holes.push(trace(new THREE.Path(), ring)); // 切り抜き
   for (const h of [...plot.drills.pth, ...plot.drills.npth]) {
     const p = new THREE.Path();
     if (h.slot) {

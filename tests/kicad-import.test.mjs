@@ -10,7 +10,8 @@ import { readKicadSchematic, symToSheet } from '../js/io/kicad-sch-read.js';
 import { parseSexpr } from '../js/io/sexpr-read.js';
 import { arcPoints } from '../js/io/kicad-pcb-read.js';
 import { runErc } from '../js/check/erc.js';
-import { runDrc } from '../js/check/drc.js';
+import { runDrc, drcRules } from '../js/check/drc.js';
+import { routeRules } from '../js/check/rules.js';
 import { unzip } from '../js/io/unzip.js';
 import { makeZip } from '../js/output/zip.js';
 
@@ -220,3 +221,93 @@ test('ベタの優先度: 塗り直しが KiCad の塗りと同じになり、�
   assert.equal(fillAllZones(p.pcb).size, 5);
 });
 function priorities(t) { return [...t.matchAll(/\(priority (\d+)\)/g)].map((m) => +m[1]).sort(); }
+
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a}（期待 ${b}）`);
+const fixture = (name) => fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const pcbText = (project) => { const c = kicadFiles(project).find((f) => f.name.endsWith('.kicad_pcb')).content; return typeof c === 'string' ? c : new TextDecoder().decode(c); };
+
+test('長方形でない外形・切り抜き: 形、ベタ、DRC、自動配線、Gerber、KiCad への書き戻し', async () => {
+  const { boardShape, addVia } = await import('../js/pcb/model.js');
+  const { compareFills } = await import('./tools/zone-fill-verify.mjs');
+  const { buildPlot } = await import('../js/output/plot.js');
+  const { autoroute } = await import('../js/pcb/autoroute.js');
+  const text = fixture('outline-cutout.kicad_pcb'); // L 字（角丸 R5）＋ φ6 と 6×5mm の切り抜き。KiCad 7.0.11 が縁 0.5mm で塗ったベタ
+  const area = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2);
+  const { project, report } = importKicadProject([{ name: 'l.kicad_pcb', text }], { now: 0 });
+  assert.equal(project.pcb.outline.type, 'poly');
+  assert.deepEqual(report.approx, []);
+  const areas = (pcb) => boardShape(pcb).rings.map(area);
+  const check = (pcb) => { const a = areas(pcb); near(a[0], 900 - 25 * (1 - Math.PI / 4), 0.05, '外周'); near(a[1], 30, 0.001, '四角'); near(a[2], 9 * Math.PI, 0.1, '丸'); assert.equal(a.length, 3); };
+  check(project.pcb);
+  const [z] = compareFills(text);
+  assert.ok(z.extra < 0.1 && z.missing < 0.8, `ベタの差: 余分 ${z.extra}・不足 ${z.missing}`);
+  // 書き戻して読み直しても同じ形
+  check(importKicadProject([{ name: 'l.kicad_pcb', text: pcbText(project) }], { now: 0 }).project.pcb);
+  // Gerber の外形は、輪ごとに閉じている
+  const edge = buildPlot(project, project.pcb).layers['Edge.Cuts'];
+  const deg = new Map();
+  for (const e of edge) for (const p of [e.a, e.b]) { const k = `${p.x},${p.y}`; deg.set(k, (deg.get(k) || 0) + 1); }
+  assert.ok([...deg.values()].every((n) => n === 2));
+  // DRC: 切り抜きの中・L 字の欠けた所のビアは基板の外
+  const p = structuredClone(project.pcb);
+  addVia(p, 30, 7, 'GND'); addVia(p, 30, 25, 'GND'); addVia(p, 7, 10, 'GND');
+  assert.equal(runDrc(project, p).issues.filter((i) => i.rule === 'edge_clearance' && /外にあります/.test(i.message)).length, 2);
+  // 自動配線は欠けた所・切り抜きを通らない
+  const pad = { num: '1', x: 0, y: 0, w: 1, h: 1, shape: 'rect', type: 'smd' };
+  const at = (id, x, y) => ({ id, ref: id, value: '', x: x * 1e6, y: y * 1e6, rot: 0, side: 'top', padNets: { 1: 'SIG' }, fpDef: { id: 'P', name: 'P', pads: [pad], body: { w: 1, h: 1 }, courtyard: { x0: -0.7, y0: -0.7, x1: 0.7, y1: 0.7 } } });
+  const b = { ...structuredClone(project.pcb), zones: [], vias: [], tracks: [], footprints: [at('A', 38, 7), at('B', 3, 28)] };
+  await autoroute(b, routeRules(drcRules(project), b.settings.layers));
+  const iss = runDrc(project, b).issues.filter((i) => /edge_clearance|unrouted|clearance|short/.test(i.rule));
+  assert.ok(b.tracks.length > 0);
+  assert.deepEqual(iss, []);
+});
+
+test('外形が閉じていない・2 つあるときは外接する長方形にして、わけを出す', async () => {
+  const { outlineRings } = await import('../js/io/kicad-pcb-read.js');
+  const sq = (x) => ({ closed: true, pts: [{ x, y: 0 }, { x: x + 5, y: 0 }, { x: x + 5, y: 5 }, { x, y: 5 }] });
+  assert.match(outlineRings([{ pts: [{ x: 0, y: 0 }, { x: 5, y: 0 }] }, { pts: [{ x: 5, y: 0 }, { x: 5, y: 5 }] }]).problem, /閉じていません/);
+  assert.match(outlineRings([sq(0), sq(10)]).problem, /2 つ以上/);
+  const { project, report } = importKicadProject([{ name: 'a.kicad_pcb', text: FIXTURE.replace(/\(gr_rect.*\n/, '(gr_line (start 100 100) (end 130 100) (layer "Edge.Cuts"))\n(gr_line (start 130 100) (end 130 120) (layer "Edge.Cuts"))\n') }], { now: 0 });
+  assert.equal(project.pcb.outline.type, 'rect');
+  assert.ok(report.approx.some((a) => /閉じていません/.test(a)));
+});
+
+test('禁止領域・反対面のパッド: KiCad 7.0.11 の DRC と同じ 7 件、書き戻しても同じ', async () => {
+  const { allPads, boardKeepouts, flipSelection } = await import('../js/pcb/model.js');
+  const { fillAllZones, pointInPolyWithHoles } = await import('../js/pcb/zonefill.js');
+  const { autoroute } = await import('../js/pcb/autoroute.js');
+  const { project } = importKicadProject([{ name: 'k.kicad_pcb', text: fixture('keepout.kicad_pcb') }], { now: 0 });
+  // KiCad の DRC（items_not_allowed）: ビア 1・配線 2・J4 のパッド 1 と 3・J4・J5 のパッド 1（自分の部品の禁止領域）
+  const hits = (p) => runDrc(p, p.pcb).issues.filter((i) => i.rule === 'keepout_area').map((i) => i.message).sort();
+  const h = hits(project);
+  assert.equal(h.length, 7, h.join('\n'));
+  assert.equal(h.filter((m) => /^J4-[13]（/.test(m)).length, 2);
+  // 反対面のパッド: J1 は 3・4 が裏、裏返した J3 は 3・4 が表
+  const lay = (p, ref) => Object.fromEntries(allPads(p.pcb).filter((q) => q.ref === ref).map((q) => [q.pad.num, q.layers[0]]));
+  assert.deepEqual(lay(project, 'J1'), { 1: 'F.Cu', 2: 'F.Cu', 3: 'B.Cu', 4: 'B.Cu' });
+  assert.deepEqual(lay(project, 'J3'), { 1: 'B.Cu', 2: 'B.Cu', 3: 'F.Cu', 4: 'F.Cu' });
+  // 部品の禁止領域は部品と一緒に裏へ
+  const j3 = boardKeepouts(project.pcb).find((k) => k.ref === 'J3');
+  assert.deepEqual(j3.layers, ['B.Cu']);
+  // ベタは入らない（KiCad の塗りを使わず塗り直しても）
+  for (const z of project.pcb.zones) delete z.kicadFill;
+  const F = fillAllZones(project.pcb);
+  for (const [z, x, y] of [['F.Cu', 14, 8], ['B.Cu', 14, 8]]) { const id = project.pcb.zones.find((q) => q.layer === z).id; assert.ok(!F.get(id).polygons.some((q) => pointInPolyWithHoles({ x, y }, q)), z); }
+  // 書き戻し
+  const back = importKicadProject([{ name: 'k.kicad_pcb', text: pcbText(project) }], { now: 0 }).project;
+  assert.deepEqual(hits(back), h);
+  for (const ref of ['J1', 'J2', 'J3']) assert.deepEqual(lay(back, ref), lay(project, ref));
+  const rings = (p) => boardKeepouts(p.pcb).map((k) => k.ring.map((q) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`).join(' ')).sort();
+  assert.deepEqual(rings(back), rings(project));
+  // 自動配線は禁止領域を通らない
+  const pad = { num: '1', x: 0, y: 0, w: 1, h: 1, shape: 'rect', type: 'smd' };
+  const at = (id, x, y) => ({ id, ref: id, value: '', x: x * 1e6, y: y * 1e6, rot: 0, side: 'top', padNets: { 1: 'SIG' }, fpDef: { id: 'P', name: 'P', pads: [pad], body: { w: 1, h: 1 }, courtyard: { x0: -0.7, y0: -0.7, x1: 0.7, y1: 0.7 } } });
+  const b = { ...structuredClone(project.pcb), zones: [], vias: [], tracks: [], footprints: [at('A', 6, 8), at('B', 23, 8)] };
+  await autoroute(b, routeRules(drcRules(project), b.settings.layers));
+  assert.ok(b.tracks.length > 0);
+  assert.deepEqual(runDrc(project, b).issues.filter((i) => /keepout_area|unrouted/.test(i.rule)), []);
+  // 選んで裏へ・消せる
+  const k = project.pcb.keepouts.find((q) => q.layers.length === 1);
+  flipSelection(project.pcb, new Set([`k:${k.id}`]));
+  assert.deepEqual(k.layers, ['B.Cu']);
+});

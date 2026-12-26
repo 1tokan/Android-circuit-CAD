@@ -74,7 +74,7 @@ export function partPrims(fpDef, value = '', t = 1.6) {
     if (s.band) box(b.w * 0.12, b.h, 0.02, col('#cfcfcf'), cx + b.w * 0.3, cy, s.h);
     // 本体の外に出ているパッドにはリード（SMD）
     for (const p of fpDef.pads) {
-      if (p.type === 'tht') continue;
+      if (p.type === 'tht' || p.opp) continue;
       const outside = Math.abs(p.x - cx) > b.w / 2 - 0.05 || Math.abs(p.y - cy) > b.h / 2 - 0.05;
       if (outside) box(Math.min(p.w, p.h) < 0.8 ? p.w * 0.6 : p.w * 0.5, Math.min(p.w, p.h) < 0.8 ? p.h * 0.6 : p.h * 0.5, 0.2, METAL, p.x, p.y, 0);
     }

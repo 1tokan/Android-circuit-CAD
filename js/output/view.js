@@ -86,7 +86,7 @@ export function createOutputView(ctx) {
     const pad = 1.5;
     const vb = `${b.x0 - pad} ${b.y0 - pad} ${b.w + 2 * pad} ${b.h + 2 * pad}`;
     const g = [];
-    g.push(`<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#0d3b22"/>`);
+    g.push(`<path d="${b.rings.map((ring) => 'M' + ring.map((p) => `${p.x} ${p.y}`).join('L') + 'Z').join('')}" fill="#0d3b22" fill-rule="evenodd"/>`);
     for (const id of ORDER) {
       if (!st.show.has(id) || (!plot.layers[id] && id !== 'drill')) continue;
       if (id === 'drill') {

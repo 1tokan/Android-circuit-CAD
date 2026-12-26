@@ -12,7 +12,7 @@
 //  { t:'region', rings:[[x,y]...], dark, fn }    … ベタ（外周は dark、穴は clear で抜く）
 // fn: X2 の .AperFunction（Conductor / SMDPad,CuDef / ComponentPad / ViaPad / Profile / NonConductor など）
 
-import { allPads, toMm, boardRect, fpToBoard, copperLayers, layerName, padHole, boardHoles } from '../pcb/model.js';
+import { allPads, toMm, boardShape, fpToBoard, copperLayers, layerName, padHole, boardHoles } from '../pcb/model.js';
 import { boardSilkSegments, pin1Mark, silkTexts, cornerRadius } from '../pcb/shapes.js';
 import { SILK_LINE_MM } from '../pcb/text.js';
 import { cachedFills, ringArea } from '../pcb/zonefill.js';
@@ -154,9 +154,8 @@ export function buildPlot(project, pcb, opt = {}) {
   }
 
   // ---- 外形 ----
-  const br = boardRect(pcb);
-  const corners = [{ x: br.x0, y: br.y0 }, { x: br.x1, y: br.y0 }, { x: br.x1, y: br.y1 }, { x: br.x0, y: br.y1 }];
-  for (let i = 0; i < 4; i++) L['Edge.Cuts'].push({ t: 'line', a: corners[i], b: corners[(i + 1) % 4], w: EDGE_LINE_MM, fn: 'Profile' });
+  const br = boardShape(pcb);
+  for (const [a, b] of br.edges) L['Edge.Cuts'].push({ t: 'line', a, b, w: EDGE_LINE_MM, fn: 'Profile' });
 
   if (pcb.footprints.some((f) => f.dnp)) notes.push('未実装（DNP）の部品はメタルマスクを開けていません');
   if (tentVias) notes.push('ビアはレジストの開口なし（製造仕様のビア処理に従う）');
@@ -165,7 +164,7 @@ export function buildPlot(project, pcb, opt = {}) {
     layerDefs: defs,
     layerCount: nLayers,
     drills: { pth: pthDrills, npth },
-    board: { ...br, w: br.x1 - br.x0, h: br.y1 - br.y0 },
+    board: { x0: br.x0, y0: br.y0, x1: br.x1, y1: br.y1, w: br.x1 - br.x0, h: br.y1 - br.y0, rings: br.rings },
     notes,
     options: { tentVias, maskExpansionMm: mask },
   };

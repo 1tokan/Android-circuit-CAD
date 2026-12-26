@@ -5,7 +5,8 @@
 //   ・ノイズ: 帰りの電流の道を短くする。電源層の分割をまたぐ配線の近くに打つと、またぐ所の帰り道ができる
 // ビアは、どの層の配線・パッド・穴・ほかのビア・基板の縁からも規則の間隔を空けた所にだけ打ち、
 // 表と裏の両方でそのネットのベタの中（塗られた所）にある点に限る（打っても孤立しない）。
-import { toMm, toNm, boardRect, allPads, padHole, pointInPad, boardHoles, holeClearRadiusMm } from './model.js';
+import { pointInRing } from '../core/geom2d.js';
+import { toMm, toNm, boardShape, allPads, padHole, pointInPad, boardHoles, holeClearRadiusMm, boardKeepouts } from './model.js';
 import { newId } from '../core/project.js';
 import { fillAllZones, pointInPolyWithHoles } from './zonefill.js';
 import { routeRules } from '../check/rules.js';
@@ -31,7 +32,7 @@ export function addStitchVias(pcb, rules, { net = 'GND', pitchMm = 3, near = [],
   const padClr = Math.max(rules.minPadClearanceMm ?? 0.1, 0.25);     // パッドとの間隔（ビアをパッドに入れない）
   const hole = (rules.minHoleToHoleMm ?? 0.45) + drill;                 // 穴の中心どうし
   const edge = Math.max(rules.boardEdgeClearanceMm ?? 0.3, rules.innerEdgeClearanceMm ?? 0.3) + r + 0.2;
-  const br = boardRect(pcb);
+  const br = boardShape(pcb);
   const tracks = pcb.tracks.map((t) => ({ a: { x: toMm(t.a.x), y: toMm(t.a.y) }, b: { x: toMm(t.b.x), y: toMm(t.b.y) }, w: toMm(t.width), net: t.net }));
   const vias = pcb.vias.map((v) => ({ x: toMm(v.x), y: toMm(v.y), d: toMm(v.diameter), net: v.net }));
   const pads = allPads(pcb);
@@ -43,8 +44,12 @@ export function addStitchVias(pcb, rules, { net = 'GND', pitchMm = 3, near = [],
   const outerLayers = [...new Set(outer.map((z) => z.layer))];
   const inFill = (p, layer) => outer.filter((z) => z.layer === layer).some((z) => (F.get(z.id)?.polygons || []).some((poly) => pointInPolyWithHoles(p, poly)));
 
+  const noVia = boardKeepouts(pcb).filter((k) => k.vias).map((k) => k.ring);
+
   const ok = (p) => {
+    if (noVia.some((q) => pointInRing(p, q) || q.some((a, i) => distSeg(p, a, q[(i + 1) % q.length]) < r + 0.01))) return false; // 禁止領域
     if (p.x < br.x0 + edge || p.y < br.y0 + edge || p.x > br.x1 - edge || p.y > br.y1 - edge) return false;
+    if (br.poly && (!br.inside(p) || br.edgeDist(p) < edge)) return false;
     for (const t of tracks) if (t.net !== net && distSeg(p, t.a, t.b) < t.w / 2 + r + clr) return false;
     for (const v of vias) if (Math.hypot(p.x - v.x, p.y - v.y) < Math.max(v.d / 2 + r + clr, hole)) return false;
     for (const q of pads) {

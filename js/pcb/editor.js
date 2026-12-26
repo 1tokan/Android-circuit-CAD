@@ -463,11 +463,13 @@ export function createPcbEditor(ctx) {
     const r = await ctx.ui.ask('基板外形（長方形）', `<div class="form">
       <label class="field"><span>幅 (mm)</span><input type="text" name="w" inputmode="decimal" value="${toMm(o.w)}"></label>
       <label class="field"><span>高さ (mm)</span><input type="text" name="h" inputmode="decimal" value="${toMm(o.h)}"></label>
+      ${o.type === 'poly' ? '<p class="note">今は KiCad から読んだ長方形でない形です。大きさを変えて保存すると長方形になります（「元に戻す」で戻せます）。</p>' : ''}
       <p class="note">左上が原点 (0,0) です。層数・板厚・色などの製造仕様は「出力」タブで設定します。</p></div>`,
     [{ label: 'キャンセル', value: '' }, { label: '保存', value: 'ok', cls: 'primary' }]);
     if (r !== 'ok') return;
     const w = Number($('#dialog-body [name="w"]').value), h = Number($('#dialog-body [name="h"]').value);
     if (!(w >= 5 && w <= 500 && h >= 5 && h <= 500)) { ctx.ui.toast('幅・高さは 5〜500mm で入力してください', true); return; }
+    if (o.type === 'poly' && w === toMm(o.w) && h === toMm(o.h)) return; // 変えていなければ、読み込んだ形のまま
     edit((b) => setOutlineRect(b, w, h), '基板外形');
     ctx.ui.toast(`基板サイズ ${boardSizeText(pcb())}`);
     render();
@@ -534,6 +536,10 @@ export function createPcbEditor(ctx) {
     } else if (k === 'h') {
       title = '取付穴';
       html = f('drill', '直径 (mm)', toMm(o.drill)) + f('keepout', 'ネジの頭の範囲の直径 (mm、0 = なし)', o.keepout ? toMm(o.keepout) : 0) + '<p class="note">頭の範囲には配線・ビア・ベタ・部品を置きません（M3 なら 6.0 が目安）。</p>';
+    } else if (k === 'k') {
+      const no = [['tracks', '配線'], ['vias', 'ビア'], ['pads', 'パッド'], ['pour', 'ベタ'], ['parts', '部品']].filter(([p]) => o[p]).map(([, l]) => l);
+      title = `禁止領域${o.name ? `（${o.name}）` : ''}`;
+      html = `<p class="note">層: ${o.layers.map(layerName).join('・')}<br>置かないもの: ${no.join('・') || 'なし'}</p>`;
     } else if (k === 'z') {
       title = `ベタ（${o.net}・${o.layer === 'F.Cu' ? '表' : '裏'}）`;
       html = f('clearance', '他ネットとのクリアランス (mm)', toMm(o.clearance));

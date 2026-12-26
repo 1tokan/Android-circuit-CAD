@@ -7,7 +7,7 @@
 // ベタはアウトラインだけを書く（塗りの形は KiCad で「すべてのゾーンを塗りつぶす（B キー）」で作り直す）。
 
 import { numFmt, q, uuidFrom } from './sexpr.js';
-import { toMm, copperLayers, boardToFp, padLayers } from '../pcb/model.js';
+import { toMm, copperLayers, boardToFp, padLayers, fpToBoard, mirrorLayer } from '../pcb/model.js';
 import { silkSegments, boardSilkSegments, refdesPos, pin1Mark } from '../pcb/shapes.js';
 
 import { strokeWidthFor, SILK_LINE_MM } from '../pcb/text.js';
@@ -173,10 +173,25 @@ function footprintSexpr(inst, nets, cu, ctx = {}, libMode = false) {
     const p = localK(inst, h.x, h.y);
     out.push(`    (pad "" np_thru_hole circle (at ${n(p.x)} ${n(p.y)}${ang(a)}) (size ${n(h.d)} ${n(h.d)}) (drill ${n(h.d)}) (layers "*.Cu" "*.Mask") (tstamp ${id(`npth${k}`)}))`);
   });
+  // 部品の禁止領域。基板の中では基板の座標、ライブラリでは部品の座標で書く（KiCad の約束）
+  (def.keepouts || []).forEach((k, i) => out.push(keepoutSexpr({
+    ...k, layers: !libMode && bottom ? k.layers.map((l) => mirrorLayer(l, cu.length)) : k.layers,
+    ring: k.polygon.map((p) => (libMode ? p : fpToBoard(inst, p.x, p.y))),
+  }, id(`keepout${i}`), '    ')));
   const model = ctx.model?.(name);
   if (model) out.push(`    (model ${q(model)} (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))`);
   out.push('  )');
   return out.join('\n');
+}
+
+/** 禁止領域（ルールエリア）。ring は mm */
+function keepoutSexpr(k, uuid, ind = '  ') {
+  const no = (v) => (v ? 'not_allowed' : 'allowed');
+  return [`${ind}(zone (net 0) (net_name "") (layers ${k.layers.map(q).join(' ')}) (tstamp ${uuid})${k.name ? ` (name ${q(k.name)})` : ''} (hatch edge 0.5)`,
+    `${ind}  (connect_pads (clearance 0))`, `${ind}  (min_thickness 0.25) (filled_areas_thickness no)`,
+    `${ind}  (keepout (tracks ${no(k.tracks)}) (vias ${no(k.vias)}) (pads ${no(k.pads)}) (copperpour ${no(k.pour)}) (footprints ${no(k.parts)}))`,
+    `${ind}  (fill (thermal_gap 0.5) (thermal_bridge_width 0.5))`,
+    `${ind}  (polygon (pts ${k.ring.map((p) => `(xy ${n(p.x)} ${n(p.y)})`).join(' ')}))`, `${ind})`].join('\n');
 }
 
 /** 取付穴（非メッキ）は KiCad では穴だけの部品として置く。ライブラリの名前は穴径ごと */
@@ -259,7 +274,7 @@ export function kicadPcb(project, opt = {}) {
   if (o.type === 'rect' || !Array.isArray(o.points)) {
     L.push(`  (gr_rect (start ${n(toMm(o.x))} ${n(toMm(o.y))}) (end ${n(toMm(o.x + o.w))} ${n(toMm(o.y + o.h))}) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts") (tstamp ${uuidFrom('outline')}))`);
   } else {
-    L.push(`  (gr_poly (pts ${o.points.map((p) => `(xy ${n(toMm(p.x))} ${n(toMm(p.y))})`).join(' ')}) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts") (tstamp ${uuidFrom('outline')}))`);
+    [o.points, ...(o.cutouts || [])].forEach((r, i) => L.push(`  (gr_poly (pts ${r.map((p) => `(xy ${n(toMm(p.x))} ${n(toMm(p.y))})`).join(' ')}) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts") (tstamp ${uuidFrom(i ? `outline-cut-${i}` : 'outline')}))`));
   }
   // 文字
   for (const t of pcb.texts) {
@@ -295,6 +310,10 @@ export function kicadPcb(project, opt = {}) {
     L.push(`    (polygon (pts ${z.polygon.map((p) => `(xy ${n(toMm(p.x))} ${n(toMm(p.y))})`).join(' ')}))`);
     L.push('  )');
   });
+  for (const k of pcb.keepouts || []) {
+    const layers = k.layers.filter((l) => cu.includes(l));
+    if (layers.length) L.push(keepoutSexpr({ ...k, layers, ring: k.polygon.map((p) => ({ x: toMm(p.x), y: toMm(p.y) })) }, uuidFrom(k.id)));
+  }
   L.push(')');
   return L.join('\n') + '\n';
 }
@@ -390,7 +409,7 @@ export function kicadDru(project) {
 }
 
 /** フットプリントの形の比較用（名前が同じでも形が違えば別のライブラリ部品にする） */
-const fpKey = (def) => JSON.stringify([def.pads, def.npth || null, def.body || null, def.courtyard || null, def.silk || null]);
+const fpKey = (def) => JSON.stringify([def.pads, def.npth || null, def.body || null, def.courtyard || null, def.silk || null, ...(def.keepouts ? [def.keepouts] : [])]);
 
 /**
  * KiCad 一式（ZIP に入れるファイル）

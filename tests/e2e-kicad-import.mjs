@@ -41,7 +41,7 @@ await step('読み込んだ基板を開ける（DRC で未配線なし）', asyn
     return runDrc(p, p.pcb).summary;
   });
   assert.equal(r.unrouted, 0);
-  await page.locator('#ws-tabs [data-ws="pcb"], .ws-tab[data-ws="pcb"], [data-workspace="pcb"]').first().click().catch(() => {});
+  await page.locator('#ws-nav button[data-ws="pcb"]').click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/kicad-import-pcb.png` });
 });
@@ -54,6 +54,28 @@ await step('.kicad_pcb だけでも読める（回路図は基板の接続から
   assert.match(t, /基板: 60\.0 × 34\.0 mm/);
   assert.doesNotMatch(t, /回路図 \d+ 枚/);
   await page.click('#dialog-actions button[value=""]');
+});
+
+for (const [name, sel] of [['outline-cutout', 'path.edge'], ['keepout', '.keepout']]) await step(`長方形でない外形・禁止領域を描く（${name}）`, async () => {
+  if (!(await page.locator('#file-import').count())) await page.click('#btn-projects');
+  await page.locator('#file-import').setInputFiles(new URL(`./fixtures/${name}.kicad_pcb`, import.meta.url).pathname);
+  await page.waitForSelector('#dialog[open]');
+  await page.click('#dialog-actions button[value="ok"]');
+  await page.waitForFunction((n) => window.pocketEDA.state.project?.name === n, name);
+  await page.locator('#ws-nav button[data-ws="pcb"]').click();
+  await page.waitForSelector(`#pcb-content ${sel}`, { state: 'attached' });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/kicad-import-${name}.png` });
+  await page.evaluate(async () => {
+    const { openViewer3d } = await import('./js/view3d/viewer.js');
+    const root = document.createElement('div'); root.id = 'v3d-test'; root.style.cssText = 'position:fixed;inset:0;z-index:99;background:#222';
+    document.body.append(root);
+    const p = window.pocketEDA.state.project;
+    await openViewer3d({ root, project: p, pcb: p.pcb, onClose: () => {} });
+  });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/kicad-import-${name}-3d.png` });
+  await page.evaluate(() => { const r = document.querySelector('#v3d-test'); r._viewer?.close(true); r.remove(); });
 });
 
 await step('KiCad でないファイルはわけを出して読まない', async () => {
