@@ -76,7 +76,7 @@ export function pinRole(comp, pin) {
 // 確かめた資料: PCM5102A / TPA6132A2 / MAX98357A のデータシート（TI・Analog Devices）、PAM8908（Diodes DS36456）
 export const PART_KB = [
   {
-    match: /^PCM510[12]A?/i, label: 'PCM5102A（I2S DAC）', fullScaleVrms: 2.1,
+    match: /^PCM510[0-2]A?/i, label: 'PCM5102A（I2S DAC）', fullScaleVrms: 2.1,
     straps(get) {
       const out = [];
       const lvl = (p) => { const n = get(p); return !n ? 'open' : isGndNet(n) ? 'low' : isPowerRail(n) ? 'high' : 'signal'; };

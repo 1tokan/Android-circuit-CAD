@@ -16,10 +16,12 @@ import { unitPrice } from '../library/parts.js';
 // パッケージ名 → 回転補正（度）。
 // 出典: JLCPCB Fabrication Toolkit（bennymeg/Fabrication-Toolkit, Apache-2.0）の transformations.csv を、
 // この CAD のフットプリント名に当てはまるものだけ抜き出したもの。
+// QFN（WQFN・VQFN なども）は出典の 90 ではなく 270: EasyEDA の QFN の足形は約 8 割が 1 番ピン左下（-BL）で、
+// PAM8908JER（C33233）の足番号の照合でも 270 だった。1 番ピン左上（-TL）の部品は 0 なので、プレビューで確かめて手で直す。
 export const JLC_ROTATION_DB = [
   [/^CP_EIA-/, 180], [/^CP_Elec_/, 180], [/^C_Elec_/, 180],
   [/^DFN-/, 270], [/^D_SOT-23/, 180], [/^HTSSOP-/, 270], [/^JST_GH_SM/, 180], [/^JST_PH_S/, 180],
-  [/^LQFP-/, 270], [/^MSOP-/, 270], [/^QFN-/, 90], [/^R_Array_Conc/, 90], [/^R_Array_Conv/, 90],
+  [/^LQFP-/, 270], [/^MSOP-/, 270], [/QFN-/, 270], [/^R_Array_Conc/, 90], [/^R_Array_Conv/, 90],
   [/^SC-74-6/, 180], [/^SOIC-/, 270], [/^SOP-18_/, 0], [/^SOP-4_/, 0], [/^SOP-(?!18_)/, 270],
   [/^SOT-143/, 180], [/^SOT-223/, 180], [/^SOT-23/, 180], [/^SOT-353/, 180], [/^SOT-363/, 180], [/^SOT-89/, 180],
   [/^SSOP-/, 270], [/^SW_SPST_B3/, 90], [/^TDSON-8-1/, 270], [/^TO-277/, 90], [/^TQFP-/, 270], [/^TSOT-23/, 180],

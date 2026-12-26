@@ -40,8 +40,8 @@ await step('mini USB DAC: 一覧から開き、スマホの USB 電源の審査�
   await page.click('[data-b="review"]'); await page.click('[data-b="doreview"]');
   await page.waitForSelector('.bench-report', { timeout: 120000 });
   const t = await page.textContent('.bench-report');
-  assert.match(t, /直す所 1 件/, t.slice(0, 300)); // 基板の既知の問題: R12 が +3V3 につながっていて、ラジオの ADC 入力に揺れが残る
-  assert.match(t, /ADC_LOUT に残るのは 742µV/);
+  assert.match(t, /○ 計算/, t.slice(0, 300)); // R12 を +3V3A に直した版（2026-12-26）
+  assert.match(t, /ADC_LOUT に残るのは 4.31µV/);
   await page.screenshot({ path: `${OUT}/mini-review.png` });
   await page.click('[data-b="close"]');
   await page.evaluate(() => window.pocketEDA.openSample('usb-dac-amp'));

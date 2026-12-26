@@ -31,7 +31,8 @@ test('聞く局の読み取り', () => {
 
 test('mini USB DAC: 音楽へは小さく、AM・FM に重なる所を挙げ、AN383 の抵抗の不足を知らせる。設定は保存され、変えると古い結果になる', () => {
   const p = mini(); p.board.radio = { fs: 48000, slot: 32, stations: 'FM 79.9, FM 82.5' }; const r = runRadio(p, p.pcb);
-  assert.equal(r.verdict.toAudio, 'ok'); assert.ok(r.verdict.toRadio.includes('FM')); assert.ok(r.issues.some((i) => i.rule === 'rf_rule'));
+  assert.equal(r.verdict.toAudio, 'ok'); assert.ok(r.verdict.toRadio.includes('FM')); assert.ok(!r.issues.some((i) => i.rule === 'rf_rule'), 'R17 100Ω があるので決まりを守っている');
+  { const z = mini(); z.netlist.components.find((k) => k.ref === 'R17').value = '0'; z.board.radio = p.board.radio; assert.ok(runRadio(z, z.pcb).issues.some((i) => i.rule === 'rf_rule'), '抵抗が 0Ω なら知らせる'); }
   assert.ok(r.issues.some((i) => /U3（PAM8908）の負電圧/.test(i.message) || i.rule === 'rf_band')); assert.deepEqual(r.stations.map((s) => s.status), ['warning', 'ok']);
   assert.ok(r.issues.some((i) => /80MHz にちょうど重なります/.test(i.message)));
   p.checks = { ...p.checks, rf: r }; const q = parseProject(serializeProject(p)); assert.equal(radioStatus(q, q.pcb), 'current'); q.board.radio.stations = ''; assert.equal(radioStatus(q, q.pcb), 'stale');

@@ -46,7 +46,7 @@ test('CPL: 回転（反時計回りが正）・パッケージ補正・裏面・
   assert.equal(row(a, 'U1').rotation, 270, 'SOIC は KiCad 基準から 270°');
   assert.equal(row(a, 'Q1').rotation, 180, 'SOT-23 は 180°');
   assert.equal(row(a, 'C1').rotation, 180);
-  assert.equal(row(a, 'U2').rotation, 90, 'QFN は 90°');
+  assert.equal(row(a, 'U2').rotation, 270, 'QFN は 270°');
   assert.equal(row(a, 'R3').rotation, 180, '裏面: 180 - θ');
   assert.equal(row(a, 'R3').layer, 'Bottom');
   assert.equal(row(a, 'R4').rotation, 270, '裏面: θ=-90 → 180-(-90) = 270');
