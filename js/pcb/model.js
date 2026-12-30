@@ -215,7 +215,7 @@ export function importNetlist(pcb, nl, resolveFp) {
       if (shape(inst.fpDef) !== shape(snap)) { inst.fpDef = snap; report.fpChanged.push(c.ref); } else if (!!inst.fpDef.polarity !== !!snap.polarity) inst.fpDef = snap;
       inst.ref = c.ref; inst.value = c.value; inst.compId = c.compId || inst.compId;
       inst.padNets = padNetsOf.get(c.ref) || {};
-      inst.lcsc = c.lcsc; inst.dnp = !!c.dnp;
+      inst.lcsc = c.lcsc; inst.dnp = !!c.dnp || !!inst.hand; // hand: 手はんだ（計算には入れるが、実装は頼まない。回路図の DNP は計算からも外れる）
       report.updated.push(c.ref);
     } else {
       const w = Math.max(2, snap.courtyard.x1 - snap.courtyard.x0), h = Math.max(2, snap.courtyard.y1 - snap.courtyard.y0);

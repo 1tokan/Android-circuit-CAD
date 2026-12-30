@@ -651,13 +651,13 @@
             "rot": 0,
             "mirror": false,
             "props": {
-              "value": "100k",
+              "value": "10k",
               "footprint": "R_0402",
-              "lcsc": "C25741",
-              "mpn": "0402WGF1003TCE",
+              "lcsc": "C25744",
+              "mpn": "0402WGF1002TCE",
               "manufacturer": "",
               "dnp": false,
-              "partId": "lcsc:C25741"
+              "partId": "lcsc:C25744"
             }
           },
           {
@@ -2066,6 +2066,134 @@
             "props": {
               "net": "GND"
             }
+          },
+          {
+            "id": "c_sd001",
+            "kind": "connector",
+            "ref": "J5",
+            "x": 20,
+            "y": 332,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "104031-0811",
+              "footprint": "microSD_HC_Molex_104031-0811",
+              "pinCount": 11,
+              "pinNames": "DAT2,DAT3/CS,CMD/MOSI,VDD,CLK/SCK,VSS,DAT0/MISO,DAT1,DET_B,DET_A,SHIELD",
+              "lcsc": "C585350",
+              "mpn": "1040310811",
+              "manufacturer": "MOLEX",
+              "dnp": false,
+              "partId": "lcsc:C585350"
+            }
+          },
+          {
+            "id": "c_sd013",
+            "kind": "ferrite",
+            "ref": "FB2",
+            "x": 50,
+            "y": 330,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "120R@100MHz",
+              "footprint": "R_0603",
+              "lcsc": "C14709",
+              "mpn": "BLM18PG121SN1D",
+              "manufacturer": "Murata",
+              "dnp": false,
+              "partId": "lcsc:C14709"
+            }
+          },
+          {
+            "id": "c_sd016",
+            "kind": "capacitor",
+            "ref": "C41",
+            "x": 78,
+            "y": 330,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "10u",
+              "footprint": "C_0603",
+              "lcsc": "C19702",
+              "mpn": "CL10A106KP8NNNC",
+              "manufacturer": "",
+              "dnp": false,
+              "partId": "lcsc:C19702"
+            }
+          },
+          {
+            "id": "c_sd019",
+            "kind": "capacitor",
+            "ref": "C42",
+            "x": 106,
+            "y": 330,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "100n",
+              "footprint": "C_0402",
+              "lcsc": "C1525",
+              "mpn": "CL05B104KO5NNNC",
+              "manufacturer": "",
+              "dnp": false,
+              "partId": "lcsc:C1525"
+            }
+          },
+          {
+            "id": "c_sd022",
+            "kind": "resistor",
+            "ref": "R18",
+            "x": 50,
+            "y": 350,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "47k",
+              "footprint": "R_0402",
+              "lcsc": "C25792",
+              "mpn": "0402WGF4702TCE",
+              "manufacturer": "",
+              "dnp": false,
+              "partId": "lcsc:C25792"
+            }
+          },
+          {
+            "id": "c_sd025",
+            "kind": "resistor",
+            "ref": "R19",
+            "x": 78,
+            "y": 350,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "47k",
+              "footprint": "R_0402",
+              "lcsc": "C25792",
+              "mpn": "0402WGF4702TCE",
+              "manufacturer": "",
+              "dnp": false,
+              "partId": "lcsc:C25792"
+            }
+          },
+          {
+            "id": "c_sd028",
+            "kind": "resistor",
+            "ref": "R20",
+            "x": 106,
+            "y": 350,
+            "rot": 0,
+            "mirror": false,
+            "props": {
+              "value": "47k",
+              "footprint": "R_0402",
+              "lcsc": "C25792",
+              "mpn": "0402WGF4702TCE",
+              "manufacturer": "",
+              "dnp": false,
+              "partId": "lcsc:C25792"
+            }
           }
         ],
         "wires": [],
@@ -2713,6 +2841,167 @@
             "x": 66,
             "y": 308,
             "name": "JJY_PON",
+            "rot": 0
+          },
+          {
+            "id": "l_sd002",
+            "x": 16,
+            "y": 322,
+            "name": "SD_DAT2",
+            "rot": 0
+          },
+          {
+            "id": "l_sd003",
+            "x": 16,
+            "y": 324,
+            "name": "SI_RST",
+            "rot": 0
+          },
+          {
+            "id": "l_sd004",
+            "x": 16,
+            "y": 326,
+            "name": "SI_SDIO",
+            "rot": 0
+          },
+          {
+            "id": "l_sd005",
+            "x": 16,
+            "y": 328,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd006",
+            "x": 16,
+            "y": 330,
+            "name": "SI_SCLK",
+            "rot": 0
+          },
+          {
+            "id": "l_sd007",
+            "x": 16,
+            "y": 332,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd008",
+            "x": 16,
+            "y": 334,
+            "name": "JJY_TCO_MCU",
+            "rot": 0
+          },
+          {
+            "id": "l_sd009",
+            "x": 16,
+            "y": 336,
+            "name": "SD_DAT1",
+            "rot": 0
+          },
+          {
+            "id": "l_sd010",
+            "x": 16,
+            "y": 338,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd011",
+            "x": 16,
+            "y": 340,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd012",
+            "x": 16,
+            "y": 342,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd014",
+            "x": 46,
+            "y": 330,
+            "name": "+3V3",
+            "rot": 0
+          },
+          {
+            "id": "l_sd015",
+            "x": 54,
+            "y": 330,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd017",
+            "x": 76,
+            "y": 330,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd018",
+            "x": 80,
+            "y": 330,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd020",
+            "x": 104,
+            "y": 330,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd021",
+            "x": 108,
+            "y": 330,
+            "name": "GND",
+            "rot": 0
+          },
+          {
+            "id": "l_sd023",
+            "x": 46,
+            "y": 350,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd024",
+            "x": 54,
+            "y": 350,
+            "name": "JJY_TCO_MCU",
+            "rot": 0
+          },
+          {
+            "id": "l_sd026",
+            "x": 74,
+            "y": 350,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd027",
+            "x": 82,
+            "y": 350,
+            "name": "SD_DAT1",
+            "rot": 0
+          },
+          {
+            "id": "l_sd029",
+            "x": 102,
+            "y": 350,
+            "name": "+3V3_SD",
+            "rot": 0
+          },
+          {
+            "id": "l_sd030",
+            "x": 110,
+            "y": 350,
+            "name": "SD_DAT2",
             "rot": 0
           }
         ]
@@ -3860,14 +4149,191 @@
         "updatedAt": null,
         "lcscVerified": true,
         "source": "user"
+      },
+      {
+        "id": "lcsc:C585350",
+        "name": "microSD スロット Molex 104031-0811（押し込み・引き抜き式）",
+        "kind": "connector",
+        "manufacturer": "MOLEX",
+        "mpn": "1040310811",
+        "lcsc": "C585350",
+        "description": "",
+        "package": "SMD",
+        "value": "104031-0811",
+        "specs": {},
+        "symbol": {
+          "kind": "connector",
+          "pinCount": 11,
+          "pinNames": "DAT2,DAT3/CS,CMD/MOSI,VDD,CLK/SCK,VSS,DAT0/MISO,DAT1,DET_B,DET_A,SHIELD"
+        },
+        "footprint": {
+          "id": "microSD_HC_Molex_104031-0811",
+          "name": "microSD_HC_Molex_104031-0811",
+          "package": "",
+          "kicad": "microSD_HC_Molex_104031-0811",
+          "pads": [
+            {
+              "num": "1",
+              "x": -3.105,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": -2.005,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "3",
+              "x": -0.905,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "4",
+              "x": 0.195,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "5",
+              "x": 1.295,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "6",
+              "x": 2.395,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "7",
+              "x": 3.495,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "8",
+              "x": 4.545,
+              "y": -5.45,
+              "w": 0.75,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "9",
+              "x": -5.74,
+              "y": 0.7,
+              "w": 1.2,
+              "h": 1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "10",
+              "x": -5.74,
+              "y": 4.4,
+              "w": 1.2,
+              "h": 1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": -5.565,
+              "y": -5.325,
+              "w": 1.55,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": 5.755,
+              "y": -5.1,
+              "w": 1.17,
+              "h": 1.8,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": 3.73,
+              "y": 5.375,
+              "w": 1.9,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": -2.24,
+              "y": 5.375,
+              "w": 1.9,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 11.95,
+            "h": 15.4,
+            "cx": 0.02,
+            "cy": -2
+          },
+          "courtyard": {
+            "x0": -6.84,
+            "y0": -6.5,
+            "x1": 6.84,
+            "y1": 6.55
+          },
+          "generated": false,
+          "verified": true,
+          "source": "KiCad 公式ライブラリ"
+        },
+        "pinMap": null,
+        "datasheet": "",
+        "jlc": {
+          "type": "extended",
+          "assembly": null
+        },
+        "price": [],
+        "stock": null,
+        "updatedAt": null,
+        "lcscVerified": true,
+        "source": "user"
       }
     ]
   },
   "netlist": {
     "format": "pocket-eda-netlist",
     "version": 1,
-    "generatedAt": "2026-12-26T05:24:01.817Z",
-    "sourceHash": "d39c33bb",
+    "generatedAt": 0,
+    "sourceHash": "a783480d",
     "components": [
       {
         "ref": "C1",
@@ -4914,6 +5380,78 @@
         ]
       },
       {
+        "ref": "C41",
+        "compId": "c_sd016",
+        "kind": "capacitor",
+        "value": "10u",
+        "footprint": "C_0603",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C19702",
+        "mpn": "CL10A106KP8NNNC",
+        "manufacturer": "",
+        "partId": "lcsc:C19702",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "GND",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "C42",
+        "compId": "c_sd019",
+        "kind": "capacitor",
+        "value": "100n",
+        "footprint": "C_0402",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C1525",
+        "mpn": "CL05B104KO5NNNC",
+        "manufacturer": "",
+        "partId": "lcsc:C1525",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "GND",
+            "nc": false
+          }
+        ]
+      },
+      {
         "ref": "D1",
         "compId": "c_m0000h",
         "kind": "diode",
@@ -5053,6 +5591,42 @@
               "2"
             ],
             "net": "+5V",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "FB2",
+        "compId": "c_sd013",
+        "kind": "ferrite",
+        "value": "120R@100MHz",
+        "footprint": "R_0603",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C14709",
+        "mpn": "BLM18PG121SN1D",
+        "manufacturer": "Murata",
+        "partId": "lcsc:C14709",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "+3V3_SD",
             "nc": false
           }
         ]
@@ -5211,6 +5785,132 @@
               "5"
             ],
             "net": "JJY_PON",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "J5",
+        "compId": "c_sd001",
+        "kind": "connector",
+        "value": "104031-0811",
+        "footprint": "microSD_HC_Molex_104031-0811",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C585350",
+        "mpn": "1040310811",
+        "manufacturer": "MOLEX",
+        "partId": "lcsc:C585350",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "DAT2",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "SD_DAT2",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "DAT3/CS",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "SI_RST",
+            "nc": false
+          },
+          {
+            "num": "3",
+            "name": "CMD/MOSI",
+            "type": "passive",
+            "pads": [
+              "3"
+            ],
+            "net": "SI_SDIO",
+            "nc": false
+          },
+          {
+            "num": "4",
+            "name": "VDD",
+            "type": "passive",
+            "pads": [
+              "4"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "5",
+            "name": "CLK/SCK",
+            "type": "passive",
+            "pads": [
+              "5"
+            ],
+            "net": "SI_SCLK",
+            "nc": false
+          },
+          {
+            "num": "6",
+            "name": "VSS",
+            "type": "passive",
+            "pads": [
+              "6"
+            ],
+            "net": "GND",
+            "nc": false
+          },
+          {
+            "num": "7",
+            "name": "DAT0/MISO",
+            "type": "passive",
+            "pads": [
+              "7"
+            ],
+            "net": "JJY_TCO_MCU",
+            "nc": false
+          },
+          {
+            "num": "8",
+            "name": "DAT1",
+            "type": "passive",
+            "pads": [
+              "8"
+            ],
+            "net": "SD_DAT1",
+            "nc": false
+          },
+          {
+            "num": "9",
+            "name": "DET_B",
+            "type": "passive",
+            "pads": [
+              "9"
+            ],
+            "net": "GND",
+            "nc": false
+          },
+          {
+            "num": "10",
+            "name": "DET_A",
+            "type": "passive",
+            "pads": [
+              "10"
+            ],
+            "net": "GND",
+            "nc": false
+          },
+          {
+            "num": "11",
+            "name": "SHIELD",
+            "type": "passive",
+            "pads": [
+              "11"
+            ],
+            "net": "GND",
             "nc": false
           }
         ]
@@ -5471,14 +6171,14 @@
         "ref": "R11",
         "compId": "c_m0001l",
         "kind": "resistor",
-        "value": "100k",
+        "value": "10k",
         "footprint": "R_0402",
         "footprintVerified": true,
         "footprintGenerated": false,
-        "lcsc": "C25741",
-        "mpn": "0402WGF1003TCE",
+        "lcsc": "C25744",
+        "mpn": "0402WGF1002TCE",
         "manufacturer": "",
-        "partId": "lcsc:C25741",
+        "partId": "lcsc:C25744",
         "dnp": false,
         "pins": [
           {
@@ -5715,6 +6415,114 @@
               "2"
             ],
             "net": "SI_DCLK",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "R18",
+        "compId": "c_sd022",
+        "kind": "resistor",
+        "value": "47k",
+        "footprint": "R_0402",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C25792",
+        "mpn": "0402WGF4702TCE",
+        "manufacturer": "",
+        "partId": "lcsc:C25792",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "JJY_TCO_MCU",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "R19",
+        "compId": "c_sd025",
+        "kind": "resistor",
+        "value": "47k",
+        "footprint": "R_0402",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C25792",
+        "mpn": "0402WGF4702TCE",
+        "manufacturer": "",
+        "partId": "lcsc:C25792",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "SD_DAT1",
+            "nc": false
+          }
+        ]
+      },
+      {
+        "ref": "R20",
+        "compId": "c_sd028",
+        "kind": "resistor",
+        "value": "47k",
+        "footprint": "R_0402",
+        "footprintVerified": true,
+        "footprintGenerated": false,
+        "lcsc": "C25792",
+        "mpn": "0402WGF4702TCE",
+        "manufacturer": "",
+        "partId": "lcsc:C25792",
+        "dnp": false,
+        "pins": [
+          {
+            "num": "1",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "1"
+            ],
+            "net": "+3V3_SD",
+            "nc": false
+          },
+          {
+            "num": "2",
+            "name": "~",
+            "type": "passive",
+            "pads": [
+              "2"
+            ],
+            "net": "SD_DAT2",
             "nc": false
           }
         ]
@@ -6605,6 +7413,11 @@
             "pad": "1"
           },
           {
+            "ref": "FB2",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
             "ref": "R9",
             "pin": "1",
             "pad": "1"
@@ -6638,6 +7451,47 @@
       },
       {
         "code": 2,
+        "name": "+3V3_SD",
+        "nodes": [
+          {
+            "ref": "C41",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
+            "ref": "C42",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
+            "ref": "FB2",
+            "pin": "2",
+            "pad": "2"
+          },
+          {
+            "ref": "J5",
+            "pin": "4",
+            "pad": "4"
+          },
+          {
+            "ref": "R18",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
+            "ref": "R19",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
+            "ref": "R20",
+            "pin": "1",
+            "pad": "1"
+          }
+        ]
+      },
+      {
+        "code": 3,
         "name": "+3V3A",
         "nodes": [
           {
@@ -6688,7 +7542,7 @@
         ]
       },
       {
-        "code": 3,
+        "code": 4,
         "name": "+5V",
         "nodes": [
           {
@@ -6739,7 +7593,7 @@
         ]
       },
       {
-        "code": 4,
+        "code": 5,
         "name": "ADC_LOUT",
         "nodes": [
           {
@@ -6770,7 +7624,7 @@
         ]
       },
       {
-        "code": 5,
+        "code": 6,
         "name": "ANT",
         "nodes": [
           {
@@ -6791,7 +7645,7 @@
         ]
       },
       {
-        "code": 6,
+        "code": 7,
         "name": "DAC_CAPM",
         "nodes": [
           {
@@ -6807,7 +7661,7 @@
         ]
       },
       {
-        "code": 7,
+        "code": 8,
         "name": "DAC_CAPP",
         "nodes": [
           {
@@ -6823,7 +7677,7 @@
         ]
       },
       {
-        "code": 8,
+        "code": 9,
         "name": "DAC_LDOO",
         "nodes": [
           {
@@ -6839,7 +7693,7 @@
         ]
       },
       {
-        "code": 9,
+        "code": 10,
         "name": "DAC_OUTL",
         "nodes": [
           {
@@ -6855,7 +7709,7 @@
         ]
       },
       {
-        "code": 10,
+        "code": 11,
         "name": "DAC_OUTR",
         "nodes": [
           {
@@ -6871,7 +7725,7 @@
         ]
       },
       {
-        "code": 11,
+        "code": 12,
         "name": "DAC_VNEG",
         "nodes": [
           {
@@ -6887,7 +7741,7 @@
         ]
       },
       {
-        "code": 12,
+        "code": 13,
         "name": "DAC_XSMT",
         "nodes": [
           {
@@ -6908,7 +7762,7 @@
         ]
       },
       {
-        "code": 13,
+        "code": 14,
         "name": "GND",
         "nodes": [
           {
@@ -7022,6 +7876,16 @@
             "pad": "2"
           },
           {
+            "ref": "C41",
+            "pin": "2",
+            "pad": "2"
+          },
+          {
+            "ref": "C42",
+            "pin": "2",
+            "pad": "2"
+          },
+          {
             "ref": "D1",
             "pin": "2",
             "pad": "2"
@@ -7055,6 +7919,26 @@
             "ref": "J4",
             "pin": "2",
             "pad": "2"
+          },
+          {
+            "ref": "J5",
+            "pin": "6",
+            "pad": "6"
+          },
+          {
+            "ref": "J5",
+            "pin": "9",
+            "pad": "9"
+          },
+          {
+            "ref": "J5",
+            "pin": "10",
+            "pad": "10"
+          },
+          {
+            "ref": "J5",
+            "pin": "11",
+            "pad": "11"
           },
           {
             "ref": "L1",
@@ -7184,7 +8068,7 @@
         ]
       },
       {
-        "code": 14,
+        "code": 15,
         "name": "HP_CPN",
         "nodes": [
           {
@@ -7200,7 +8084,7 @@
         ]
       },
       {
-        "code": 15,
+        "code": 16,
         "name": "HP_CPP",
         "nodes": [
           {
@@ -7216,7 +8100,7 @@
         ]
       },
       {
-        "code": 16,
+        "code": 17,
         "name": "HP_EN",
         "nodes": [
           {
@@ -7237,7 +8121,7 @@
         ]
       },
       {
-        "code": 17,
+        "code": 18,
         "name": "HP_INL",
         "nodes": [
           {
@@ -7253,7 +8137,7 @@
         ]
       },
       {
-        "code": 18,
+        "code": 19,
         "name": "HP_INR",
         "nodes": [
           {
@@ -7269,7 +8153,7 @@
         ]
       },
       {
-        "code": 19,
+        "code": 20,
         "name": "HP_L",
         "nodes": [
           {
@@ -7290,7 +8174,7 @@
         ]
       },
       {
-        "code": 20,
+        "code": 21,
         "name": "HP_R",
         "nodes": [
           {
@@ -7311,7 +8195,7 @@
         ]
       },
       {
-        "code": 21,
+        "code": 22,
         "name": "HP_VDD",
         "nodes": [
           {
@@ -7327,7 +8211,7 @@
         ]
       },
       {
-        "code": 22,
+        "code": 23,
         "name": "HP_VSS",
         "nodes": [
           {
@@ -7343,7 +8227,7 @@
         ]
       },
       {
-        "code": 23,
+        "code": 24,
         "name": "I2S_BCK",
         "nodes": [
           {
@@ -7359,7 +8243,7 @@
         ]
       },
       {
-        "code": 24,
+        "code": 25,
         "name": "I2S_DATA",
         "nodes": [
           {
@@ -7375,7 +8259,7 @@
         ]
       },
       {
-        "code": 25,
+        "code": 26,
         "name": "I2S_LRCK",
         "nodes": [
           {
@@ -7391,7 +8275,7 @@
         ]
       },
       {
-        "code": 26,
+        "code": 27,
         "name": "JJY_PON",
         "nodes": [
           {
@@ -7407,7 +8291,7 @@
         ]
       },
       {
-        "code": 27,
+        "code": 28,
         "name": "JJY_SEL",
         "nodes": [
           {
@@ -7423,7 +8307,7 @@
         ]
       },
       {
-        "code": 28,
+        "code": 29,
         "name": "JJY_TCO",
         "nodes": [
           {
@@ -7439,11 +8323,21 @@
         ]
       },
       {
-        "code": 29,
+        "code": 30,
         "name": "JJY_TCO_MCU",
         "nodes": [
           {
+            "ref": "J5",
+            "pin": "7",
+            "pad": "7"
+          },
+          {
             "ref": "R14",
+            "pin": "2",
+            "pad": "2"
+          },
+          {
+            "ref": "R18",
             "pin": "2",
             "pad": "2"
           },
@@ -7455,7 +8349,7 @@
         ]
       },
       {
-        "code": 30,
+        "code": 31,
         "name": "JJY_VCC",
         "nodes": [
           {
@@ -7476,7 +8370,7 @@
         ]
       },
       {
-        "code": 31,
+        "code": 32,
         "name": "LINE_L",
         "nodes": [
           {
@@ -7497,7 +8391,7 @@
         ]
       },
       {
-        "code": 32,
+        "code": 33,
         "name": "LINE_R",
         "nodes": [
           {
@@ -7518,7 +8412,39 @@
         ]
       },
       {
-        "code": 33,
+        "code": 34,
+        "name": "SD_DAT1",
+        "nodes": [
+          {
+            "ref": "J5",
+            "pin": "8",
+            "pad": "8"
+          },
+          {
+            "ref": "R19",
+            "pin": "2",
+            "pad": "2"
+          }
+        ]
+      },
+      {
+        "code": 35,
+        "name": "SD_DAT2",
+        "nodes": [
+          {
+            "ref": "J5",
+            "pin": "1",
+            "pad": "1"
+          },
+          {
+            "ref": "R20",
+            "pin": "2",
+            "pad": "2"
+          }
+        ]
+      },
+      {
+        "code": 36,
         "name": "SI_AMI",
         "nodes": [
           {
@@ -7539,7 +8465,7 @@
         ]
       },
       {
-        "code": 34,
+        "code": 37,
         "name": "SI_DCLK",
         "nodes": [
           {
@@ -7555,7 +8481,7 @@
         ]
       },
       {
-        "code": 35,
+        "code": 38,
         "name": "SI_DCLK_MCU",
         "nodes": [
           {
@@ -7571,7 +8497,7 @@
         ]
       },
       {
-        "code": 36,
+        "code": 39,
         "name": "SI_DFS",
         "nodes": [
           {
@@ -7592,7 +8518,7 @@
         ]
       },
       {
-        "code": 37,
+        "code": 40,
         "name": "SI_DOUT",
         "nodes": [
           {
@@ -7608,7 +8534,7 @@
         ]
       },
       {
-        "code": 38,
+        "code": 41,
         "name": "SI_FMI",
         "nodes": [
           {
@@ -7624,7 +8550,7 @@
         ]
       },
       {
-        "code": 39,
+        "code": 42,
         "name": "SI_RCLK",
         "nodes": [
           {
@@ -7640,9 +8566,14 @@
         ]
       },
       {
-        "code": 40,
+        "code": 43,
         "name": "SI_RST",
         "nodes": [
+          {
+            "ref": "J5",
+            "pin": "2",
+            "pad": "2"
+          },
           {
             "ref": "R11",
             "pin": "1",
@@ -7661,9 +8592,14 @@
         ]
       },
       {
-        "code": 41,
+        "code": 44,
         "name": "SI_SCLK",
         "nodes": [
+          {
+            "ref": "J5",
+            "pin": "5",
+            "pad": "5"
+          },
           {
             "ref": "R10",
             "pin": "2",
@@ -7682,9 +8618,14 @@
         ]
       },
       {
-        "code": 42,
+        "code": 45,
         "name": "SI_SDIO",
         "nodes": [
+          {
+            "ref": "J5",
+            "pin": "3",
+            "pad": "3"
+          },
           {
             "ref": "R9",
             "pin": "2",
@@ -7703,7 +8644,7 @@
         ]
       },
       {
-        "code": 43,
+        "code": 46,
         "name": "VBUS",
         "nodes": [
           {
@@ -7742,8 +8683,8 @@
       }
     ],
     "summary": {
-      "components": 56,
-      "nets": 43,
+      "components": 63,
+      "nets": 46,
       "errors": 0,
       "warnings": 2
     }
@@ -7753,7 +8694,7 @@
       "type": "rect",
       "x": 0,
       "y": 0,
-      "w": 42900000,
+      "w": 56300000,
       "h": 18000000
     },
     "footprints": [
@@ -9753,7 +10694,8 @@
           "4": "HP_L"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m0007o",
@@ -9843,7 +10785,8 @@
           "2": "GND"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m0007p",
@@ -9936,7 +10879,8 @@
           "5": "JJY_PON"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m0007q",
@@ -9994,7 +10938,8 @@
           "2": "GND"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m0007r",
@@ -10342,8 +11287,8 @@
         "id": "f_m0007x",
         "compId": "c_m0001l",
         "ref": "R11",
-        "value": "100k",
-        "lcsc": "C25741",
+        "value": "10k",
+        "lcsc": "C25744",
         "dnp": false,
         "fpDef": {
           "id": "R_0402",
@@ -10778,7 +11723,8 @@
           "1": "GND"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m00085",
@@ -11014,7 +11960,8 @@
           "18": "HP_EN"
         },
         "zoneConnect": "solid",
-        "hideRef": true
+        "hideRef": true,
+        "hand": true
       },
       {
         "id": "f_m00086",
@@ -11742,6 +12689,523 @@
           "16": "SI_DOUT"
         },
         "zoneConnect": "solid",
+        "hideRef": true
+      },
+      {
+        "id": "f_sd031",
+        "compId": "c_sd016",
+        "ref": "C41",
+        "value": "10u",
+        "lcsc": "C19702",
+        "dnp": false,
+        "fpDef": {
+          "id": "C_0603",
+          "name": "C_0603",
+          "package": "0603",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.775,
+              "y": 0,
+              "w": 0.9,
+              "h": 0.95,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.775,
+              "y": 0,
+              "w": 0.9,
+              "h": 0.95,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1.6,
+            "h": 0.8,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -1.48,
+            "y0": -0.73,
+            "x1": 1.48,
+            "y1": 0.73
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 53600000,
+        "y": 1150000,
+        "rot": 0,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3_SD",
+          "2": "GND"
+        },
+        "hideRef": true
+      },
+      {
+        "id": "f_sd032",
+        "compId": "c_sd019",
+        "ref": "C42",
+        "value": "100n",
+        "lcsc": "C1525",
+        "dnp": false,
+        "fpDef": {
+          "id": "C_0402",
+          "name": "C_0402",
+          "package": "0402",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.48,
+              "y": 0,
+              "w": 0.56,
+              "h": 0.62,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.48,
+              "y": 0,
+              "w": 0.56,
+              "h": 0.62,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1,
+            "h": 0.5,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -0.91,
+            "y0": -0.46,
+            "x1": 0.91,
+            "y1": 0.46
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 51100000,
+        "y": 1150000,
+        "rot": 0,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3_SD",
+          "2": "GND"
+        },
+        "hideRef": true
+      },
+      {
+        "id": "f_sd033",
+        "compId": "c_sd013",
+        "ref": "FB2",
+        "value": "120R@100MHz",
+        "lcsc": "C14709",
+        "dnp": false,
+        "fpDef": {
+          "id": "R_0603",
+          "name": "R_0603",
+          "package": "0603",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.825,
+              "y": 0,
+              "w": 0.8,
+              "h": 0.95,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.825,
+              "y": 0,
+              "w": 0.8,
+              "h": 0.95,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1.6,
+            "h": 0.825,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -1.48,
+            "y0": -0.73,
+            "x1": 1.48,
+            "y1": 0.73
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 41750000,
+        "y": 15100000,
+        "rot": 270,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3",
+          "2": "+3V3_SD"
+        },
+        "hideRef": true
+      },
+      {
+        "id": "f_sd034",
+        "compId": "c_sd001",
+        "ref": "J5",
+        "value": "104031-0811",
+        "lcsc": "C585350",
+        "dnp": false,
+        "fpDef": {
+          "id": "microSD_HC_Molex_104031-0811",
+          "name": "microSD_HC_Molex_104031-0811",
+          "package": "",
+          "pads": [
+            {
+              "num": "1",
+              "x": -3.105,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": -2.005,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "3",
+              "x": -0.905,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "4",
+              "x": 0.195,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "5",
+              "x": 1.295,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "6",
+              "x": 2.395,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "7",
+              "x": 3.495,
+              "y": -5.45,
+              "w": 0.85,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "8",
+              "x": 4.545,
+              "y": -5.45,
+              "w": 0.75,
+              "h": 1.1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "9",
+              "x": -5.74,
+              "y": 0.7,
+              "w": 1.2,
+              "h": 1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "10",
+              "x": -5.74,
+              "y": 4.4,
+              "w": 1.2,
+              "h": 1,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": -5.565,
+              "y": -5.325,
+              "w": 1.55,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": 5.755,
+              "y": -5.1,
+              "w": 1.17,
+              "h": 1.8,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": 3.73,
+              "y": 5.375,
+              "w": 1.9,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            },
+            {
+              "num": "11",
+              "x": -2.24,
+              "y": 5.375,
+              "w": 1.9,
+              "h": 1.35,
+              "shape": "rect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 11.95,
+            "h": 15.4,
+            "cx": 0.02,
+            "cy": -2
+          },
+          "courtyard": {
+            "x0": -6.84,
+            "y0": -6.5,
+            "x1": 6.84,
+            "y1": 6.55
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 49850000,
+        "y": 9000000,
+        "rot": 90,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "SD_DAT2",
+          "2": "SI_RST",
+          "3": "SI_SDIO",
+          "4": "+3V3_SD",
+          "5": "SI_SCLK",
+          "6": "GND",
+          "7": "JJY_TCO_MCU",
+          "8": "SD_DAT1",
+          "9": "GND",
+          "10": "GND",
+          "11": "GND"
+        },
+        "hideRef": true,
+        "zoneConnect": "thermal"
+      },
+      {
+        "id": "f_sd035",
+        "compId": "c_sd022",
+        "ref": "R18",
+        "value": "47k",
+        "lcsc": "C25792",
+        "dnp": false,
+        "fpDef": {
+          "id": "R_0402",
+          "name": "R_0402",
+          "package": "0402",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1.05,
+            "h": 0.54,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -0.93,
+            "y0": -0.47,
+            "x1": 0.93,
+            "y1": 0.47
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 50400000,
+        "y": 16850000,
+        "rot": 0,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3_SD",
+          "2": "JJY_TCO_MCU"
+        },
+        "hideRef": true
+      },
+      {
+        "id": "f_sd036",
+        "compId": "c_sd025",
+        "ref": "R19",
+        "value": "47k",
+        "lcsc": "C25792",
+        "dnp": false,
+        "fpDef": {
+          "id": "R_0402",
+          "name": "R_0402",
+          "package": "0402",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1.05,
+            "h": 0.54,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -0.93,
+            "y0": -0.47,
+            "x1": 0.93,
+            "y1": 0.47
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 52600000,
+        "y": 16850000,
+        "rot": 0,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3_SD",
+          "2": "SD_DAT1"
+        },
+        "hideRef": true
+      },
+      {
+        "id": "f_sd037",
+        "compId": "c_sd028",
+        "ref": "R20",
+        "value": "47k",
+        "lcsc": "C25792",
+        "dnp": false,
+        "fpDef": {
+          "id": "R_0402",
+          "name": "R_0402",
+          "package": "0402",
+          "pads": [
+            {
+              "num": "1",
+              "x": -0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            },
+            {
+              "num": "2",
+              "x": 0.51,
+              "y": 0,
+              "w": 0.54,
+              "h": 0.64,
+              "shape": "roundrect",
+              "type": "smd"
+            }
+          ],
+          "body": {
+            "w": 1.05,
+            "h": 0.54,
+            "cx": 0,
+            "cy": 0
+          },
+          "courtyard": {
+            "x0": -0.93,
+            "y0": -0.47,
+            "x1": 0.93,
+            "y1": 0.47
+          },
+          "generated": false,
+          "verified": true
+        },
+        "x": 49100000,
+        "y": 1150000,
+        "rot": 0,
+        "side": "top",
+        "locked": true,
+        "padNets": {
+          "1": "+3V3_SD",
+          "2": "SD_DAT2"
+        },
         "hideRef": true
       }
     ],
@@ -25815,6 +27279,1434 @@
           "y": 14600000
         },
         "net": "SI_DCLK_MCU"
+      },
+      {
+        "id": "t_sd038",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 55300000,
+          "y": 11395000
+        },
+        "b": {
+          "x": 54100000,
+          "y": 11395000
+        },
+        "net": "GND"
+      },
+      {
+        "id": "t_sd039",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52090000,
+          "y": 16850000
+        },
+        "b": {
+          "x": 51900000,
+          "y": 16600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd040",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 51900000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 51600000,
+          "y": 16300000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd041",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 51600000,
+          "y": 16300000
+        },
+        "b": {
+          "x": 51600000,
+          "y": 16200000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd042",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 51600000,
+          "y": 16200000
+        },
+        "b": {
+          "x": 51500000,
+          "y": 16100000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd043",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 51500000,
+          "y": 16100000
+        },
+        "b": {
+          "x": 50300000,
+          "y": 16100000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd044",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50300000,
+          "y": 16100000
+        },
+        "b": {
+          "x": 49900000,
+          "y": 16500000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd045",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 49900000,
+          "y": 16500000
+        },
+        "b": {
+          "x": 49900000,
+          "y": 16600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd046",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 49900000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 49890000,
+          "y": 16850000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd047",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52825000,
+          "y": 1150000
+        },
+        "b": {
+          "x": 52400000,
+          "y": 1600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd048",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52400000,
+          "y": 1600000
+        },
+        "b": {
+          "x": 52400000,
+          "y": 1700000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd049",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52400000,
+          "y": 1700000
+        },
+        "b": {
+          "x": 52200000,
+          "y": 1900000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd050",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52200000,
+          "y": 1900000
+        },
+        "b": {
+          "x": 51000000,
+          "y": 1900000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd051",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 51000000,
+          "y": 1900000
+        },
+        "b": {
+          "x": 50700000,
+          "y": 1600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd052",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50700000,
+          "y": 1600000
+        },
+        "b": {
+          "x": 50700000,
+          "y": 1400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd053",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50700000,
+          "y": 1400000
+        },
+        "b": {
+          "x": 50620000,
+          "y": 1150000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd054",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50620000,
+          "y": 1150000
+        },
+        "b": {
+          "x": 50400000,
+          "y": 1400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd055",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50400000,
+          "y": 1400000
+        },
+        "b": {
+          "x": 50400000,
+          "y": 1700000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd056",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50400000,
+          "y": 1700000
+        },
+        "b": {
+          "x": 50200000,
+          "y": 1900000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd057",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 50200000,
+          "y": 1900000
+        },
+        "b": {
+          "x": 49000000,
+          "y": 1900000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd058",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 49000000,
+          "y": 1900000
+        },
+        "b": {
+          "x": 48600000,
+          "y": 1500000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd059",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 48600000,
+          "y": 1500000
+        },
+        "b": {
+          "x": 48600000,
+          "y": 1400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd060",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 48600000,
+          "y": 1400000
+        },
+        "b": {
+          "x": 48590000,
+          "y": 1150000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd061",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 55300000,
+          "y": 5895000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 5500000
+        },
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "t_sd062",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54800000,
+          "y": 5500000
+        },
+        "b": {
+          "x": 52600000,
+          "y": 3300000
+        },
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "t_sd063",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 52600000,
+          "y": 3300000
+        },
+        "b": {
+          "x": 50500000,
+          "y": 1200000
+        },
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "t_sd064",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 50500000,
+          "y": 1200000
+        },
+        "b": {
+          "x": 49700000,
+          "y": 1200000
+        },
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "t_sd065",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 49700000,
+          "y": 1200000
+        },
+        "b": {
+          "x": 49610000,
+          "y": 1150000
+        },
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "t_sd066",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 55300000,
+          "y": 13545000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 13800000
+        },
+        "net": "SD_DAT1"
+      },
+      {
+        "id": "t_sd067",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54800000,
+          "y": 13800000
+        },
+        "b": {
+          "x": 53700000,
+          "y": 13800000
+        },
+        "net": "SD_DAT1"
+      },
+      {
+        "id": "t_sd068",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 53700000,
+          "y": 13800000
+        },
+        "b": {
+          "x": 53700000,
+          "y": 16200000
+        },
+        "net": "SD_DAT1"
+      },
+      {
+        "id": "t_sd069",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 53700000,
+          "y": 16200000
+        },
+        "b": {
+          "x": 53300000,
+          "y": 16600000
+        },
+        "net": "SD_DAT1"
+      },
+      {
+        "id": "t_sd070",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 53300000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 53110000,
+          "y": 16850000
+        },
+        "net": "SD_DAT1"
+      },
+      {
+        "id": "t_sd071",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 39750000,
+          "y": 9510000
+        },
+        "b": {
+          "x": 39900000,
+          "y": 9700000
+        },
+        "net": "+3V3"
+      },
+      {
+        "id": "t_sd072",
+        "layer": "B.Cu",
+        "width": 300000,
+        "a": {
+          "x": 39900000,
+          "y": 9700000
+        },
+        "b": {
+          "x": 40600000,
+          "y": 10400000
+        },
+        "net": "+3V3"
+      },
+      {
+        "id": "t_sd073",
+        "layer": "B.Cu",
+        "width": 300000,
+        "a": {
+          "x": 40600000,
+          "y": 10400000
+        },
+        "b": {
+          "x": 40600000,
+          "y": 14500000
+        },
+        "net": "+3V3"
+      },
+      {
+        "id": "t_sd074",
+        "layer": "B.Cu",
+        "width": 300000,
+        "a": {
+          "x": 40600000,
+          "y": 14500000
+        },
+        "b": {
+          "x": 41700000,
+          "y": 15600000
+        },
+        "net": "+3V3"
+      },
+      {
+        "id": "t_sd075",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 41700000,
+          "y": 15600000
+        },
+        "b": {
+          "x": 41750000,
+          "y": 15925000
+        },
+        "net": "+3V3"
+      },
+      {
+        "id": "t_sd076",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 50910000,
+          "y": 16850000
+        },
+        "b": {
+          "x": 51100000,
+          "y": 16600000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd077",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 51100000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 55200000,
+          "y": 12500000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd078",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 55200000,
+          "y": 12500000
+        },
+        "b": {
+          "x": 55300000,
+          "y": 12495000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd079",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 55300000,
+          "y": 9195000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 9400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd080",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 54800000,
+          "y": 9400000
+        },
+        "b": {
+          "x": 54400000,
+          "y": 9400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd081",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 54400000,
+          "y": 9400000
+        },
+        "b": {
+          "x": 52100000,
+          "y": 11700000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd082",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52100000,
+          "y": 11700000
+        },
+        "b": {
+          "x": 52100000,
+          "y": 16600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd083",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52100000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 52090000,
+          "y": 16850000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd084",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 49890000,
+          "y": 16850000
+        },
+        "b": {
+          "x": 49700000,
+          "y": 16600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd085",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 49700000,
+          "y": 16600000
+        },
+        "b": {
+          "x": 47500000,
+          "y": 14400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd086",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 47500000,
+          "y": 14400000
+        },
+        "b": {
+          "x": 42200000,
+          "y": 14400000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd087",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 42200000,
+          "y": 14400000
+        },
+        "b": {
+          "x": 41750000,
+          "y": 14275000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd088",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52825000,
+          "y": 1150000
+        },
+        "b": {
+          "x": 52400000,
+          "y": 1600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd089",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52400000,
+          "y": 1600000
+        },
+        "b": {
+          "x": 52400000,
+          "y": 2700000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd090",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52400000,
+          "y": 2700000
+        },
+        "b": {
+          "x": 52000000,
+          "y": 3100000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd091",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52000000,
+          "y": 3100000
+        },
+        "b": {
+          "x": 52000000,
+          "y": 6600000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd092",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 52000000,
+          "y": 6600000
+        },
+        "b": {
+          "x": 54500000,
+          "y": 9100000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd093",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 54500000,
+          "y": 9100000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 9100000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd094",
+        "layer": "F.Cu",
+        "width": 300000,
+        "a": {
+          "x": 54800000,
+          "y": 9100000
+        },
+        "b": {
+          "x": 55300000,
+          "y": 9195000
+        },
+        "net": "+3V3_SD"
+      },
+      {
+        "id": "t_sd095",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 39750000,
+          "y": 12390000
+        },
+        "b": {
+          "x": 39900000,
+          "y": 12600000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd096",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 39900000,
+          "y": 12600000
+        },
+        "b": {
+          "x": 44100000,
+          "y": 16800000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd097",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 44100000,
+          "y": 16800000
+        },
+        "b": {
+          "x": 50800000,
+          "y": 16800000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd098",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 50800000,
+          "y": 16800000
+        },
+        "b": {
+          "x": 50910000,
+          "y": 16850000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd099",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 22190000,
+          "y": 9000000
+        },
+        "b": {
+          "x": 22400000,
+          "y": 9300000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd100",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 22400000,
+          "y": 9300000
+        },
+        "b": {
+          "x": 22600000,
+          "y": 9500000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd101",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 22600000,
+          "y": 9500000
+        },
+        "b": {
+          "x": 22600000,
+          "y": 9700000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd102",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 22600000,
+          "y": 9700000
+        },
+        "b": {
+          "x": 23800000,
+          "y": 9700000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd103",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 23800000,
+          "y": 9700000
+        },
+        "b": {
+          "x": 23900000,
+          "y": 9600000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd104",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 23900000,
+          "y": 9600000
+        },
+        "b": {
+          "x": 23900000,
+          "y": 8000000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd105",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 23900000,
+          "y": 8000000
+        },
+        "b": {
+          "x": 24900000,
+          "y": 8000000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd106",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 24900000,
+          "y": 8000000
+        },
+        "b": {
+          "x": 25100000,
+          "y": 8200000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd107",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 25100000,
+          "y": 8200000
+        },
+        "b": {
+          "x": 27300000,
+          "y": 8200000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd108",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 27300000,
+          "y": 8200000
+        },
+        "b": {
+          "x": 30400000,
+          "y": 5100000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd109",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 30400000,
+          "y": 5100000
+        },
+        "b": {
+          "x": 41300000,
+          "y": 5100000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd110",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 41300000,
+          "y": 5100000
+        },
+        "b": {
+          "x": 41400000,
+          "y": 5000000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd111",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 41400000,
+          "y": 5000000
+        },
+        "b": {
+          "x": 52700000,
+          "y": 5000000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd112",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 52700000,
+          "y": 5000000
+        },
+        "b": {
+          "x": 54400000,
+          "y": 6700000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd113",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54400000,
+          "y": 6700000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 6700000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd114",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54800000,
+          "y": 6700000
+        },
+        "b": {
+          "x": 55300000,
+          "y": 6995000
+        },
+        "net": "SI_RST"
+      },
+      {
+        "id": "t_sd115",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 16830000,
+          "y": 1380000
+        },
+        "b": {
+          "x": 17600000,
+          "y": 1700000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd116",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 17600000,
+          "y": 1700000
+        },
+        "b": {
+          "x": 19100000,
+          "y": 3200000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd117",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 19100000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 27400000,
+          "y": 3200000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd118",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 27400000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 27700000,
+          "y": 2900000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd119",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 27700000,
+          "y": 2900000
+        },
+        "b": {
+          "x": 29900000,
+          "y": 2900000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd120",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 29900000,
+          "y": 2900000
+        },
+        "b": {
+          "x": 31600000,
+          "y": 4600000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd121",
+        "layer": "B.Cu",
+        "width": 150000,
+        "a": {
+          "x": 31600000,
+          "y": 4600000
+        },
+        "b": {
+          "x": 38800000,
+          "y": 4600000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd122",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 38800000,
+          "y": 4600000
+        },
+        "b": {
+          "x": 41200000,
+          "y": 7000000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd123",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 41200000,
+          "y": 7000000
+        },
+        "b": {
+          "x": 51600000,
+          "y": 7000000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd124",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 51600000,
+          "y": 7000000
+        },
+        "b": {
+          "x": 54700000,
+          "y": 10100000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd125",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54700000,
+          "y": 10100000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 10200000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd126",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54800000,
+          "y": 10200000
+        },
+        "b": {
+          "x": 55300000,
+          "y": 10295000
+        },
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "t_sd127",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 19370000,
+          "y": 1380000
+        },
+        "b": {
+          "x": 20200000,
+          "y": 1500000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd128",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 20200000,
+          "y": 1500000
+        },
+        "b": {
+          "x": 21900000,
+          "y": 3200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd129",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 21900000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 27400000,
+          "y": 3200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd130",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 27400000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 27700000,
+          "y": 2900000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd131",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 27700000,
+          "y": 2900000
+        },
+        "b": {
+          "x": 29900000,
+          "y": 2900000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd132",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 29900000,
+          "y": 2900000
+        },
+        "b": {
+          "x": 30200000,
+          "y": 3200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd133",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 30200000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 37500000,
+          "y": 3200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd134",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 37500000,
+          "y": 3200000
+        },
+        "b": {
+          "x": 39500000,
+          "y": 1200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd135",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 39500000,
+          "y": 1200000
+        },
+        "b": {
+          "x": 48100000,
+          "y": 1200000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd136",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 48100000,
+          "y": 1200000
+        },
+        "b": {
+          "x": 54800000,
+          "y": 7900000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd137",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 54800000,
+          "y": 7900000
+        },
+        "b": {
+          "x": 55300000,
+          "y": 8095000
+        },
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "t_sd138",
+        "layer": "In2.Cu",
+        "width": 150000,
+        "a": {
+          "x": 50800000,
+          "y": 16800000
+        },
+        "b": {
+          "x": 51100000,
+          "y": 16600000
+        },
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "t_sd139",
+        "layer": "F.Cu",
+        "width": 150000,
+        "a": {
+          "x": 50800000,
+          "y": 16800000
+        },
+        "b": {
+          "x": 51100000,
+          "y": 16600000
+        },
+        "net": "JJY_TCO_MCU"
       }
     ],
     "vias": [
@@ -26601,6 +29493,362 @@
         "diameter": 450000,
         "drill": 200000,
         "net": "JJY_SEL"
+      },
+      {
+        "id": "v_sd140",
+        "x": 54100000,
+        "y": 11395000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND"
+      },
+      {
+        "id": "v_sd141",
+        "x": 52600000,
+        "y": 3300000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "v_sd142",
+        "x": 49700000,
+        "y": 1200000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SD_DAT2"
+      },
+      {
+        "id": "v_sd143",
+        "x": 39900000,
+        "y": 9700000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "+3V3"
+      },
+      {
+        "id": "v_sd144",
+        "x": 41700000,
+        "y": 15600000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "+3V3"
+      },
+      {
+        "id": "v_sd145",
+        "x": 51100000,
+        "y": 16600000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "v_sd146",
+        "x": 55200000,
+        "y": 12500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "v_sd147",
+        "x": 39900000,
+        "y": 12600000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "JJY_TCO_MCU"
+      },
+      {
+        "id": "v_sd148",
+        "x": 23900000,
+        "y": 8000000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SI_RST"
+      },
+      {
+        "id": "v_sd149",
+        "x": 52700000,
+        "y": 5000000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SI_RST"
+      },
+      {
+        "id": "v_sd150",
+        "x": 38800000,
+        "y": 4600000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "v_sd151",
+        "x": 54700000,
+        "y": 10100000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SI_SCLK"
+      },
+      {
+        "id": "v_sd152",
+        "x": 54800000,
+        "y": 7900000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "SI_SDIO"
+      },
+      {
+        "id": "v_sd153",
+        "x": 43670000,
+        "y": 1747000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd154",
+        "x": 46670000,
+        "y": 1747000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd155",
+        "x": 50143000,
+        "y": 2513000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd156",
+        "x": 53110000,
+        "y": 2162000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd157",
+        "x": 55425000,
+        "y": 1630000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd158",
+        "x": 43500000,
+        "y": 4500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd159",
+        "x": 46500000,
+        "y": 4500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd160",
+        "x": 49500000,
+        "y": 4500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd161",
+        "x": 51391000,
+        "y": 3731000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd162",
+        "x": 55394000,
+        "y": 4781000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd163",
+        "x": 43275000,
+        "y": 7699000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd164",
+        "x": 46500000,
+        "y": 7500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd165",
+        "x": 49500000,
+        "y": 7500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd166",
+        "x": 52138000,
+        "y": 8324000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd167",
+        "x": 43500000,
+        "y": 10500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd168",
+        "x": 46500000,
+        "y": 10500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd169",
+        "x": 49500000,
+        "y": 10500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd170",
+        "x": 52350000,
+        "y": 10500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd171",
+        "x": 43275000,
+        "y": 13699000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd172",
+        "x": 46500000,
+        "y": 13500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd173",
+        "x": 49500000,
+        "y": 13500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd174",
+        "x": 52800000,
+        "y": 13500000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd175",
+        "x": 54220000,
+        "y": 12718000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd176",
+        "x": 43275000,
+        "y": 16699000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd177",
+        "x": 46394000,
+        "y": 16219000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd178",
+        "x": 49760000,
+        "y": 15797000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd179",
+        "x": 52685000,
+        "y": 15929000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
+      },
+      {
+        "id": "v_sd180",
+        "x": 55425000,
+        "y": 16630000,
+        "diameter": 450000,
+        "drill": 200000,
+        "net": "GND",
+        "stitch": true
       }
     ],
     "zones": [
@@ -26614,11 +29862,11 @@
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 17700000
           },
           {
@@ -26642,11 +29890,11 @@
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 17700000
           },
           {
@@ -26670,11 +29918,11 @@
             "y": 400000
           },
           {
-            "x": 42499999,
+            "x": 55899999,
             "y": 400000
           },
           {
-            "x": 42499999,
+            "x": 55899999,
             "y": 17600000
           },
           {
@@ -26698,11 +29946,11 @@
             "y": 450000
           },
           {
-            "x": 42449999,
+            "x": 55849999,
             "y": 450000
           },
           {
-            "x": 42449999,
+            "x": 55849999,
             "y": 17550000
           },
           {
@@ -26726,11 +29974,11 @@
             "y": 450000
           },
           {
-            "x": 42449999,
+            "x": 55849999,
             "y": 450000
           },
           {
-            "x": 42449999,
+            "x": 55849999,
             "y": 17550000
           },
           {
@@ -26754,11 +30002,11 @@
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 17700000
           },
           {
@@ -26782,11 +30030,11 @@
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 300000
           },
           {
-            "x": 42599999,
+            "x": 55999999,
             "y": 17700000
           },
           {
@@ -26812,7 +30060,7 @@
       "layers": 4,
       "angleMode": "45"
     },
-    "netlistHash": "2a8e99c1"
+    "netlistHash": "a783480d"
   },
   "board": {
     "fab": {
@@ -29905,7 +33153,7 @@
         }
       }
     ],
-    "lib": "* U1 ESP32-S3 SuperMini: 5V -> 3.3V LDO ME6217 (PSRR 65dB at 1kHz, falling above 10kHz = estimate; 0.8A limit), chip load 100mA (estimate), GPIO1/8/11 = H (running)\n.subckt SUPERMINI TX RX XSMT DATA ADC RCLK DOUT DFS DCLK V5 GND V33 LRCK BCK RST SCL SDA EN\n.func smin(a,b) {-0.03*ln(exp(-(a)/0.03)+exp(-(b)/0.03))}\nCHP V5 HP 1p\nRHP HP GND 159k\nBLDO V5 V33 I=0.8*tanh(20*(smin(3.3+0.00056*(V(V5,GND)-5)+0.05*V(HP,GND),V(V5,GND)*0.98)-V(V33,GND))/0.8)\nRLOAD V33 GND 33\nRX1 V33 XSMT 50\nRE1 V33 EN 50\nRR1 V33 RST 50\nRTX TX GND 1Meg\nRRX RX GND 1Meg\nCRX RX GND 5p\nRDA DATA GND 1Meg\nRAD ADC GND 1Meg\nCAD ADC GND 5p\nRRC RCLK GND 1Meg\nRDO DOUT GND 1Meg\nRDF DFS GND 1Meg\nRDC DCLK GND 1Meg\nRLR LRCK GND 1Meg\nRBC BCK GND 1Meg\nRSC SCL GND 1Meg\nRSD SDA GND 1Meg\n.ends\n* U2 PCM5102A: AVDD+CPVDD 22mA typ (TI SLAS859C), DVDD 8mA (estimate), VNEG = -CPVDD, LDOO = 1.8V. OUTL/OUTR are given as signal inputs. PSRR 60dB is an ASSUMPTION\n.subckt PCM5102A CPVDD CAPP CPGND CAPM VNEG OUTL OUTR AVDD AGND DEMP FLT SCK BCK DIN LRCK FMT XSMT LDOO DGND DVDD\nRCP CPVDD CPGND 300\nRAV AVDD AGND 300\nRDV DVDD DGND 412\nEVN VN CPGND CPVDD CPGND -1\nRVN VN VNEG 20\nBLD LD DGND V=1.8*tanh(V(DVDD,DGND))\nRLD LD LDOO 10\nRC1 CAPP CPGND 1Meg\nRC2 CAPM CPGND 1Meg\nROL OUTL AGND 1Meg\nROR OUTR AGND 1Meg\nBNL AGND OUTL I=0.001*(V(AVDD,AGND)-3.3)\nBNR AGND OUTR I=0.001*(V(AVDD,AGND)-3.3)\nRBC BCK DGND 1Meg\nRDI DIN DGND 1Meg\nRLR LRCK DGND 1Meg\nRXS XSMT DGND 1Meg\n.ends\n* U3 PAM8908: gain/RIN from G0,G1 (datasheet table), HPVDD/HPVSS = +-PVDD/2, IQ 4mA, EN VIH 1.4V. PSRR 75dB at 1kHz (datasheet), falling above 10kHz (assumption). Output 0.5 ohm is an ASSUMPTION (not in datasheet)\n.subckt PAM8908 INLN INLP INRP INRN OUTR G0 G1 HPVSS CAPM PGND CAPP HPVDD EN PVDD SGND OUTL EP\n.func on() {0.5+0.5*tanh((V(EN,SGND)-1.0)/0.1)}\n.func h0() {0.5+0.5*tanh((V(G0,SGND)-1)/0.1)}\n.func h1() {0.5+0.5*tanh((V(G1,SGND)-1)/0.1)}\n.func gain() {0.501+h0()*(1-h1())*0.499+h1()*(1-h0())*0.912+h0()*h1()*1.494}\n.func gin() {37.88u+h0()*(1-h1())*12.63u+h1()*(1-h0())*22.73u+h0()*h1()*37.88u}\nRIQ PVDD PGND 1250\nBHP HP PGND V=V(PVDD,PGND)/2*on()\nRHP HP HPVDD 2\nBHN HN PGND V=-V(PVDD,PGND)/2*on()\nRHN HN HPVSS 2\nBIL INLN SGND I=V(INLN,INLP)*gin()\nBIR INRN SGND I=V(INRN,INRP)*gin()\nRIP INLP SGND 1Meg\nRIQ2 INRP SGND 1Meg\nCPS PVDD PSH 1p\nRPS PSH PGND 159k\n.func ps() {0.000178*(V(PVDD,PGND)-5)+0.0178*V(PSH,PGND)}\nBOL OL SGND V=on()*ps()+on()*limit(-gain()*V(INLN,INLP),-0.95*V(HPVDD,HPVSS)/2,0.95*V(HPVDD,HPVSS)/2)\nROL OL OUTL 0.5\nBOR OR SGND V=on()*ps()+on()*limit(-gain()*V(INRN,INRP),-0.95*V(HPVDD,HPVSS)/2,0.95*V(HPVDD,HPVSS)/2)\nROR OR OUTR 0.5\nBPL PVDD PGND I=abs(V(OL,OUTL))/0.5+abs(V(OR,OUTR))/0.5\nRG0 G0 SGND 1Meg\nRG1 G1 SGND 1Meg\nREN EN SGND 1Meg\nRCP CAPP PGND 1Meg\nRCM CAPM PGND 1Meg\nREP EP PGND 1m\n.ends\n* U5 TLV75533: 3.3V, 0.5A limit, EN, PSRR 46dB at 100kHz (datasheet), 60dB at 1kHz (estimate)\n.subckt TLV75533 IN GND EN NC OUT\n.func smin(a,b) {-0.03*ln(exp(-(a)/0.03)+exp(-(b)/0.03))}\nCHP IN HP 1p\nRHP HP GND 159k\nBP IN OUT I=0.5*tanh(20*(smin(3.3+0.001*(V(IN,GND)-5)+0.05*V(HP,GND),V(IN,GND)*0.98)*(0.5+0.5*tanh((V(EN,GND)-0.7)/0.1))-V(OUT,GND))/0.5)\nRQ IN GND 200k\nREN EN GND 1Meg\nRNC NC GND 1Meg\n.ends\n* U7 Si4732-A10: VDD 22mA (estimate), FMI 4k||5pF, AMI 8pF (approx.). LOUT is given as a signal input\n.subckt SI4732 LOUT DCLK INT GPO1 NC FMI RFGND AMI RST SENB SCLK SDIO RCLK VDD GND ROUT\nRVD VDD GND 150\nRFM FMI RFGND 4k\nCFM FMI RFGND 5p\nRAM AMI RFGND 1Meg\nCAM AMI RFGND 8p\nRLO LOUT GND 1Meg\nRRO ROUT GND 1Meg\nRDC DCLK GND 1Meg\nRIN INT GND 1Meg\nRG1 GPO1 GND 1Meg\nRNC NC GND 1Meg\nRRS RST GND 1Meg\nRSC SCLK GND 1Meg\nRSD SDIO GND 1Meg\nRRC RCLK GND 1Meg\n.ends\n* J2: 32 ohm headphones plugged in (external load)\n.subckt HP32 T R1 R2 S\nRL T R2 32\nRR R1 R2 32\nRS S R2 1m\n.ends\n* J4: JJY receiver module 0.1mA (estimate). TCO is given as a signal input\n.subckt JJYMOD VCC GND TCO SEL PON\nRV VCC GND 33k\nRT TCO GND 1Meg\nRS SEL GND 1Meg\nRP PON GND 1Meg\n.ends\n* D2/D3 PESD5V0S1BB is bidirectional (the plain diode model would clip the negative half wave)\n.subckt ESDBI K A\nD1 M K DZ\nD2 M A DZ\n.model DZ D(IS=1e-14 N=1 RS=0.5 BV=6.5 IBV=1m CJO=70p)\n.ends\n* FB1 BLM18PG121SN1D: DCR 50mohm max, 120ohm at 100MHz (datasheet). 0.45uH is an estimate\n.subckt BEAD120 A B\nRDC A M 50m\nLB M B 0.45u\nRP M B 120\n.ends\n.model ESD5Z D(IS=1e-14 N=1 RS=0.5 BV=6.4 IBV=1m CJO=150p)\n* supply capacitors: effective capacitance under DC bias (estimate) + ESR 10mohm\n.subckt CAP_C1 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C2 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C3 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C6 A B\nC1 A M 1.1u\nR1 M B 10m\n.ends\n.subckt CAP_C5 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C19 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C21 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C23 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C35 A B\nC1 A M 0.7u\nR1 M B 10m\n.ends\n.subckt CAP_C7 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C18 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C20 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C22 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C34 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends",
+    "lib": "* U1 ESP32-S3 SuperMini: 5V -> 3.3V LDO ME6217 (PSRR 65dB at 1kHz, falling above 10kHz = estimate; 0.8A limit), chip load 100mA (estimate), GPIO1/8/11 = H (running)\n.subckt SUPERMINI TX RX XSMT DATA ADC RCLK DOUT DFS DCLK V5 GND V33 LRCK BCK RST SCL SDA EN\n.func smin(a,b) {-0.03*ln(exp(-(a)/0.03)+exp(-(b)/0.03))}\nCHP V5 HP 1p\nRHP HP GND 159k\nBLDO V5 V33 I=0.8*tanh(20*(smin(3.3+0.00056*(V(V5,GND)-5)+0.05*V(HP,GND),V(V5,GND)*0.98)-V(V33,GND))/0.8)\nRLOAD V33 GND 33\nRX1 V33 XSMT 50\nRE1 V33 EN 50\nRR1 V33 RST 50\nRTX TX GND 1Meg\nRRX RX GND 1Meg\nCRX RX GND 5p\nRDA DATA GND 1Meg\nRAD ADC GND 1Meg\nCAD ADC GND 5p\nRRC RCLK GND 1Meg\nRDO DOUT GND 1Meg\nRDF DFS GND 1Meg\nRDC DCLK GND 1Meg\nRLR LRCK GND 1Meg\nRBC BCK GND 1Meg\nRSC SCL GND 1Meg\nRSD SDA GND 1Meg\n.ends\n* U2 PCM5102A: AVDD+CPVDD 22mA typ (TI SLAS859C), DVDD 8mA (estimate), VNEG = -CPVDD, LDOO = 1.8V. OUTL/OUTR are given as signal inputs. PSRR 60dB is an ASSUMPTION\n.subckt PCM5102A CPVDD CAPP CPGND CAPM VNEG OUTL OUTR AVDD AGND DEMP FLT SCK BCK DIN LRCK FMT XSMT LDOO DGND DVDD\nRCP CPVDD CPGND 300\nRAV AVDD AGND 300\nRDV DVDD DGND 412\nEVN VN CPGND CPVDD CPGND -1\nRVN VN VNEG 20\nBLD LD DGND V=1.8*tanh(V(DVDD,DGND))\nRLD LD LDOO 10\nRC1 CAPP CPGND 1Meg\nRC2 CAPM CPGND 1Meg\nROL OUTL AGND 1Meg\nROR OUTR AGND 1Meg\nBNL AGND OUTL I=0.001*(V(AVDD,AGND)-3.3)\nBNR AGND OUTR I=0.001*(V(AVDD,AGND)-3.3)\nRBC BCK DGND 1Meg\nRDI DIN DGND 1Meg\nRLR LRCK DGND 1Meg\nRXS XSMT DGND 1Meg\n.ends\n* U3 PAM8908: gain/RIN from G0,G1 (datasheet table), HPVDD/HPVSS = +-PVDD/2, IQ 4mA, EN VIH 1.4V. PSRR 75dB at 1kHz (datasheet), falling above 10kHz (assumption). Output 0.5 ohm is an ASSUMPTION (not in datasheet)\n.subckt PAM8908 INLN INLP INRP INRN OUTR G0 G1 HPVSS CAPM PGND CAPP HPVDD EN PVDD SGND OUTL EP\n.func on() {0.5+0.5*tanh((V(EN,SGND)-1.0)/0.1)}\n.func h0() {0.5+0.5*tanh((V(G0,SGND)-1)/0.1)}\n.func h1() {0.5+0.5*tanh((V(G1,SGND)-1)/0.1)}\n.func gain() {0.501+h0()*(1-h1())*0.499+h1()*(1-h0())*0.912+h0()*h1()*1.494}\n.func gin() {37.88u+h0()*(1-h1())*12.63u+h1()*(1-h0())*22.73u+h0()*h1()*37.88u}\nRIQ PVDD PGND 1250\nBHP HP PGND V=V(PVDD,PGND)/2*on()\nRHP HP HPVDD 2\nBHN HN PGND V=-V(PVDD,PGND)/2*on()\nRHN HN HPVSS 2\nBIL INLN SGND I=V(INLN,INLP)*gin()\nBIR INRN SGND I=V(INRN,INRP)*gin()\nRIP INLP SGND 1Meg\nRIQ2 INRP SGND 1Meg\nCPS PVDD PSH 1p\nRPS PSH PGND 159k\n.func ps() {0.000178*(V(PVDD,PGND)-5)+0.0178*V(PSH,PGND)}\nBOL OL SGND V=on()*ps()+on()*limit(-gain()*V(INLN,INLP),-0.95*V(HPVDD,HPVSS)/2,0.95*V(HPVDD,HPVSS)/2)\nROL OL OUTL 0.5\nBOR OR SGND V=on()*ps()+on()*limit(-gain()*V(INRN,INRP),-0.95*V(HPVDD,HPVSS)/2,0.95*V(HPVDD,HPVSS)/2)\nROR OR OUTR 0.5\nBPL PVDD PGND I=abs(V(OL,OUTL))/0.5+abs(V(OR,OUTR))/0.5\nRG0 G0 SGND 1Meg\nRG1 G1 SGND 1Meg\nREN EN SGND 1Meg\nRCP CAPP PGND 1Meg\nRCM CAPM PGND 1Meg\nREP EP PGND 1m\n.ends\n* U5 TLV75533: 3.3V, 0.5A limit, EN, PSRR 46dB at 100kHz (datasheet), 60dB at 1kHz (estimate)\n.subckt TLV75533 IN GND EN NC OUT\n.func smin(a,b) {-0.03*ln(exp(-(a)/0.03)+exp(-(b)/0.03))}\nCHP IN HP 1p\nRHP HP GND 159k\nBP IN OUT I=0.5*tanh(20*(smin(3.3+0.001*(V(IN,GND)-5)+0.05*V(HP,GND),V(IN,GND)*0.98)*(0.5+0.5*tanh((V(EN,GND)-0.7)/0.1))-V(OUT,GND))/0.5)\nRQ IN GND 200k\nREN EN GND 1Meg\nRNC NC GND 1Meg\n.ends\n* U7 Si4732-A10: VDD 22mA (estimate), FMI 4k||5pF, AMI 8pF (approx.). LOUT is given as a signal input\n.subckt SI4732 LOUT DCLK INT GPO1 NC FMI RFGND AMI RST SENB SCLK SDIO RCLK VDD GND ROUT\nRVD VDD GND 150\nRFM FMI RFGND 4k\nCFM FMI RFGND 5p\nRAM AMI RFGND 1Meg\nCAM AMI RFGND 8p\nRLO LOUT GND 1Meg\nRRO ROUT GND 1Meg\nRDC DCLK GND 1Meg\nRIN INT GND 1Meg\nRG1 GPO1 GND 1Meg\nRNC NC GND 1Meg\nRRS RST GND 1Meg\nRSC SCLK GND 1Meg\nRSD SDIO GND 1Meg\nRRC RCLK GND 1Meg\n.ends\n* J2: 32 ohm headphones plugged in (external load)\n.subckt HP32 T R1 R2 S\nRL T R2 32\nRR R1 R2 32\nRS S R2 1m\n.ends\n* J4: JJY receiver module 0.1mA (estimate). TCO is given as a signal input\n.subckt JJYMOD VCC GND TCO SEL PON\nRV VCC GND 33k\nRT TCO GND 1Meg\nRS SEL GND 1Meg\nRP PON GND 1Meg\n.ends\n* D2/D3 PESD5V0S1BB is bidirectional (the plain diode model would clip the negative half wave)\n.subckt ESDBI K A\nD1 M K DZ\nD2 M A DZ\n.model DZ D(IS=1e-14 N=1 RS=0.5 BV=6.5 IBV=1m CJO=70p)\n.ends\n* FB1 BLM18PG121SN1D: DCR 50mohm max, 120ohm at 100MHz (datasheet). 0.45uH is an estimate\n.subckt BEAD120 A B\nRDC A M 50m\nLB M B 0.45u\nRP M B 120\n.ends\n.model ESD5Z D(IS=1e-14 N=1 RS=0.5 BV=6.4 IBV=1m CJO=150p)\n* supply capacitors: effective capacitance under DC bias (estimate) + ESR 10mohm\n.subckt CAP_C1 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C2 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C3 A B\nC1 A M 0.5u\nR1 M B 10m\n.ends\n.subckt CAP_C6 A B\nC1 A M 1.1u\nR1 M B 10m\n.ends\n.subckt CAP_C5 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C19 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C21 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C23 A B\nC1 A M 7u\nR1 M B 10m\n.ends\n.subckt CAP_C35 A B\nC1 A M 0.7u\nR1 M B 10m\n.ends\n.subckt CAP_C7 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C18 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C20 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C22 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n.subckt CAP_C34 A B\nC1 A M 0.09u\nR1 M B 10m\n.ends\n* J5 microSD card, not selected (CS = H): standby 0.2mA, inputs 10pF, internal 50k pull-up on DAT3/CS (typ)\n.subckt SDCARD D2 CS CMD VDD CLK VSS D0 D1 DB DA SH\nRQ VDD VSS 16.5k\nRP VDD CS 50k\nCS1 CS VSS 10p\nCM CMD VSS 10p\nCK CLK VSS 10p\nCO D0 VSS 10p\nR2 D2 VSS 10Meg\nR1 D1 VSS 10Meg\nR3 DB VSS 1Meg\nR4 DA VSS 1Meg\nR5 SH VSS 1Meg\n.ends\n",
     "models": {
       "c_m0000c": {
         "mode": "spice",
@@ -30029,6 +33277,26 @@
       "c_m00016": {
         "mode": "spice",
         "spice": "CAP_C34",
+        "pins": "1 2"
+      },
+      "c_sd001": {
+        "mode": "spice",
+        "spice": "SDCARD",
+        "pins": "1 2 3 4 5 6 7 8 9 10 11"
+      },
+      "c_sd013": {
+        "mode": "spice",
+        "spice": "BEAD120",
+        "pins": "1 2"
+      },
+      "c_sd016": {
+        "mode": "spice",
+        "spice": "CAP_C5",
+        "pins": "1 2"
+      },
+      "c_sd019": {
+        "mode": "spice",
+        "spice": "CAP_C7",
         "pins": "1 2"
       }
     },
