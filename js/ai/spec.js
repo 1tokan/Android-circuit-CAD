@@ -10,6 +10,7 @@
 // }
 // ピン番号は回路図シンボルの番号（固定シンボルは下の PIN_RULES、IC・コネクタは pins で定義し、パッド番号と同じ）。
 
+import { flatSheet } from '../schematic/sheets.js';
 import { createProject } from '../core/project.js';
 import { addComponent, addLabel } from '../schematic/model.js';
 import { pinPositions, computeConnectivity, cmpRef } from '../schematic/connectivity.js';
@@ -187,6 +188,7 @@ export function applySpec(project, c, { library = [], now = Date.now() } = {}) {
   const v = validateSpec(c);
   if (v.errors.length) { const e = new Error(v.errors.slice(0, 8).join('\n')); e.errors = v.errors; throw e; }
   const sheet = project.schematic.sheets[0];
+  project.schematic.sheets = [sheet]; // 全部のシートを、作図した 1 枚に置き換える
   sheet.components = []; sheet.wires = []; sheet.labels = []; sheet.junctions = [];
   const lib = [...(project.library?.parts || []), ...library, ...BUILTIN_PARTS];
   const byRef = new Map();
@@ -242,7 +244,7 @@ function order(p) { return { connector: 0, battery: 0, ic: 1, opamp: 1, npn: 2, 
 
 /** 今の回路図を回路仕様にする（AI に修正を頼むとき） */
 export function exportSpec(project) {
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const partsById = new Map((project.library?.parts || []).map((p) => [p.id, p]));
   const comps = sheet.components.filter((c) => !kindInfo(c.kind)?.power).sort((a, b) => cmpRef(a.ref, b.ref));
   const conn = computeConnectivity(sheet);

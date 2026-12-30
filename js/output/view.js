@@ -1,4 +1,5 @@
 // 「出力」画面: 製造データ（Gerber・ドリル）の確認と書き出し
+import { flatSheet } from '../schematic/sheets.js';
 import { buildPlot } from './plot.js';
 import { FAB_OPTIONS, LABELS, COLORS, adaptFab, checkFab, orderSheet, stackupText } from './fabspec.js';
 import { layerName } from '../pcb/model.js';
@@ -204,7 +205,7 @@ export function createOutputView(ctx) {
   function kicadHtml(pcb, nL) {
     const prj = ctx.getProject();
     const base = String(prj.name).replace(/[\\/:*?"<>|\s]+/g, '_') || 'board';
-    const sheet = prj.schematic.sheets[0];
+    const sheet = flatSheet(prj);
     const nComp = sheet.components.filter((c) => !/^#/.test(c.ref) && !['power', 'gnd'].includes(c.kind)).length;
     return `<div class="check-card on">
         <div class="check-card-head"><b>KiCad プロジェクト一式</b></div>

@@ -8,6 +8,7 @@
 //
 // 結果: { issues:[{level:'error'|'warning'|'info', rule, message, refs, at}], chains:[{title, path:[...], status}],
 //         checked:[{id,label,count}], unchecked:[...], summary:{errors,warnings,infos}, netHash, ranAt }
+import { flatSheet } from '../schematic/sheets.js';
 import { sourceHash } from '../netlist/netlist.js';
 
 const LV = { ok: 0, info: 1, warning: 2, error: 3 };
@@ -172,7 +173,7 @@ export function runSignals(project, pcb = null) {
   const chains = [];
   const checked = [];
   const sheetPos = new Map();
-  for (const sh of project.schematic?.sheets || []) for (const c of sh.components || []) sheetPos.set(c.id, { x: c.x, y: c.y });
+  if (project.schematic?.sheets?.length) for (const c of flatSheet(project).components || []) sheetPos.set(c.id, { x: c.x, y: c.y });
   if (!nl?.components?.length) {
     return { issues: [{ level: 'warning', rule: 'no_netlist', message: 'ネットリストがありません（回路図から作ってください）', refs: [] }], chains, checked, unchecked: [], summary: { errors: 0, warnings: 1, infos: 0 }, netHash: nl?.sourceHash || null, ranAt: Date.now() };
   }

@@ -24,6 +24,18 @@ function dosTime(d) {
   };
 }
 
+/** 中身を deflate で縮める（大きなバックアップ用）。使えない環境ではそのまま返す（makeZip は無圧縮で入れる） */
+export async function deflateFiles(files) {
+  try { new CompressionStream('deflate-raw'); } catch { return files; }
+  const enc = new TextEncoder(), out = [];
+  for (const f of files) {
+    const raw = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
+    const z = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+    out.push({ name: f.name, packed: { data: new Uint8Array(z), size: raw.length, crc: crc32(raw) } });
+  }
+  return out;
+}
+
 /**
  * @param files [{ name, content: string | Uint8Array }]
  * @returns Uint8Array
@@ -36,18 +48,18 @@ export function makeZip(files, now = new Date()) {
   let offset = 0;
   for (const f of files) {
     const name = enc.encode(f.name);
-    const data = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
-    const crc = crc32(data);
+    const data = f.packed ? f.packed.data : typeof f.content === 'string' ? enc.encode(f.content) : f.content;
+    const crc = f.packed ? f.packed.crc : crc32(data), size = f.packed ? f.packed.size : data.length, method = f.packed ? 8 : 0;
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true);
     lh.setUint16(4, 20, true);         // version needed
     lh.setUint16(6, 0x0800, true);     // flags: UTF-8 のファイル名
-    lh.setUint16(8, 0, true);          // STORE
+    lh.setUint16(8, method, true);     // 0 = STORE、8 = deflate
     lh.setUint16(10, time, true);
     lh.setUint16(12, date, true);
     lh.setUint32(14, crc, true);
     lh.setUint32(18, data.length, true);
-    lh.setUint32(22, data.length, true);
+    lh.setUint32(22, size, true);
     lh.setUint16(26, name.length, true);
     lh.setUint16(28, 0, true);
     locals.push(new Uint8Array(lh.buffer), name, data);
@@ -56,12 +68,12 @@ export function makeZip(files, now = new Date()) {
     ch.setUint16(4, 20, true);
     ch.setUint16(6, 20, true);
     ch.setUint16(8, 0x0800, true);
-    ch.setUint16(10, 0, true);
+    ch.setUint16(10, method, true);
     ch.setUint16(12, time, true);
     ch.setUint16(14, date, true);
     ch.setUint32(16, crc, true);
     ch.setUint32(20, data.length, true);
-    ch.setUint32(24, data.length, true);
+    ch.setUint32(24, size, true);
     ch.setUint16(28, name.length, true);
     ch.setUint32(42, offset, true);
     centrals.push(new Uint8Array(ch.buffer), name);

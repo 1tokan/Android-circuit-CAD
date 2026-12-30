@@ -189,30 +189,30 @@ button { font: inherit; color: inherit; }
 .toast.error { border-color: var(--err); color: #ffd0cd; }
 
 /* ================= 第2段階: 回路図エディタ ================= */
-#content { --sym: #d9dee6; --wire: #4fd18b; --sel: #ffcf4a; }
-#content .sym { fill: none; stroke: var(--sym); stroke-width: 0.15; stroke-linecap: round; stroke-linejoin: round; }
-#content .sym .fill, .sym-preview .fill { fill: var(--sym); }
-#content text { fill: var(--sym); font-size: 1.1px; font-family: system-ui, sans-serif; stroke: none; }
-#content .comp text.ref { fill: #9fd3ff; font-size: 1.2px; }
-#content .comp text.val { fill: #c9c9a0; font-size: 1.1px; }
-#content .comp text.pinnum { fill: #8a96a8; font-size: 0.8px; }
-#content .comp.sel .sym { stroke: var(--sel); }
-#content .comp.sel .sym .fill { fill: var(--sel); }
-#content .comp.dnp .sym { stroke-dasharray: 0.4 0.3; opacity: .6; }
-#content .wire { stroke: var(--wire); stroke-width: 0.2; stroke-linecap: round; }
-#content .wire.sel { stroke: var(--sel); stroke-width: 0.3; }
-#content .junction { fill: var(--wire); }
-#content .nc { fill: none; stroke: #f0716b; stroke-width: 0.1; }
-#content .label path { stroke: var(--wire); stroke-width: 0.12; }
-#content .label text { fill: #f2a8ff; font-size: 1.2px; }
-#content .label .hit { fill: transparent; }
-#content .label.sel text { fill: var(--sel); }
-#content .label.sel .hit { fill: rgba(255,207,74,.15); }
-#content .ghost { opacity: .55; }
-#content .wire-preview { fill: none; stroke: var(--wire); stroke-width: 0.2; stroke-dasharray: 0.6 0.4; }
-#content .wire-start { fill: var(--wire); }
-#content .box-select { fill: rgba(63,182,168,.12); stroke: var(--accent); stroke-width: 0.1; stroke-dasharray: 0.5 0.3; }
-#content .cursor { stroke: var(--sel); stroke-width: 0.12; }
+:is(#content, .print-sch) { --sym: #d9dee6; --wire: #4fd18b; --sel: #ffcf4a; }
+:is(#content, .print-sch) .sym { fill: none; stroke: var(--sym); stroke-width: 0.15; stroke-linecap: round; stroke-linejoin: round; }
+:is(#content, .print-sch) .sym .fill, .sym-preview .fill { fill: var(--sym); }
+:is(#content, .print-sch) text { fill: var(--sym); font-size: 1.1px; font-family: system-ui, sans-serif; stroke: none; }
+:is(#content, .print-sch) .comp text.ref { fill: #9fd3ff; font-size: 1.2px; }
+:is(#content, .print-sch) .comp text.val { fill: #c9c9a0; font-size: 1.1px; }
+:is(#content, .print-sch) .comp text.pinnum { fill: #8a96a8; font-size: 0.8px; }
+:is(#content, .print-sch) .comp.sel .sym { stroke: var(--sel); }
+:is(#content, .print-sch) .comp.sel .sym .fill { fill: var(--sel); }
+:is(#content, .print-sch) .comp.dnp .sym { stroke-dasharray: 0.4 0.3; opacity: .6; }
+:is(#content, .print-sch) .wire { stroke: var(--wire); stroke-width: 0.2; stroke-linecap: round; }
+:is(#content, .print-sch) .wire.sel { stroke: var(--sel); stroke-width: 0.3; }
+:is(#content, .print-sch) .junction { fill: var(--wire); }
+:is(#content, .print-sch) .nc { fill: none; stroke: #f0716b; stroke-width: 0.1; }
+:is(#content, .print-sch) .label path { stroke: var(--wire); stroke-width: 0.12; }
+:is(#content, .print-sch) .label text { fill: #f2a8ff; font-size: 1.2px; }
+:is(#content, .print-sch) .label .hit { fill: transparent; }
+:is(#content, .print-sch) .label.sel text { fill: var(--sel); }
+:is(#content, .print-sch) .label.sel .hit { fill: rgba(255,207,74,.15); }
+:is(#content, .print-sch) .ghost { opacity: .55; }
+:is(#content, .print-sch) .wire-preview { fill: none; stroke: var(--wire); stroke-width: 0.2; stroke-dasharray: 0.6 0.4; }
+:is(#content, .print-sch) .wire-start { fill: var(--wire); }
+:is(#content, .print-sch) .box-select { fill: rgba(63,182,168,.12); stroke: var(--accent); stroke-width: 0.1; stroke-dasharray: 0.5 0.3; }
+:is(#content, .print-sch) .cursor { stroke: var(--sel); stroke-width: 0.12; }
 
 /* 状態表示バー（キャンバス上部のチップ） */
 .ctxbar {
@@ -341,58 +341,58 @@ button { font: inherit; color: inherit; }
 .pv-online-head .note { flex: 1; margin: 0; }
 
 /* ================= 第4段階: PCB ================= */
-#pcb-content { --fcu: #c83a3a; --bcu: #3b6fd6; --in1: #3fb67a; --in2: #b55bd6; --in3: #d98c2b; --in4: #2fb5c9; --tht: #c9a227; --silk: #e8e8e8; --edge: #e8d34a; --sel: #ffffff; }
-#pcb-content .board { fill: #0f2a1e; }
-#pcb-content .edge { fill: none; stroke: var(--edge); stroke-width: 0.15; }
-#pcb-content .track { stroke-linecap: round; opacity: .55; }
-#pcb-content .cu-layer.active .track { opacity: .95; }
-#pcb-content .track.fcu { stroke: var(--fcu); }
-#pcb-content .track.bcu { stroke: var(--bcu); }
-#pcb-content .track.sel { stroke: var(--sel); opacity: 1; }
-#pcb-content .zone { stroke-width: 0.1; stroke-dasharray: 0.6 0.4; opacity: .25; }
-#pcb-content .cu-layer.active .zone { opacity: .35; }
-#pcb-content .zone.fcu { fill: var(--fcu); stroke: var(--fcu); }
-#pcb-content .zone.bcu { fill: var(--bcu); stroke: var(--bcu); }
-#pcb-content .zone.sel { stroke: var(--sel); opacity: .5; }
-#pcb-content .zone.outline-only { fill: none; opacity: .6; }
-#pcb-content .zone-fill { opacity: .45; stroke: none; }
-#pcb-content .cu-layer.active .zone-fill { opacity: .6; }
-#pcb-content .zone-fill.fcu { fill: var(--fcu); }
-#pcb-content .zone-fill.bcu { fill: var(--bcu); }
-#pcb-content .zone-fill.stale { opacity: .25; }
-#pcb-content .zone-fill.sel { fill: #ffd27a; }
-#pcb-content .silk-stroke { fill: none; stroke: var(--silk); stroke-linecap: round; stroke-linejoin: round; }
-#pcb-content .silk-stroke.bottom { stroke: #a8b6ff; opacity: .6; }
-#pcb-content .silk-stroke.sel { stroke: #ffd27a; }
-#pcb-content .pad.fcu { fill: var(--fcu); }
-#pcb-content .pad.bcu { fill: var(--bcu); }
-#pcb-content .pad.tht { fill: var(--tht); }
-#pcb-content .fp.sel .pad { fill: #ffd27a; }
-#pcb-content .drill { fill: #0b0b0b; }
-#pcb-content .drill.slot { fill: none; stroke: #0b0b0b; }
-#pcb-content .via { fill: #9aa3ad; }
-#pcb-content .via.sel { fill: var(--sel); }
-#pcb-content .keepout { fill: #ff5a5a; fill-opacity: .1; stroke: #ff5a5a; stroke-width: 0.12; stroke-dasharray: 0.5 0.3; }
-#pcb-content .keepout.sel { stroke: var(--sel); fill-opacity: .25; }
-#pcb-content .hole { fill: #0b0b0b; stroke: var(--edge); stroke-width: 0.1; }
-#pcb-content .hole.sel { stroke: var(--sel); }
-#pcb-content .silk { fill: none; stroke: var(--silk); stroke-width: 0.12; opacity: .8; }
-#pcb-content .silk-dot { fill: var(--silk); }
-#pcb-content .fp.bottom .silk { stroke: #a8b6ff; opacity: .5; }
-#pcb-content .fp.sel .silk { stroke: #ffd27a; opacity: 1; }
-#pcb-content text { font-family: system-ui, sans-serif; text-anchor: middle; }
-#pcb-content .refdes { fill: var(--silk); }
-#pcb-content .refdes.bottom { fill: #a8b6ff; }
-#pcb-content .refdes.sel, #pcb-content .silk-text.sel { fill: #ffd27a; }
-#pcb-content .silk-text { fill: var(--silk); }
-#pcb-content .silk-text.bottom { fill: #a8b6ff; }
-#pcb-content .ratsnest line { stroke: #7fe0ff; stroke-width: 0.08; stroke-dasharray: 0.4 0.25; }
-#pcb-content .route-preview { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
-#pcb-content .route-preview.fcu { stroke: var(--fcu); }
-#pcb-content .route-preview.bcu { stroke: var(--bcu); }
-#pcb-content .route-start { fill: #ffd27a; }
-#pcb-content .box-select { fill: rgba(63,182,168,.12); stroke: var(--accent); stroke-width: 0.08; stroke-dasharray: 0.4 0.25; }
-#pcb-content .cursor { stroke: #ffd27a; stroke-width: 0.08; }
+:is(#pcb-content, .print-pcb) { --fcu: #c83a3a; --bcu: #3b6fd6; --in1: #3fb67a; --in2: #b55bd6; --in3: #d98c2b; --in4: #2fb5c9; --tht: #c9a227; --silk: #e8e8e8; --edge: #e8d34a; --sel: #ffffff; }
+:is(#pcb-content, .print-pcb) .board { fill: #0f2a1e; }
+:is(#pcb-content, .print-pcb) .edge { fill: none; stroke: var(--edge); stroke-width: 0.15; }
+:is(#pcb-content, .print-pcb) .track { stroke-linecap: round; opacity: .55; }
+:is(#pcb-content, .print-pcb) .cu-layer.active .track { opacity: .95; }
+:is(#pcb-content, .print-pcb) .track.fcu { stroke: var(--fcu); }
+:is(#pcb-content, .print-pcb) .track.bcu { stroke: var(--bcu); }
+:is(#pcb-content, .print-pcb) .track.sel { stroke: var(--sel); opacity: 1; }
+:is(#pcb-content, .print-pcb) .zone { stroke-width: 0.1; stroke-dasharray: 0.6 0.4; opacity: .25; }
+:is(#pcb-content, .print-pcb) .cu-layer.active .zone { opacity: .35; }
+:is(#pcb-content, .print-pcb) .zone.fcu { fill: var(--fcu); stroke: var(--fcu); }
+:is(#pcb-content, .print-pcb) .zone.bcu { fill: var(--bcu); stroke: var(--bcu); }
+:is(#pcb-content, .print-pcb) .zone.sel { stroke: var(--sel); opacity: .5; }
+:is(#pcb-content, .print-pcb) .zone.outline-only { fill: none; opacity: .6; }
+:is(#pcb-content, .print-pcb) .zone-fill { opacity: .45; stroke: none; }
+:is(#pcb-content, .print-pcb) .cu-layer.active .zone-fill { opacity: .6; }
+:is(#pcb-content, .print-pcb) .zone-fill.fcu { fill: var(--fcu); }
+:is(#pcb-content, .print-pcb) .zone-fill.bcu { fill: var(--bcu); }
+:is(#pcb-content, .print-pcb) .zone-fill.stale { opacity: .25; }
+:is(#pcb-content, .print-pcb) .zone-fill.sel { fill: #ffd27a; }
+:is(#pcb-content, .print-pcb) .silk-stroke { fill: none; stroke: var(--silk); stroke-linecap: round; stroke-linejoin: round; }
+:is(#pcb-content, .print-pcb) .silk-stroke.bottom { stroke: #a8b6ff; opacity: .6; }
+:is(#pcb-content, .print-pcb) .silk-stroke.sel { stroke: #ffd27a; }
+:is(#pcb-content, .print-pcb) .pad.fcu { fill: var(--fcu); }
+:is(#pcb-content, .print-pcb) .pad.bcu { fill: var(--bcu); }
+:is(#pcb-content, .print-pcb) .pad.tht { fill: var(--tht); }
+:is(#pcb-content, .print-pcb) .fp.sel .pad { fill: #ffd27a; }
+:is(#pcb-content, .print-pcb) .drill { fill: #0b0b0b; }
+:is(#pcb-content, .print-pcb) .drill.slot { fill: none; stroke: #0b0b0b; }
+:is(#pcb-content, .print-pcb) .via { fill: #9aa3ad; }
+:is(#pcb-content, .print-pcb) .via.sel { fill: var(--sel); }
+:is(#pcb-content, .print-pcb) .keepout { fill: #ff5a5a; fill-opacity: .1; stroke: #ff5a5a; stroke-width: 0.12; stroke-dasharray: 0.5 0.3; }
+:is(#pcb-content, .print-pcb) .keepout.sel { stroke: var(--sel); fill-opacity: .25; }
+:is(#pcb-content, .print-pcb) .hole { fill: #0b0b0b; stroke: var(--edge); stroke-width: 0.1; }
+:is(#pcb-content, .print-pcb) .hole.sel { stroke: var(--sel); }
+:is(#pcb-content, .print-pcb) .silk { fill: none; stroke: var(--silk); stroke-width: 0.12; opacity: .8; }
+:is(#pcb-content, .print-pcb) .silk-dot { fill: var(--silk); }
+:is(#pcb-content, .print-pcb) .fp.bottom .silk { stroke: #a8b6ff; opacity: .5; }
+:is(#pcb-content, .print-pcb) .fp.sel .silk { stroke: #ffd27a; opacity: 1; }
+:is(#pcb-content, .print-pcb) text { font-family: system-ui, sans-serif; text-anchor: middle; }
+:is(#pcb-content, .print-pcb) .refdes { fill: var(--silk); }
+:is(#pcb-content, .print-pcb) .refdes.bottom { fill: #a8b6ff; }
+:is(#pcb-content, .print-pcb) .refdes.sel, :is(#pcb-content, .print-pcb) .silk-text.sel { fill: #ffd27a; }
+:is(#pcb-content, .print-pcb) .silk-text { fill: var(--silk); }
+:is(#pcb-content, .print-pcb) .silk-text.bottom { fill: #a8b6ff; }
+:is(#pcb-content, .print-pcb) .ratsnest line { stroke: #7fe0ff; stroke-width: 0.08; stroke-dasharray: 0.4 0.25; }
+:is(#pcb-content, .print-pcb) .route-preview { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+:is(#pcb-content, .print-pcb) .route-preview.fcu { stroke: var(--fcu); }
+:is(#pcb-content, .print-pcb) .route-preview.bcu { stroke: var(--bcu); }
+:is(#pcb-content, .print-pcb) .route-start { fill: #ffd27a; }
+:is(#pcb-content, .print-pcb) .box-select { fill: rgba(63,182,168,.12); stroke: var(--accent); stroke-width: 0.08; stroke-dasharray: 0.4 0.25; }
+:is(#pcb-content, .print-pcb) .cursor { stroke: #ffd27a; stroke-width: 0.08; }
 .chip-info .err { color: var(--err); }
 .badge { white-space: nowrap; flex: 0 0 auto; align-self: flex-start; }
 
@@ -456,18 +456,18 @@ button { font: inherit; color: inherit; }
 .chips.seg .chip { flex: 1; }
 
 /* 内層（4・6層） */
-#pcb-content .track.in1, #pcb-content .route-preview.in1 { stroke: var(--in1); }
-#pcb-content .zone.in1 { fill: var(--in1); stroke: var(--in1); }
-#pcb-content .zone-fill.in1 { fill: var(--in1); }
-#pcb-content .track.in2, #pcb-content .route-preview.in2 { stroke: var(--in2); }
-#pcb-content .zone.in2 { fill: var(--in2); stroke: var(--in2); }
-#pcb-content .zone-fill.in2 { fill: var(--in2); }
-#pcb-content .track.in3, #pcb-content .route-preview.in3 { stroke: var(--in3); }
-#pcb-content .zone.in3 { fill: var(--in3); stroke: var(--in3); }
-#pcb-content .zone-fill.in3 { fill: var(--in3); }
-#pcb-content .track.in4, #pcb-content .route-preview.in4 { stroke: var(--in4); }
-#pcb-content .zone.in4 { fill: var(--in4); stroke: var(--in4); }
-#pcb-content .zone-fill.in4 { fill: var(--in4); }
+:is(#pcb-content, .print-pcb) .track.in1, :is(#pcb-content, .print-pcb) .route-preview.in1 { stroke: var(--in1); }
+:is(#pcb-content, .print-pcb) .zone.in1 { fill: var(--in1); stroke: var(--in1); }
+:is(#pcb-content, .print-pcb) .zone-fill.in1 { fill: var(--in1); }
+:is(#pcb-content, .print-pcb) .track.in2, :is(#pcb-content, .print-pcb) .route-preview.in2 { stroke: var(--in2); }
+:is(#pcb-content, .print-pcb) .zone.in2 { fill: var(--in2); stroke: var(--in2); }
+:is(#pcb-content, .print-pcb) .zone-fill.in2 { fill: var(--in2); }
+:is(#pcb-content, .print-pcb) .track.in3, :is(#pcb-content, .print-pcb) .route-preview.in3 { stroke: var(--in3); }
+:is(#pcb-content, .print-pcb) .zone.in3 { fill: var(--in3); stroke: var(--in3); }
+:is(#pcb-content, .print-pcb) .zone-fill.in3 { fill: var(--in3); }
+:is(#pcb-content, .print-pcb) .track.in4, :is(#pcb-content, .print-pcb) .route-preview.in4 { stroke: var(--in4); }
+:is(#pcb-content, .print-pcb) .zone.in4 { fill: var(--in4); stroke: var(--in4); }
+:is(#pcb-content, .print-pcb) .zone-fill.in4 { fill: var(--in4); }
 
 /* ---- 製造仕様 ---- */
 .fab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: 8px 0; }
@@ -762,3 +762,28 @@ button { font: inherit; color: inherit; }
 .rf-band { margin: 10px 0; } .rf-band svg { display: block; width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; } .rf-band path { fill: none; stroke-width: 1.5; }
 .rf-band ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; color: var(--fg2); } .rf-band li i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .rf-st { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; } .rf-st th, .rf-st td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); } .rf-st .warning td:first-child { color: var(--warn, #ffd43b); }
+
+/* ---- ネットの強調・距離を測る ---- */
+:is(#content) .wire.hl { stroke: #ff9d2e; stroke-width: 0.45; }
+:is(#content) .hl-marks rect { fill: rgba(255,157,46,.28); }
+:is(#content) .hl-marks circle { fill: rgba(255,157,46,.45); stroke: #ff9d2e; stroke-width: 0.12; }
+:is(#pcb-content) .hl-on :is(.track, .zone, .zone-fill, .pad, .via, .rn):not(.hl) { opacity: .15; }
+:is(#pcb-content) .hl-on .silk-layer { opacity: .3; }
+:is(#pcb-content) .hl-on :is(.track, .pad, .via).hl { opacity: 1; stroke: #ffb04a; }
+:is(#pcb-content) .hl-on :is(.pad, .via).hl { stroke-width: 0.08; }
+:is(#pcb-content) .measure { fill: none; stroke: #ffef7a; stroke-width: 0.1; }
+.list-btn small { color: var(--fg2); }
+
+/* ---- 図面の書き出し（白い紙）。js/output/print.js ---- */
+:is(#x, .print-sch) { --sym: #1a1a1a; --wire: #0a7a3c; --sel: #1a1a1a; }
+:is(#x, .print-sch) .comp text.ref { fill: #14508c; }
+:is(#x, .print-sch) .comp text.val { fill: #6b5a00; }
+:is(#x, .print-sch) .comp text.pinnum { fill: #666; }
+:is(#x, .print-sch) .label text { fill: #8a1f9c; }
+:is(#x, .print-pcb) { --silk: #222; --edge: #111; --tht: #b08a10; }
+:is(#x, .print-pcb) .board { fill: none; }
+:is(#x, .print-pcb) :is(.drill:not(.slot), .hole) { fill: #fff; stroke: #555; stroke-width: 0.05; }
+:is(#x, .print-pcb) .drill.slot { fill: none; stroke: #fff; }
+:is(#x, .print-pcb) .silk-stroke.bottom, :is(#x, .print-pcb) .fp.bottom .silk { stroke: #222; opacity: .8; }
+:is(#x, .print-pcb).assembly .pad { fill: #c4c8cc; }
+:is(#x, .print-pcb) .aref { fill: #14508c; text-anchor: middle; }

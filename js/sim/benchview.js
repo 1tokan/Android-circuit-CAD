@@ -1,5 +1,6 @@
 // 「動かして試す」の画面: 回路が動き続け、触れて切り替え・値の変更・描き足しができる。
 // 色 = 電圧（緑 +・灰 0・赤 −）、黄の点 = 電流。計算は bench.js / live.js。
+import { flatSheet } from '../schematic/sheets.js';
 import { esc } from '../core/util.js';
 import { face, iconBtn } from '../ui/icons.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
@@ -61,7 +62,7 @@ export function createBenchView(ctx) {
     st.review = { roles: {}, limit: {}, outs: [], ...proj.sim.review }; proj.sim.review = st.review;
     if (!proj.sim.useDeck) for (const s of proj.schematic.sheets) cleanupWires(s);
     // ラベルだけでつないだ図は、線が無くて流れが見えないので、つながりの図で見せる
-    const s0 = proj.schematic.sheets[0], real = s0.components.filter((c) => !kindInfo(c.kind)?.power).length;
+    const s0 = flatSheet(proj), real = s0.components.filter((c) => !kindInfo(c.kind)?.power).length;
     st.bench = new Bench(proj, { flat: mode === 'current' && !proj.sim.useDeck && s0.wires.length < real / 2 });
     st.scopes = [];
     render(); restart(); defaultScopes(); fitView(false); loop();

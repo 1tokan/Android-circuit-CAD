@@ -9,6 +9,7 @@
 // 電源記号: ネットごとに KiCad の電源シンボル（power・見えない power_in ピン。ピン名と値がネット名）。
 // ネットラベル: Pocket EDA のネットラベルはシート内で同名どうしがつながる → KiCad のローカルラベル（1 シートなので同じ）。
 
+import { flatSheet } from '../schematic/sheets.js';
 import { numFmt, q, uuidFrom } from './sexpr.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
 import { xform } from '../schematic/geom.js';
@@ -207,7 +208,7 @@ function symbolDef(name, comp, sym, nlComp, fpPads) {
  * @returns { symbols: Map(名前 → 本文), byComp: Map(部品 id → { name, pins }) }
  */
 export function buildSymbols(project, nl = generateNetlist(project)) {
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const nlByRef = new Map(nl.components.map((c) => [c.compId, c]));
   const symbols = new Map(), keyToName = new Map(), byComp = new Map();
   const fpOf = new Map((project.pcb?.footprints || []).filter((f) => f.compId).map((f) => [f.compId, f.fpDef]));
@@ -258,7 +259,7 @@ const escNet = (s) => String(s).replace(/\//g, '{slash}');
 export function kicadNetNames(project, built) {
   const nl = built.nl;
   const byNet = new Map(), byPad = new Map();
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const labelNames = new Set((sheet.labels || []).map((l) => l.name.trim()));
   // パッド → (部品, KiCad のピン)
   const pinOfPad = new Map();
@@ -313,7 +314,7 @@ export function kicadOrient(comp) {
  * @param opt { projectName, fpLibId(部品 id → 'PocketEDA:名前' か null), version }
  */
 export function kicadSch(project, built, { projectName = 'board', fpLibId = () => '', version = '' } = {}) {
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const rootUuid = uuidFrom(`${project.id}:root`);
   // 用紙: 全体が入る大きさ。左上に 25.4mm の余白をとって格子のまま平行移動する
   const pts = [];

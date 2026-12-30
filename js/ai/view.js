@@ -1,6 +1,7 @@
 // 「Claude で回路を作る」画面
 // 目的を書く → Claude が仕様（requirements）・部品・ネット・注意点・確認事項を返す → 回路図に作図。
 // 呼び出し方: ①利用者の API キーで直接 ②キー無し: claude.ai 用の依頼文をコピーし、返ってきた JSON を貼り付け
+import { flatSheet } from '../schematic/sheets.js';
 import { esc } from '../core/util.js';
 import { ClaudeError } from './claude.js';
 import { designTurn, PLANS, planOf, usageText } from './pipeline.js';
@@ -55,7 +56,7 @@ export function createAiView(ctx) {
       ? `<div class="ai-msg user">${esc(h.text)}</div>`
       : `<div class="ai-msg assistant">${esc(h.reply || '')}${h.questions?.length ? `<div class="ai-q"><b>確認したいこと</b><ul>${h.questions.map((q) => `<li>${esc(q)}</li>`).join('')}</ul></div>` : ''}${h.calls ? `<small class="note">${esc(usageText(h.calls))}${h.check ? `・端末の検査: ${h.check.errors.length ? `誤り ${h.check.errors.length} 件が残っています（${esc(h.check.errors.slice(0, 3).join('／'))}）` : 'エラーなし'}` : ''}${h.repaired ? `・修理 ${h.repaired} 回` : ''}</small>` : h.usage ? `<small class="note">入力 ${h.usage.input_tokens}・出力 ${h.usage.output_tokens} トークン（${esc(h.model || '')}）</small>` : h.pasted ? '<small class="note">claude.ai の返答を貼り付け</small>' : ''}</div>`)).join('');
     const last = latest();
-    const hasCircuit = p.schematic.sheets[0].components.length > 0;
+    const hasCircuit = flatSheet(p).components.length > 0;
     ctx.root.innerHTML = `<div class="ai-wrap">
       <div class="ai-head"><b>Claude で回路を作る</b><button class="icon-btn" data-close aria-label="閉じる">✕</button></div>
       <details class="ai-settings" ${st.key ? '' : 'open'}><summary>${summaryText()}</summary>
@@ -110,7 +111,7 @@ export function createAiView(ctx) {
 
   function currentSpec() {
     const p = ctx.getProject();
-    return p.schematic.sheets[0].components.length ? exportSpec(p) : null;
+    return flatSheet(p).components.length ? exportSpec(p) : null;
   }
 
   async function send() {
@@ -174,8 +175,8 @@ export function createAiView(ctx) {
   async function apply(mode) {
     const c = latest()?.circuit;
     if (!c) return;
-    if (mode === 'replace' && ctx.getProject().schematic.sheets[0].components.length) {
-      const ok = await ctx.ask('今の回路図を置き換えます', '<p>回路図の部品・配線・ラベルを、この回路に置き換えます（元に戻すで戻せます）。PCB は「ネットリスト再読込」で更新されます。</p>', [{ label: 'キャンセル', value: '' }, { label: '置き換える', value: 'ok', cls: 'primary' }]);
+    if (mode === 'replace' && flatSheet(ctx.getProject()).components.length) {
+      const ok = await ctx.ask('今の回路図を置き換えます', '<p>回路図（全部のシート）の部品・配線・ラベルを、この回路に置き換えます（元に戻すで戻せます）。PCB は「ネットリスト再読込」で更新されます。</p>', [{ label: 'キャンセル', value: '' }, { label: '置き換える', value: 'ok', cls: 'primary' }]);
       if (ok !== 'ok') return;
     }
     await ctx.applySpec(c, mode);

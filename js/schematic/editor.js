@@ -8,8 +8,10 @@ import { sourceFormHtml, bindSourceForm, readSourceForm, sourceFromSpice, source
 import {
   addComponent, addWirePath, addLabel, routeL, hitTest, itemsInRect, snapTarget, isConnectable,
   moveSelection, rotateSelection, mirrorSelection, deleteSelection, describeSelection, findItem,
-  isRefTaken, annotate,
+  isRefTaken, annotate, copySelection, pasteItems, compRect,
 } from './model.js';
+import { flatSheet, allComps, newSheet, moveToSheet, freeRef, sheetBounds } from './sheets.js';
+import { ALIGN_MODES, alignMoves } from '../core/align.js';
 import { computeConnectivity } from './connectivity.js';
 import { renderSheet, symbolPreviewSVG } from './render.js';
 import { esc } from '../core/util.js';
@@ -22,7 +24,7 @@ export const MODE_TOOLS = ['select', 'place', 'wire', 'label', 'power'];
 /**
  * @param ctx {
  *   svg, content, vp, getSheet():sheet, edit(fn,label):bool, onViewChange(), ui:{toast, ask, prompt},
- *   isActive():bool, onSelectionChange()
+ *   isActive():bool, onSelectionChange(), getProject(), setSheet(番号), hl:{net}, setHl(net), viewCenter(), openFind()
  * }
  */
 export function createSchematicEditor(ctx) {
@@ -39,11 +41,15 @@ export function createSchematicEditor(ctx) {
     drag: null,        // {type:'move'|'box'|'wire'|'place', from, to}
     hover: null,
     conn: null,
+    clip: null,        // コピーしたもの（プロジェクトを開き直しても残る）
   };
 
   const tol = (info) => ((info?.pointerType === 'touch') ? 22 : 12) / ctx.vp.scale;
   const sheet = () => ctx.getSheet();
   const edit = (fn, label) => ctx.edit(() => fn(sheet()), label);
+  const sheets = () => ctx.getProject().schematic.sheets;
+  /** 追加した部品の番号を、ほかのシートとも重ならないようにする */
+  const uniqueRef = (c) => { if (sheets().length > 1) c.ref = freeRef(ctx.getProject(), c.ref, c.id); return c; };
 
   // ---------------- 描画 ----------------
   function render() {
@@ -68,9 +74,12 @@ export function createSchematicEditor(ctx) {
     }
     st.conn = computeConnectivity(sheet());
     const conn = sh === sheet() ? st.conn : computeConnectivity(sh);
-    ctx.content.innerHTML = renderSheet(sh, { selection: st.sel, conn, preview });
+    ctx.content.innerHTML = renderSheet(sh, { selection: st.sel, conn, preview, hl: ctx.hl.net ? hlNet() : null });
     renderCtxBar();
   }
+
+  /** 強調中のネット（全部のシートから。無くなっていれば null） */
+  const hlNet = () => computeConnectivity(flatSheet(ctx.getProject())).nets.find((n) => n.name === ctx.hl.net) || null;
 
   function ghostComp(p) {
     const kind = st.tool === 'power' ? (st.powerNet === 'GND' ? 'gnd' : 'power') : st.placeKind;
@@ -97,11 +106,18 @@ export function createSchematicEditor(ctx) {
         const one = n === 1 && d.comps.length === 1 ? d.comps[0] : null;
         const oi = one ? kindInfo(one.kind) : null;
         if (one && oi && !oi.power && !oi.virtual && ctx.pickLcsc) chips.push(chip('lcsc', 'tag', one.props?.lcsc ? `品番 ${one.props.lcsc}` : '品番を探す', !one.props?.lcsc, one.props?.lcsc || '品番を探す'));
+        chips.push(chip('copy', 'copy', 'コピー'), chip('hl', 'mark', 'ネットを強調'));
+        if (sheets().length > 1) chips.push(chip('toSheet', 'pages', '別のシートへ移す'));
+        if (d.comps.length > 1) chips.push(chip('align', 'align', 'そろえる・等間隔'));
         chips.push(chip('clear', 'close', '選択を解除')); // 回転・ミラー・削除は下のツール
       } else {
         const empty = !sheet().components.length;
         chips.push(chip('ai', 'ai', 'Claude で作る', empty, empty ? 'Claude で作る' : ''));
-        const miss = ctx.pickLcsc ? missingGroups(sheet()).reduce((a, g) => a + g.length, 0) : 0;
+        const miss = ctx.pickLcsc ? missingGroups({ components: allComps(ctx.getProject()) }).reduce((a, g) => a + g.length, 0) : 0;
+        const all = sheets();
+        chips.push(chip('sheets', 'pages', `シート: ${sheet().name}（${all.indexOf(sheet()) + 1}/${all.length}）`, false, all.length > 1 ? `${all.indexOf(sheet()) + 1}/${all.length} ${sheet().name}` : ''));
+        if (!empty || all.length > 1) chips.push(chip('find', 'search', '部品・ネットを探す'));
+        if (st.clip) chips.push(chip('paste', 'paste', '貼り付け', true));
         if (miss) chips.push(chip('lcscAll', 'tag', `品番なし ${miss} 個`, false, `なし ${miss}`));
         if (empty) chips.push('<span class="chip-info hint">タップで選択・長押し＋ドラッグで範囲選択</span>');
       }
@@ -118,6 +134,7 @@ export function createSchematicEditor(ctx) {
     } else if (st.tool === 'power') {
       chips.push(chip('pickPower', 'bolt', '電源記号を選ぶ', false, `${st.powerNet} ▾`), chip('ghostRot', 'rotate', '置く向き', false, `${st.placeRot}°`));
     }
+    if (ctx.hl.net) chips.push(chip('hlOff', 'close', `強調をやめる（${ctx.hl.net}）`, true, ctx.hl.net));
     bar.innerHTML = chips.join('');
   }
 
@@ -128,6 +145,14 @@ export function createSchematicEditor(ctx) {
       case 'lcsc': { const k = [...st.sel][0]; if (k?.startsWith('c:')) await ctx.pickLcsc([findItem(sheet(), k)]); break; }
       case 'lcscAll': await ctx.pickAllMissing(); break;
       case 'clear': setSel(new Set()); break;
+      case 'copy': copy(); return;
+      case 'paste': paste(); return;
+      case 'hl': await highlight(); return;
+      case 'hlOff': ctx.setHl(null); return;
+      case 'align': await align(); break;
+      case 'sheets': await sheetDialog(); break;
+      case 'toSheet': await moveSheet(); return;
+      case 'find': ctx.openFind(); return;
       case 'pick': openPicker(); break;
       case 'library': ctx.openLibrary(); return;
       case 'ai': ctx.openAi?.(); return;
@@ -138,6 +163,81 @@ export function createSchematicEditor(ctx) {
       default: break;
     }
     render();
+  }
+
+  // ---------------- コピー・貼り付け・整列・強調 ----------------
+  function copy() {
+    const clip = copySelection(sheet(), st.sel);
+    if (!clip) return;
+    // 別のプロジェクトにも貼れるように、使っている部品データとシミュのモデルも持っておく
+    clip.parts = [...new Set(clip.components.map((c) => c.props?.partId).filter(Boolean))].map((id) => ctx.getProjectPart(id)).filter(Boolean).map((p) => structuredClone(p));
+    clip.models = structuredClone(Object.fromEntries(clip.components.map((c) => [c.id, ctx.getProject().sim?.models?.[c.id]]).filter(([, m]) => m)));
+    st.clip = clip;
+    setSel(new Set());
+    ctx.ui.toast('コピーしました。貼り付けは上のボタンから（ほかのシート・プロジェクトにも貼れます）');
+  }
+  function paste() {
+    if (!st.clip) return;
+    // 画面の中央に置く。元のものと重なるときは少しずらす
+    const b = sheetBounds(st.clip), v = snapPt(ctx.viewCenter());
+    let dx = Math.round(v.x - (b.x0 + b.x1) / 2), dy = Math.round(v.y - (b.y0 + b.y1) / 2);
+    const has = new Set(sheet().components.map((c) => `${c.x},${c.y}`)), hit = () => (st.clip.components.length ? st.clip.components.some((c) => has.has(`${c.x + dx},${c.y + dy}`)) : !dx && !dy);
+    for (let i = 0; i < 50 && hit(); i++) { dx += 4; dy += 4; }
+    let r;
+    for (const p of st.clip.parts) if (!ctx.getProject().library.parts.some((q) => q.id === p.id)) ctx.onPartUsed(p);
+    edit((s) => { r = pasteItems(s, st.clip, dx, dy, (ref) => freeRef(ctx.getProject(), ref)); }, '貼り付け');
+    ctx.addModels([...r.ids].filter(([from]) => st.clip.models[from]).map(([from, to]) => [to, structuredClone(st.clip.models[from])]));
+    if (st.tool !== 'select') setTool('select');
+    setSel(r.sel);
+    ctx.ui.toast('貼り付けました。そのままドラッグで動かせます');
+  }
+  async function align() {
+    const m = await ctx.ui.ask('そろえる', ALIGN_MODES.map(([k, l]) => `<button type="button" class="btn list-btn" data-key="${k}">${l}</button>`).join(''), [{ label: '閉じる', value: '' }], true);
+    if (!m) return;
+    edit((s) => {
+      const boxes = s.components.filter((c) => st.sel.has(`c:${c.id}`)).map((c) => ({ id: `c:${c.id}`, ...compRect(c) }));
+      for (const [id, d] of alignMoves(boxes, m)) moveSelection(s, new Set([id]), d.dx, d.dy); // 1 個ずつ動かすと、つながった配線が追従する
+    }, 'そろえる');
+  }
+  async function highlight() {
+    const nets = st.conn.nets.filter((n) => n.wires.some((id) => st.sel.has(`w:${id}`)) || n.labels.some((id) => st.sel.has(`l:${id}`)) || n.pins.some((p) => st.sel.has(`c:${p.compId}`))).map((n) => n.name);
+    for (const k of st.sel) { const c = k[0] === 'c' && findItem(sheet(), k); if (c && kindInfo(c.kind)?.power) nets.push(c.props.net); }
+    const net = await ctx.pickNet([...new Set(nets)]);
+    if (net) { st.sel = new Set(); ctx.setHl(net); }
+  }
+
+  // ---------------- シート ----------------
+  async function sheetDialog() {
+    const all = sheets(), cur = all.indexOf(sheet());
+    const btn = (k, l) => `<button type="button" class="btn list-btn" data-key="${k}">${l}</button>`;
+    const r = await ctx.ui.ask('シート', `${all.map((s, i) => `<button type="button" class="btn list-btn${i === cur ? ' primary' : ''}" data-key="go${i}">${i + 1}. ${esc(s.name)}<small>（部品 ${s.components.filter((c) => !kindInfo(c.kind)?.power).length}）</small></button>`).join('')}
+      <p class="note">同じ名前のネットラベル・電源記号は、シートをまたいでつながります。</p>${btn('add', '＋ シートを追加')}${btn('name', `「${esc(sheet().name)}」の名前を変える`)}${all.length > 1 ? btn('del', `「${esc(sheet().name)}」を削除`) : ''}`,
+      [{ label: '閉じる', value: '' }], true);
+    if (r?.startsWith('go')) ctx.setSheet(Number(r.slice(2)));
+    if (r === 'add') {
+      const name = await ctx.ui.prompt('シートの名前', `Sheet${all.length + 1}`);
+      if (!name?.trim()) return;
+      ctx.edit(() => { sheets().push(newSheet(name.trim())); }, 'シートを追加');
+      ctx.setSheet(sheets().length - 1);
+    }
+    if (r === 'name') { const name = await ctx.ui.prompt('シートの名前', sheet().name); if (name?.trim()) edit((s) => { s.name = name.trim(); }, 'シートの名前'); }
+    if (r === 'del') {
+      const n = sheet().components.length;
+      if (n && (await ctx.ui.ask(`「${sheet().name}」を削除`, `<p>このシートの部品・記号 ${n} 個と配線も消えます（元に戻すで戻せます）。</p>`, [{ label: 'キャンセル', value: '' }, { label: '削除', value: 'ok', cls: 'danger' }])) !== 'ok') return;
+      ctx.edit(() => { sheets().splice(cur, 1); }, 'シートを削除');
+      ctx.setSheet(Math.max(0, cur - 1));
+    }
+  }
+  /** 選んだものを別のシートへ */
+  async function moveSheet() {
+    const all = sheets(), cur = sheet();
+    if (!st.sel.size) { ctx.ui.toast('先に部品や配線を選択してください'); return; }
+    const r = await ctx.ui.ask('どのシートへ移しますか', all.map((s, i) => (s === cur ? '' : `<button type="button" class="btn list-btn" data-key="${i}">${i + 1}. ${esc(s.name)}</button>`)).join('') + '<p class="note">選んでいない配線との接続は切れます。ネットラベルでつないでください。</p>', [{ label: '閉じる', value: '' }], true);
+    if (r === '' || r === undefined) return;
+    const sel = st.sel;
+    edit((s) => moveToSheet(s, sheets()[Number(r)], sel), 'シートへ移す');
+    ctx.setSheet(Number(r));
+    setSel(sel);
   }
 
   // ---------------- ツール・アクション ----------------
@@ -267,7 +367,7 @@ export function createSchematicEditor(ctx) {
     const part = st.tool === 'place' ? st.placePart : null;
     edit((s) => {
       const extra = kind === 'power' || kind === 'gnd' ? { net: st.powerNet } : part ? ctx.partProps(part) : {};
-      placed = addComponent(s, kind, at.x, at.y, extra);
+      placed = uniqueRef(addComponent(s, kind, at.x, at.y, extra));
       placed.rot = st.placeRot;
     }, '部品配置');
     if (part) ctx.onPartUsed(part);
@@ -458,7 +558,7 @@ export function createSchematicEditor(ctx) {
     }
     const ref = v('ref').value.trim().toUpperCase();
     if (!/^[A-Z#]+\d+$/.test(ref)) { ctx.ui.toast('部品番号は「英字＋数字」で入力してください（例: R1）', true); return; }
-    if (isRefTaken(sheet(), ref, c.id)) { ctx.ui.toast(`${ref} は既に使われています`, true); return; }
+    if (isRefTaken({ components: allComps(ctx.getProject()) }, ref, c.id)) { ctx.ui.toast(`${ref} は既に使われています`, true); return; }
     if (info.virtual) {
       const wf = readSourceForm($('#dialog-body'));
       if (wf.error) { ctx.ui.toast(wf.error, true); return; }
@@ -483,7 +583,7 @@ export function createSchematicEditor(ctx) {
   }
 
   function reannotate() {
-    edit((s) => annotate(s), '部品番号の振り直し');
+    ctx.edit(() => annotate(sheets()), '部品番号の振り直し');
     render();
   }
 
@@ -491,6 +591,7 @@ export function createSchematicEditor(ctx) {
   function onKey(e) {
     if (!ctx.isActive() || e.target.closest('input, textarea, dialog')) return;
     const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && ['c', 'v'].includes(k)) { if (k === 'c' ? st.sel.size : st.clip) { e.preventDefault(); k === 'c' ? copy() : paste(); } return; }
     if (k === 'escape') { st.wire.pts = []; st.drag = null; if (st.tool !== 'select') setTool('select'); else setSel(new Set()); }
     else if (k === 'r') action('rotate');
     else if (k === 'm' || k === 'x') action('mirror');
@@ -538,11 +639,12 @@ export function createSchematicEditor(ctx) {
 
   /** 複数の部品に同じ部品データを割り当てる（元に戻すは 1 回で。LCSC 品番の近道から） */
   function assignParts(keys, part) {
-    const live = keys.filter((k) => findItem(sheet(), k));
+    const every = () => ({ components: allComps(ctx.getProject()) }); // ほかのシートの部品も
+    const live = keys.filter((k) => findItem(every(), k));
     if (!live.length) return [];
-    edit((s) => {
+    edit(() => {
       for (const k of live) {
-        const x = findItem(s, k);
+        const x = findItem(every(), k);
         x.kind = part.kind;
         Object.assign(x.props, ctx.partProps(part));
         if (!part.symbol?.pinCount) { delete x.props.pinCount; delete x.props.pinNames; delete x.props.pinTypes; }

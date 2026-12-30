@@ -3,6 +3,7 @@
 // 「どの部品のどのパッドがどのネットにつながるか」を作る。PCBエディタはこれを読み込む。
 // 電源記号・GND記号は部品ではないので出力しない（ネット名にだけ反映）。
 
+import { flatSheet } from '../schematic/sheets.js';
 import { computeConnectivity, cmpRef } from '../schematic/connectivity.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
 import { getFootprint } from '../library/footprints.js';
@@ -36,7 +37,7 @@ export function componentFootprint(comp, part) {
  * @returns ネットリスト（problems に誤りと注意を含む。errors があっても生成はする）
  */
 export function generateNetlist(project, { now = new Date().toISOString() } = {}) {
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const partsById = new Map((project.library?.parts || []).map((p) => [p.id, p]));
   const problems = [];
   const err = (message, ref) => problems.push({ level: 'error', ref, message });

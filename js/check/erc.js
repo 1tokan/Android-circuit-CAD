@@ -2,6 +2,7 @@
 // 結果の各項目: { level:'error'|'warning', rule, message, refs:[部品番号], at:{x,y} シート座標 | null }
 // 「検査した項目」と「検査していない項目」を結果に必ず含める（未実装の検査を検査済みと表示しないため）。
 
+import { flatSheet } from '../schematic/sheets.js';
 import { computeConnectivity, pinPositions, cmpRef } from '../schematic/connectivity.js';
 import { getSymbol, kindInfo } from '../schematic/symbols.js';
 import { onSegment, samePt } from '../schematic/geom.js';
@@ -43,7 +44,7 @@ const isGndName = (n) => GND_RE.test(String(n).trim());
  * @returns {{ ranAt, sourceHash, issues, checked, unchecked, summary }}
  */
 export function runErc(project, { now = new Date().toISOString() } = {}) {
-  const sheet = project.schematic.sheets[0];
+  const sheet = flatSheet(project);
   const issues = [];
   const add = (level, rule, message, refs = [], at = null) => issues.push({ level, rule, message, refs, at });
 

@@ -18,16 +18,17 @@ export function nextRef(sheet, prefix) {
   return `${prefix}${max + 1}`;
 }
 
-/** 位置順（上→下、左→右）に振り直す。電源記号は #PWR で別系統 */
+/** 位置順（シート順 → 上→下、左→右）に振り直す。電源記号は #PWR で別系統。シート 1 枚か、シートの配列を渡す */
 export function annotate(sheet) {
-  const groups = new Map();
-  for (const c of sheet.components) {
+  const groups = new Map(), page = new Map();
+  [sheet].flat().forEach((s, i) => s.components.forEach((c) => page.set(c, i)));
+  for (const c of page.keys()) {
     const p = kindInfo(c.kind)?.prefix ?? refPrefix(c.ref);
     if (!groups.has(p)) groups.set(p, []);
     groups.get(p).push(c);
   }
   for (const [prefix, list] of groups) {
-    list.sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    list.sort((a, b) => (page.get(a) - page.get(b)) || (a.y - b.y) || (a.x - b.x));
     list.forEach((c, i) => { c.ref = `${prefix}${i + 1}`; });
   }
 }
@@ -316,6 +317,33 @@ export function deleteSelection(sheet, sel) {
   sheet.wires = sheet.wires.filter((w) => !ws.has(w.id));
   sheet.labels = sheet.labels.filter((l) => !ls.has(l.id));
   return true;
+}
+
+// ---------------- コピー・貼り付け ----------------
+/** 選んだものの写し（無ければ null） */
+export function copySelection(sheet, sel) {
+  const pick = (list, t) => structuredClone(list.filter((o) => sel.has(`${t}:${o.id}`)));
+  const clip = { components: pick(sheet.components, 'c'), wires: pick(sheet.wires, 'w'), labels: pick(sheet.labels, 'l') };
+  return clip.components.length + clip.wires.length + clip.labels.length ? clip : null;
+}
+
+/**
+ * 写しを (dx, dy) ずらして置く
+ * @param refOf (元の部品番号) => 空いている部品番号（1 個置くごとに呼ぶ）
+ * @returns { sel: 置いたもののキー, ids: Map(元の部品 ID → 新しい ID) }
+ */
+export function pasteItems(sheet, clip, dx, dy, refOf) {
+  const sel = new Set(), ids = new Map(), at = (p) => ({ x: p.x + dx, y: p.y + dy });
+  for (const c of clip.components) {
+    const n = { ...structuredClone(c), id: newId('c'), ...at(c), ref: refOf(c.ref) };
+    ids.set(c.id, n.id); sheet.components.push(n); sel.add(`c:${n.id}`);
+  }
+  for (const l of clip.labels) { const n = { ...l, id: newId('l'), ...at(l) }; sheet.labels.push(n); sel.add(`l:${n.id}`); }
+  for (const w of clip.wires) { const n = { id: newId('w'), a: at(w.a), b: at(w.b) }; sheet.wires.push(n); sel.add(`w:${n.id}`); }
+  cleanupWires(sheet);
+  const live = new Set(sheet.wires.map((w) => `w:${w.id}`)); // すでにある配線と重なったものは 1 本にまとまる
+  for (const k of [...sel]) if (k[0] === 'w' && !live.has(k)) sel.delete(k);
+  return { sel, ids };
 }
 
 /** 選択に含まれる部品数などの要約 */

@@ -30,10 +30,11 @@ import { spiceNum } from './sim/units.js';
 import { createAiView } from './ai/view.js';
 import { applySpec, projectFromSpec } from './ai/spec.js';
 import { esc, fileStamp, uniqueName } from './core/util.js';
+import { flatSheet, locate } from './schematic/sheets.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.32.0';
+const APP_VERSION = '0.33.0';
 
 const state = {
   project: null,
@@ -42,6 +43,8 @@ const state = {
   saver: null,
   history: null,
   editor: null,
+  sheet: 0, // 表示中のシートの番号
+  hl: { net: null }, // 強調しているネット（回路図と PCB で共通）
   pcbVp: new Viewport({ scale: 12 }),
   pcbHistory: null,
   pcbEditor: null,
@@ -55,6 +58,9 @@ const state = {
   marker: null, // 検査結果の「表示」で示す位置 {ws, x, y}
   assign: null, // 部品データの割り当て先 {key, ref}
 };
+
+/** 表示中のシート（元に戻すで減ったときは最後のシート） */
+const curSheet = () => { const s = state.project.schematic.sheets; return s[Math.min(state.sheet, s.length - 1)]; };
 
 // ---------------- 保存まわり ----------------
 const SAVE_LABEL = { idle: ['dirty', '—'], dirty: ['dirty', '未保存（触れると今すぐ保存）'], saving: ['sync', '保存中'], saved: ['done', '保存済み'], error: ['alert', '保存に失敗しました（触れるともう一度）'] };
@@ -149,8 +155,13 @@ function editPcb(fn, label) {
 function undoRedo(kind) {
   const h = activeHistory(), ed = activeEditor();
   if (!h) return;
+  const sheets = () => (h === state.history ? state.project.schematic.sheets.map((s) => JSON.stringify(s)) : []), before = sheets();
   const l = kind === 'undo' ? h.undo() : h.redo();
   if (l === null) return;
+  // 見えていないシートが変わったときは、そのシートを出す
+  const after = sheets(), changed = after.flatMap((s, i) => (s !== before[i] ? [i] : []));
+  if (after.length > 1 && changed.length && !changed.includes(state.sheet)) { state.sheet = changed[0]; fitSchematic(); renderCanvas(); }
+  state.sheet = Math.min(state.sheet, state.project.schematic.sheets.length - 1);
   mutateProject(() => {}, kind);
   alog('undo', `${kind === 'undo' ? '元に戻す' : 'やり直す'}: ${l}（${state.workspace}）`, projectSummary(state.project));
   if (ed) { ed.state.sel = new Set(); ed.render(); }
@@ -168,6 +179,8 @@ function renderUndo() {
 async function openProject(project) {
   if (state.project && state.saver.dirty) await state.saver.flush();
   state.project = project;
+  state.sheet = 0;
+  state.hl.net = null;
   alog('open', `プロジェクトを開く「${project.name}」`, projectSummary(project));
   ensurePcb(project);
   state.history.clear();
@@ -285,7 +298,7 @@ function handleBack() {
   if (!$('#drawer').hidden) { closeDrawer(); return true; }
   if (!$('#picker').hidden) { $('#picker').hidden = true; return true; }
   const ed = activeEditor();
-  if (ed && (ed.state.tool !== 'select' || ed.state.sel.size)) {
+  if (ed && (ed.state.tool !== 'select' || ed.state.sel.size || ed.state.measure)) {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     renderToolbar(); renderSidePanel();
     return true;
@@ -427,7 +440,7 @@ function renderSidePanel() {
   if (state.workspace === 'pcb' && state.pcbEditor && state.project) { renderPcbSidePanel(el); return; }
   if (!state.editor || state.workspace !== 'schematic') { el.innerHTML = ''; return; }
   const d = state.editor.selectionSummary();
-  const sh = state.project.schematic.sheets[0];
+  const sh = curSheet();
   const conn = state.editor.connectivity();
   let html = `<h2>回路図</h2><p class="kv">部品 ${sh.components.filter((c) => c.kind !== 'power' && c.kind !== 'gnd').length}・配線 ${sh.wires.length}・ネット ${conn.nets.filter((n) => n.pins.length >= 2 || n.named).length}・未接続ピン ${conn.unconnectedPins.length}</p>`;
   const nls = netlistStatus(state.project);
@@ -493,7 +506,7 @@ function closeOverlay(id) { $(id).hidden = true; $(id).innerHTML = ''; }
 
 /** 回路図の部品が全部入るように表示を合わせる */
 function fitSchematic() {
-  const sh = state.project.schematic.sheets[0];
+  const sh = curSheet();
   const svg = $('#canvas');
   const { width, height } = svg.getBoundingClientRect();
   if (!sh.components.length || !width) { centerOrigin(); return; }
@@ -551,8 +564,66 @@ function renderMarker() {
   g.innerHTML = `<circle cx="${m.x}" cy="${m.y}" r="${r}" stroke-width="${3 * k}"/><path d="M${m.x - t} ${m.y}h${t - r}M${m.x + r} ${m.y}h${t - r}M${m.x} ${m.y - t}v${t - r}M${m.x} ${m.y + r}v${t - r}" stroke-width="${3 * k}"/>`;
 }
 
-/** 検査結果の位置へ移動して印を出す */
-function jumpTo(ws, at, message) {
+// ---------------- ネットの強調・探す ----------------
+function setHl(net) {
+  state.hl.net = net;
+  renderCanvas();
+  if (net) toast(`${net} を強調しています（回路図と PCB の両方）`);
+}
+/** ネットが 1 つならそれ、いくつもあれば選んでもらう（やめたら空） */
+async function pickNet(nets) {
+  if (!nets.length) { toast('ネットにつながっていません'); return ''; }
+  if (nets.length === 1) return nets[0];
+  return ask('強調するネット', nets.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((n) => `<button type="button" class="btn list-btn" data-key="${esc(n)}">${esc(n)}</button>`).join(''), [{ label: '閉じる', value: '' }], true);
+}
+/** 画面の中央（作業中の画面の座標） */
+function viewCenter() {
+  const { width, height } = $('#canvas').getBoundingClientRect();
+  return activeVp().screenToWorld(width / 2, height / 2);
+}
+/** 部品番号・値・ネット名で探す。部品は選んで中央へ、ネットは強調する */
+async function openFind() {
+  const pcb = state.workspace === 'pcb', norm = (s) => String(s).normalize('NFKC').toLowerCase();
+  const items = pcb ? state.project.pcb.footprints.map((f) => ({ k: `f:${f.id}`, name: f.ref, sub: f.value, at: { x: toMm(f.x), y: toMm(f.y) } }))
+    : state.project.schematic.sheets.flatMap((s, i, all) => s.components.filter((c) => !['power', 'gnd'].includes(c.kind)).map((c) => ({ k: `c:${c.id}`, name: c.ref, sub: `${c.props?.value ?? ''}${all.length > 1 ? `・${s.name}` : ''}`, at: { x: c.x, y: c.y }, sheet: i })));
+  const nets = pcb ? [...new Set(state.project.pcb.footprints.flatMap((f) => Object.values(f.padNets || {})).filter(Boolean))] : simNetlist().nets.map((n) => n.name);
+  items.push(...nets.map((n) => ({ k: `n:${n}`, name: n, sub: 'ネット' })));
+  items.sort((a, b) => (a.k[0] === 'n') - (b.k[0] === 'n') || a.name.localeCompare(b.name, 'en', { numeric: true }));
+  const p = ask('探す', `<input type="search" id="find-q" placeholder="部品番号・値・ネット名" aria-label="部品番号・値・ネット名で探す" autocomplete="off">
+    <div id="find-list">${items.map((x) => `<button type="button" class="btn list-btn" data-key="${esc(x.k)}" data-words="${esc(norm(`${x.name} ${x.sub}`))}"><b>${esc(x.name)}</b> <small>${esc(x.sub)}</small></button>`).join('')}</div>`, [{ label: '閉じる', value: '' }], true);
+  const q = $('#find-q'), btns = [...$('#find-list').children];
+  q.oninput = () => { const w = norm(q.value.trim()); btns.forEach((b) => { b.hidden = !b.dataset.words.includes(w); }); };
+  q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); btns.find((b) => !b.hidden)?.click(); } };
+  q.focus();
+  const key = await p, x = items.find((i) => i.k === key);
+  if (!x) return;
+  if (key[0] === 'n') { setHl(x.name); return; }
+  jumpTo(state.workspace, x.at, '', x.sheet ?? null);
+  activeEditor().state.sel = new Set([key]);
+  renderCanvas(); renderSidePanel();
+}
+
+/** 図面（回路図・基板）を PDF・PNG で書き出す */
+async function printDialog() {
+  const r = await ask('図面を書き出す', `<div class="form">
+      <label class="field check"><input type="checkbox" name="sch" checked> 回路図（シートごとに 1 ページ）</label>
+      <label class="field check"><input type="checkbox" name="pcb" checked> 基板（組立図と、銅の層ごと）</label>
+      <label class="field check"><input type="checkbox" name="actual"> 基板を原寸（1:1）にする</label></div>
+      <p class="note">PDF は拡大しても粗くならない線で書きます。製造には Gerber（出力タブ）を使ってください。</p>`,
+    [{ label: 'キャンセル', value: '' }, { label: 'PNG', value: 'png' }, { label: 'PDF', value: 'pdf', cls: 'primary' }]);
+  if (!r) return;
+  const v = (n) => $(`#dialog-body [name="${n}"]`).checked, opt = { sch: v('sch'), pcb: v('pcb'), actual: v('actual') };
+  try {
+    const { printFiles } = await import('./output/print.js');
+    const files = await printFiles(state.project, { ...opt, format: r, conn: opt.pcb ? state.pcbEditor.connectivity() : null, base: `${safeFileName(state.project.name)}-drawing`, date: fmtTime(Date.now()) });
+    if (!files.length) { toast('書き出す図がありません', true); return; }
+    await save(files);
+  } catch (e) { logError(e, '図面の書き出し'); toast('図面を書き出せませんでした: ' + (e?.message || e), true); }
+}
+
+/** 検査結果などの位置へ移動して印を出す。sheet = シートの番号（省くと、at は全部のシートを並べた位置とみなす） */
+function jumpTo(ws, at, message, sheet = null) {
+  if (ws === 'schematic') { if (sheet === null) { const l = locate(state.project, at); sheet = l.index; at = l; } state.sheet = sheet; }
   state.marker = { ws, x: at.x, y: at.y };
   state.workspace = ws;
   renderAll();
@@ -650,6 +721,49 @@ async function confirmDelete(list) {
 function exportProject() {
   download(`${safeFileName(state.project.name)}.pocketeda.json`, serializeProject(state.project), 'application/json');
   toast('JSONを書き出しました');
+}
+
+/** 全プロジェクトと自分の部品を 1 つの ZIP に */
+async function backupAll() {
+  await state.saver.flush();
+  toast('保存用のファイルを作っています…');
+  try {
+    const { makeBackup } = await import('./core/backup.js');
+    const all = [];
+    for (const s of await store.listProjects()) all.push(await store.loadProject(s.id));
+    await save([{ name: `pocketeda-backup-${fileStamp()}.zip`, data: await makeBackup(all, await store.listUserParts(), { app: APP_VERSION }), type: 'application/zip' }], { quiet: true })
+      .then((r) => { if (r.saved) toast(`${all.length} 件を ${r.names[0]} に保存しました（${r.where}）。戻すときは「読込」で選びます`); });
+  } catch (e) { logError(e, '全体の保存'); toast('保存できませんでした: ' + (e?.message || e), true); }
+}
+
+/** 全体のバックアップなら戻す。違う ZIP なら false */
+async function restoreAll(file) {
+  let b;
+  try {
+    const [{ readBackup }, { unzip }] = await Promise.all([import('./core/backup.js'), import('./io/unzip.js')]);
+    b = readBackup(await unzip(await file.arrayBuffer()));
+  } catch { return false; } // 読めない ZIP は、KiCad の読み込みが理由を出す
+  if (!b) return false;
+  await state.saver.flush(); // 開いているものの最新と比べる
+  const cur = new Map((await store.listProjects()).map((s) => [s.id, s]));
+  const fresh = b.projects.filter((p) => !cur.has(p.id)), same = b.projects.filter((p) => { const c = cur.get(p.id); return c && c.revision === p.revision && c.updatedAt === p.updatedAt; });
+  const differ = b.projects.filter((p) => !fresh.includes(p) && !same.includes(p));
+  const r = await ask('バックアップから戻す', `<p>${b.createdAt ? `${fmtTime(b.createdAt)} の保存。` : ''}プロジェクト ${b.projects.length} 件・自分の部品 ${b.parts.length} 件</p>
+    <ul class="plain"><li>この端末に無いもの: ${fresh.length} 件（追加）</li><li>同じもの: ${same.length} 件（何もしない）</li><li>中身が違うもの: ${differ.length} 件${differ.length ? `<br><small class="note">${differ.map((p) => esc(p.name)).join('・')}</small>` : ''}</li></ul>
+    ${b.errors.length ? `<p class="err">読めなかったもの: ${b.errors.map(esc).join('、')}</p>` : ''}`,
+    [{ label: 'キャンセル', value: '' }, ...(differ.length ? [{ label: '違うものは上書き', value: 'over', cls: 'danger' }, { label: '違うものはコピーで追加', value: 'copy', cls: 'primary' }] : [{ label: '戻す', value: 'copy', cls: 'primary' }])]);
+  if (!r) return true;
+  for (const p of fresh) await store.saveProject(p);
+  for (const p of differ) {
+    // 上書きしても前の内容は保存履歴に残る（履歴は番号順なので、番号を進めておく）
+    if (r === 'over') { p.revision = Math.max(p.revision, cur.get(p.id).revision) + 1; await store.saveProject(p); } else { const c = asCopy(p); c.name = await freeName(`${p.name}（バックアップ）`); await store.saveProject(c); }
+  }
+  if (b.parts.length) { const have = new Set((await store.listUserParts()).map((p) => p.id)); await store.putParts(b.parts.filter((p) => r === 'over' || !have.has(p.id))); await state.lib.load(); }
+  alog('io', `バックアップから戻す: 追加 ${fresh.length}・同じ ${same.length}・違う ${differ.length}（${r}）`);
+  if (r === 'over' && differ.some((p) => p.id === state.project.id)) await openProject(await store.loadProject(state.project.id));
+  await renderProjectList();
+  toast(`戻しました（追加 ${fresh.length + (r === 'copy' ? differ.length : 0)} 件${r === 'over' ? `・上書き ${differ.length} 件` : ''}）`);
+  return true;
 }
 
 async function importFile(file) {
@@ -852,7 +966,7 @@ function ask(title, html, buttons, listMode = false) {
 function quickCtx() {
   return {
     lib: state.lib, online: state.online, ui: { ask, toast },
-    sheet: () => state.project.schematic.sheets[0],
+    sheet: () => flatSheet(state.project),
     assign: (keys, part) => state.editor.assignParts(keys, part),
   };
 }
@@ -902,10 +1016,12 @@ function bindUI() {
   $('#btn-pick-del').onclick = async () => { const l = (await store.listProjects()).filter((s) => state.pickProjects?.has(s.id)); if (l.length) confirmDelete(l); };
   $('#btn-import').onclick = () => $('#file-import').click();
   $('#btn-sample').onclick = () => openSample();
-  $('#file-import').onchange = (e) => {
+  $('#btn-backup-all').onclick = backupAll;
+  $('#file-import').onchange = async (e) => {
     const list = [...e.target.files];
     e.target.value = '';
     if (!list.length) return;
+    if (list.length === 1 && /\.zip$/i.test(list[0].name) && await restoreAll(list[0])) return;
     // KiCad（.kicad_pro・.kicad_sch・.kicad_pcb、またはそれを入れた .zip）
     if (list.some((f) => /\.(zip|kicad_pro|kicad_sch|kicad_pcb|sch)$/i.test(f.name))) importKicad(list);
     else importFile(list[0]);
@@ -922,7 +1038,7 @@ function bindUI() {
   $('#save-state').onclick = manualSave;
 
   const menu = $('#menu');
-  menu.innerHTML = [['netlist', 'list', 'ネットリスト'], ['annotate', 'number', '番号の振り直し'], ['export', 'up', 'JSON 書き出し'], ['duplicate', 'copy', '複製'],
+  menu.innerHTML = [['netlist', 'list', 'ネットリスト'], ['annotate', 'number', '番号の振り直し'], ['print', 'print', '図面（PDF・PNG）'], ['export', 'up', 'JSON 書き出し'], ['duplicate', 'copy', '複製'],
     ['backups', 'history', '保存履歴'], ['log', 'log', 'ログ'], ['about', 'info', 'アプリについて']]
     .map(([act, ic, label]) => `<button type="button" role="menuitem" data-act="${act}">${face(ic, label)}</button>`).join('');
   $('#btn-menu').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
@@ -939,6 +1055,7 @@ function bindUI() {
       await openProject(c);
       toast('複製しました');
     }
+    if (act === 'print') printDialog();
     if (act === 'backups') showBackups();
     if (act === 'annotate') { state.editor.reannotate(); toast('部品番号を位置順に振り直しました'); }
     if (act === 'netlist') showNetlist();
@@ -967,6 +1084,7 @@ function bindUI() {
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, dialog')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && activeEditor()) { e.preventDefault(); openFind(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   });
   $('#btn-zoom-fit').onclick = () => { if (state.workspace === 'pcb') fitPcb(); else fitSchematic(); renderCanvas(); };
@@ -1006,11 +1124,17 @@ async function boot() {
     () => state.project.schematic,
     (s) => { state.project.schematic = s; },
   );
+  // 回路図と PCB のエディタで同じもの
+  const shared = { hl: state.hl, setHl, pickNet, viewCenter, openFind };
   state.editor = createSchematicEditor({
     svg: $('#canvas'),
     content: $('#content'),
     vp: state.vp,
-    getSheet: () => state.project.schematic.sheets[0],
+    getSheet: curSheet,
+    getProject: () => state.project,
+    setSheet: (i) => { state.sheet = i; state.marker = null; state.editor.state.sel = new Set(); state.editor.state.wire.pts = []; fitSchematic(); renderCanvas(); renderSidePanel(); },
+    addModels: (list) => { if (list.length) mutateProject((p) => { p.sim = simSettings(p); Object.assign(p.sim.models, Object.fromEntries(list)); }, '貼り付け（モデル）'); },
+    ...shared,
     edit: (fn, label) => editSchematic(fn, label),
     onViewChange: scheduleCanvas,
     isActive: () => !!state.project && state.workspace === 'schematic',
@@ -1032,6 +1156,7 @@ async function boot() {
     content: $('#pcb-content'),
     vp: state.pcbVp,
     getProject: () => state.project,
+    ...shared,
     edit: (fn, label) => editPcb(fn, label),
     onViewChange: scheduleCanvas,
     isActive: () => !!state.project && state.workspace === 'pcb',
@@ -1080,7 +1205,7 @@ async function boot() {
     online: state.online,
     // 在庫のない部品の代わりを探す（回路図の部品に割り当て直す。足形が変わったら PCB はネットリストから更新）
     pickAlt: async (refs) => {
-      const sheet = state.project.schematic.sheets[0];
+      const sheet = flatSheet(state.project);
       const comps = refs.map((r) => sheet.components.find((c) => c.ref === r)).filter(Boolean);
       if (!comps.length) { toast('回路図に同じ部品番号が見つかりません', true); return; }
       const r = await pickLcsc(quickCtx(), comps, { replace: true });

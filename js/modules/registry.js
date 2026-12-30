@@ -4,12 +4,12 @@
 
 export const MODULES = [
   { id: 'project',   name: 'プロジェクト管理・保存', stage: 1, status: 'ready' },
-  { id: 'schematic', name: '回路図エディタ',         stage: 2, status: 'ready' },
+  { id: 'schematic', name: '回路図エディタ',         stage: 2, status: 'ready', note: '複数シート（同じ名前のラベル・電源記号でつながる。階層シートは無い）。KiCad の読み込み・書き出しでは 1 枚にまとまる' },
   { id: 'library',   name: '電子部品ライブラリ',     stage: 3, status: 'ready' },
   { id: 'lcsc',      name: 'LCSC部品検索・管理',     stage: 3, status: 'ready', note: '公式APIは非使用（CSV/JSON取込・手動登録・LCSCリンク）。非公式の jlcsearch で検索し、回路図の部品から 3 手で品番を割り当てる近道・品番なしをまとめて割り当てる機能あり（価格・在庫は検索時点）' },
   { id: 'netlist',   name: 'ネットリスト生成',       stage: 3, status: 'ready' },
-  { id: 'pcb',       name: 'PCBレイアウトエディタ',  stage: 4, status: 'ready', note: '自動配線（グリッド A*・引き直し）・3D 表示（簡易形状）あり' },
-  { id: 'erc',       name: 'ERC（電気的ルール）',    stage: 5, status: 'ready', note: '1シートのみ。汎用ICのピン属性は「双方向」扱い（検査結果に未検査項目を表示）' },
+  { id: 'pcb',       name: 'PCBレイアウトエディタ',  stage: 4, status: 'ready', note: '自動配線（グリッド A*・引き直し）・3D 表示（簡易形状）あり。コピーは配線・ビア・ベタ・文字・穴（部品は回路図でコピー）' },
+  { id: 'erc',       name: 'ERC（電気的ルール）',    stage: 5, status: 'ready', note: '全部のシートを通して調べる。汎用ICのピン属性は「双方向」扱い（検査結果に未検査項目を表示）' },
   { id: 'drc',       name: 'DRC（基板設計ルール）',  stage: 5, status: 'ready', note: '配線幅と電流（IPC-2221 の近似）を含む。ベタの細いくびれは未検査' },
   { id: 'signal',    name: '信号経路（USB・I2S・アナログ音声）', stage: 5, status: 'ready', note: 'つながり・左右・極性・役割は汎用。設定ピン・レベル・入力インピーダンスは登録した部品（PCM5102A・TPA6132A2・PAM8908・MAX98357A・USBLC6）のみ。ファームウェアは対象外' },
   { id: 'gerber',    name: 'Gerber・Excellon生成',   stage: 6, status: 'ready', note: 'RS-274X X2・Excellon・ZIP。ベタの塗りつぶし（クリアランス・サーマル・島除去）を含む' },

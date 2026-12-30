@@ -6,6 +6,7 @@
 // パッドの (at x y 角度) の角度は KiCad では部品の向きを含んだ絶対角度。
 // ベタはアウトラインだけを書く（塗りの形は KiCad で「すべてのゾーンを塗りつぶす（B キー）」で作り直す）。
 
+import { flatSheet } from '../schematic/sheets.js';
 import { pointSegDist } from '../core/geom2d.js';
 import { numFmt, q, uuidFrom } from './sexpr.js';
 import { toMm, copperLayers, boardToFp, padLayers, fpToBoard, mirrorLayer } from '../pcb/model.js';
@@ -466,7 +467,7 @@ export function kicadFiles(project, { version = '' } = {}) {
     const w = vrmlModel(def, '', { t: fab.thicknessMm || 1.6, title: nm });
     if (w) models.set(nm, w);
   }
-  const sheetComps = new Set(project.schematic.sheets[0].components.map((c) => c.id));
+  const sheetComps = new Set(flatSheet(project).components.map((c) => c.id));
   const ctx = {
     libName,
     defFor,

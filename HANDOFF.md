@@ -1,10 +1,11 @@
-# HANDOFF — Pocket EDA（2026-12-30、0.32.0）
+# HANDOFF — Pocket EDA（2026-12-30、0.33.0）
 
 「pocketEDAの続き」で始めるときは、このファイルと CLAUDE.md だけ読む（README・registry.js・サンプル JSON は必要な行だけ `grep`）。
 最初の返答は「現状・今回やること・完了条件」を 3 行で示し、利用者の指示が無ければ「次の一手」の 1 から始める。
 
 ## 現状
-- 0.32.0: 利用者のログから見つけた不具合の修正と整理（一覧は README の「0.32.0」）。DRC の打ち切りの数え落とし、検査で保存履歴が押し出される、信号経路の古い判定、復元後の元に戻す、動かして試すの 3 件、「すべて検査」、一覧の検索・まとめて削除、前の版のサンプルの警告（app.js の sampleIsOld、project.sample）。枝 tidy-20261230（handoff-20261230 も同じ。main には未マージ）。APK は配布済み。実機テストは API 30・34・35 とも 1 回目で成功
+- 0.33.0: コピー・貼り付け、ネットの強調、層の表示、全体の保存、測る、探す、図面（PDF・PNG）、整列、複数シート（README の「0.33.0」）。計算は全シートを 1 枚に並べた flatSheet を見る（sheets[0] を直接見ない）。枝 features-20261230（handoff-20261230 も同じ。main には未マージ）
+- 0.32.0: 利用者のログから見つけた不具合の修正と整理（一覧は README の「0.32.0」）。DRC の打ち切りの数え落とし、検査で保存履歴が押し出される、信号経路の古い判定、復元後の元に戻す、動かして試すの 3 件、「すべて検査」、一覧の検索・まとめて削除、前の版のサンプルの警告（app.js の sampleIsOld、project.sample）。APK は配布済み。実機テストは API 30・34・35 とも 1 回目で成功
 - 0.31.0: 「JLCPCB 用に保存」（js/output/view.js の exportJlc、js/app.js の save。端末の「ダウンロード」へ直接・英数字の名前 = util.js の fabFileBase）。電波の干渉の基準面に裏面・内層の GND（radio.js の gndCover）。ファームの静かなモードは 1tokan/mini-usb-dac の枝 quiet-radio。枝は kicad-pads-20261226 → jlc-save-20261226（handoff-20261226 も同じ）、main にマージ済み。APK は配布済み。実機テストは API 30・34・35 とも成功（1 回目は時間切れで失敗、再実行で成功）
 - 0.30.0: 斜め（pad.rot）・特殊形状・台形・角落とし・穴からずれた銅のパッド（shape 'poly'・pad.ring。形は js/pcb/padring.js、向きと大きさは geom2d.js の padPoint・padBox・padReach・padExit）。画面・Gerber（FreePoly マクロ）・ベタ・DRC・自動配線・KiCad への書き戻しに使う。照合: KiCad 7 のデモ 14 件＋tests/fixtures/pad-shapes で銅の形（`node tests/tools/pad-shape-verify.mjs`）、Gerber の絵、DRC の間隔が一致。塗り直しのスポークの向き（円のアンカーは KiCad では 45°）と、ずれた銅でのスポークの位置は KiCad と違う。main にマージ済み。APK は配布済み。実機テスト: 試行 3 で API 30・34・35 とも成功（試行 1・2 は毎回違う項目が 2 件ずつ失敗 = 共有シート・戻るボタン・KiCanvas の時間切れ。試験の不安定さとみられるが、原因は未調査）
 - 0.29.0: KiCad の長方形でない外形・切り抜き（outline.type 'poly'。形は model.js の `boardShape`）、反対面のパッド（pad.opp）、禁止領域（pcb.keepouts・fpDef.keepouts、`boardKeepouts`、DRC の keepout_area）。KiCad 7.0.11 と照合済み（tests/fixtures の outline-cutout・keepout）。StickHub の GND の残りの差は、縁の間隔（KiCad 側 0、こちらは最小 0.5mm）が主で、残り 16〜26mm² は未調査。APK は配布済み。実機テスト: API 30・35 は成功、API 34 は 3 回とも失敗（戻るボタン・Gerber ZIP の保存。落ちる項目は毎回少し違い、0.28.2 は API 34 が成功していたので、エミュレータのせいとは言い切れない）
@@ -30,7 +31,6 @@
 - docs/SIM_TEST.md の手順での実機確認の結果
 - スピーカー（MAX98357A）の帯域制限をどうするか。ファームウェア（未実装）か出口の LC フィルタか。LC は基板が大きくなり DF 40 の要件とぶつかる
 - elegiant-audio（KiCad）の設計の問題を伝え済み: 重なったビア 2 か所（USB_DM・GND）、U10-8・U10-9 と GND の間隔 0.099mm
-- 足りない機能の候補（0.32.0 で提案、どれを足すか返事待ち）: コピー・貼り付け、ネットの強調、層の表示の切り替え、距離を測る、部品番号で探す、回路図・基板の PDF／画像、全プロジェクトの一括バックアップ、整列、複数シート
 
 ## 環境の注意
 - E2E はサーバー無しで `SERVE=route node tests/e2e-xxx.mjs`

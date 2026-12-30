@@ -1,6 +1,7 @@
 // 「波形で設計」の画面: 目的を選ぶ → 値を指で動かす → 回路の絵（電圧の色・電流の点）と波形と判定がすぐ変わる
 // 計算と判定は lab.js。ctx: { root, getSetting, setSetting, toSchematic(spec, probes),
 // getProject, getNetlist, mutate, applyValue, loadDeck（開いている回路の評価。own.js）, toast, log, close }
+import { flatSheet } from '../schematic/sheets.js';
 import { GROUPS, RECIPES, recipe, labParams, runLab, autoFix, verdict } from './lab.js';
 import { KINDS, ownRecipe, writeDeckValues } from './own.js';
 import { renderSheet } from '../schematic/render.js';
@@ -103,7 +104,7 @@ export function createLabView(ctx) {
   // ---------------- 開いている回路 ----------------
   const isDeck = () => !!ctx.getProject()?.sim?.useDeck;
   function ownCard() {
-    const p = ctx.getProject(), dk = p?.sim?.deck?.trim(), n = p?.schematic.sheets[0].components.length || 0;
+    const p = ctx.getProject(), dk = p?.sim?.deck?.trim(), n = (p && flatSheet(p).components.length) || 0;
     return `<button type="button" class="lab-entry" data-own="open"><b>${esc(isDeck() ? p.sim.deckName || '読み込んだ回路' : p?.name || '')}</b><span>${isDeck() ? '読み込んだファイル' : `開いている回路図（部品 ${n} 個）`}の波形を見て、良し悪しと直し方を出す</span></button>
       <div class="chips"><button type="button" class="chip" data-own="load">LTspice のファイルを読み込む</button>${dk && n ? `<button type="button" class="chip" data-own="swap">${isDeck() ? '回路図に切り替える' : `${esc(p.sim.deckName || '読み込んだ回路')} に切り替える`}</button>` : ''}</div>`;
   }
@@ -158,7 +159,7 @@ export function createLabView(ctx) {
   /** 回路図の絵。配線とピンに、ネットの電圧の色を付ける */
   function sheetArt() {
     if (isDeck()) return '<p class="note lab-noart">読み込んだファイルは、絵を出せません（波形と判定だけです）。見る所は下で選べます。</p>';
-    const sh = ctx.getProject().schematic.sheets[0], conn = computeConnectivity(sh), pos = new Map(pinPositions(sh).map((x) => [`${x.compId}:${x.pin}`, x]));
+    const sh = flatSheet(ctx.getProject()), conn = computeConnectivity(sh), pos = new Map(pinPositions(sh).map((x) => [`${x.compId}:${x.pin}`, x]));
     const wn = {}, netOf = new Map();
     for (const n of conn.nets) { for (const id of n.wires) wn[id] = n.name; for (const q of n.pins) netOf.set(`${q.compId}:${q.pin}`, n.name); }
     st.wireNets = wn;
@@ -367,7 +368,7 @@ export function createLabView(ctx) {
     const pin = e.target.closest('.lab-sheet .lab-pin,.lab-sheet .wire'), comp = !pin && e.target.closest('.lab-sheet .comp');
     if (pin) { const net = pin.dataset.net || st.wireNets[pin.dataset.key.slice(2)]; if (st.own.info.nets.includes(net) && net !== st.own.cfg.out) openOwn({ out: net }, true); else if (net) ctx.toast(net === 'GND' ? 'GND は 0V の基準です' : `${net} は計算に入っていません`); return; }
     if (comp) {
-      const c = ctx.getProject().schematic.sheets[0].components.find((x) => `c:${x.id}` === comp.dataset.key);
+      const c = flatSheet(ctx.getProject()).components.find((x) => `c:${x.id}` === comp.dataset.key);
       if (!st.res) return;
       if (!c || !st.res.q.has(`I(${c.ref})`)) { if (c) ctx.toast(`${c.ref} の電流は出せません`); return; }
       st.own.cfg.part = st.cfg.part = c.ref; ctx.setSetting(cfgKey(), st.cfg); compute();

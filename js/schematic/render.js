@@ -3,6 +3,7 @@ import { xform, svgTransform, xformRect } from './geom.js';
 import { getSymbol, kindInfo } from './symbols.js';
 import { sourceShort } from '../sim/waveform.js';
 import { labelRect } from './model.js';
+import { pinPositions } from './connectivity.js';
 import { esc } from '../core/util.js';
 
 
@@ -79,19 +80,26 @@ export function renderLabel(l, selected = false) {
 /**
  * シート全体の SVG 文字列
  * @param sheet シート
- * @param opt {selection:Set, conn:connectivityの結果, preview:{wire:[pts], rect:{a,b}, ghost:comp}}
+ * @param opt {selection:Set, conn:connectivityの結果, hl:強調するネット（connectivity の nets の 1 つ）, preview:{wire:[pts], rect:{a,b}, ghost:comp}}
  */
-export function renderSheet(sheet, { selection = new Set(), conn = null, preview = {} } = {}) {
+export function renderSheet(sheet, { selection = new Set(), conn = null, hl = null, preview = {} } = {}) {
   const out = [];
+  const hw = new Set(hl?.wires), hlab = new Set(hl?.labels), hp = new Set(hl?.pins.map((p) => `${p.compId}:${p.pin}`));
   out.push('<g class="wires">');
   for (const w of sheet.wires) {
-    out.push(`<line class="wire${selection.has(`w:${w.id}`) ? ' sel' : ''}" data-key="w:${w.id}" x1="${w.a.x}" y1="${w.a.y}" x2="${w.b.x}" y2="${w.b.y}"/>`);
+    out.push(`<line class="wire${selection.has(`w:${w.id}`) ? ' sel' : ''}${hw.has(w.id) ? ' hl' : ''}" data-key="w:${w.id}" x1="${w.a.x}" y1="${w.a.y}" x2="${w.b.x}" y2="${w.b.y}"/>`);
   }
   out.push('</g><g class="comps">');
   for (const c of sheet.components) out.push(renderComponent(c, selection.has(`c:${c.id}`)));
   out.push('</g><g class="labels">');
   for (const l of sheet.labels) out.push(renderLabel(l, selection.has(`l:${l.id}`)));
   out.push('</g>');
+  if (hl) {
+    out.push('<g class="hl-marks">');
+    for (const l of sheet.labels) if (hlab.has(l.id)) { const r = labelRect(l); out.push(`<rect x="${r.x0}" y="${r.y0}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}"/>`); }
+    for (const p of pinPositions(sheet)) if (hp.has(`${p.compId}:${p.pin}`) || (p.isPower && p.name === hl.name)) out.push(`<circle cx="${p.x}" cy="${p.y}" r="0.7"/>`);
+    out.push('</g>');
+  }
   if (conn) {
     out.push('<g class="junctions">');
     for (const j of conn.junctions) out.push(`<circle class="junction" cx="${j.x}" cy="${j.y}" r="0.45"/>`);

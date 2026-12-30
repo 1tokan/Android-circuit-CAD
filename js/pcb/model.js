@@ -508,6 +508,43 @@ export function deleteSelection(pcb, sel) {
   return changed;
 }
 
+// ---------------- コピー・貼り付け ----------------
+/** 選んだ配線・ビア・ベタ・文字・穴の写し。部品は回路図と 1 対 1 なので写さない（parts = 写さなかった数） */
+export function copySelection(pcb, sel) {
+  const clip = { parts: [...sel].filter((k) => k[0] === 'f').length, items: [] };
+  for (const key of sel) if ('tvzxh'.includes(key[0])) { const o = findItem(pcb, key); if (o) clip.items.push({ k: key[0], o: structuredClone(o) }); }
+  return clip;
+}
+const ptsOf = ({ k, o }) => (k === 't' ? [o.a, o.b] : k === 'z' ? o.polygon : [o]);
+/** 写しの中心（mm） */
+export function clipCenter(clip) {
+  const p = clip.items.flatMap(ptsOf), xs = p.map((q) => q.x), ys = p.map((q) => q.y);
+  return { x: toMm((Math.min(...xs) + Math.max(...xs)) / 2), y: toMm((Math.min(...ys) + Math.max(...ys)) / 2) };
+}
+/**
+ * 写しをずらして置く（mm）。この基板に無いネットは「ネットなし」に、無い層のものは置かない
+ * @returns { sel, skipped }
+ */
+export function pasteItems(pcb, clip, dxMm, dyMm, nets) {
+  const sel = new Set(), cu = copperLayers(pcb), dx = toNm(dxMm), dy = toNm(dyMm);
+  let skipped = 0;
+  for (const it of clip.items) {
+    if ('tz'.includes(it.k) && !cu.includes(it.o.layer)) { skipped++; continue; }
+    const n = structuredClone(it);
+    n.o.id = newId(n.k);
+    for (const q of ptsOf(n)) { q.x += dx; q.y += dy; }
+    if (n.o.net && !nets.has(n.o.net)) n.o.net = null;
+    pcb[LIST[n.k]].push(n.o); sel.add(`${n.k}:${n.o.id}`);
+  }
+  return { sel, skipped };
+}
+
+/** そろえる・等間隔の対象（部品は外形枠、ビア・文字・穴は中心）。ロック中の部品は除く */
+export function alignBoxes(pcb, sel) {
+  return [...sel].filter((k) => 'fvxh'.includes(k[0])).map((k) => [k, findItem(pcb, k)]).filter(([, o]) => o && !o.locked)
+    .map(([id, o]) => ({ id, ...(id[0] === 'f' ? fpBox(o) : { x0: toMm(o.x), x1: toMm(o.x), y0: toMm(o.y), y1: toMm(o.y) }) }));
+}
+
 // ---------------- 基板内に並べる ----------------
 /**
  * 基板の外にある部品（または指定した部品）を、基板の中の空いている場所に左上から並べる（棚詰め）。

@@ -19,13 +19,15 @@ function fpTransform(f) {
 }
 
 /** フットプリント1個（指定した面の要素だけ） */
-function footprintLayer(f, layer, selected) {
+function footprintLayer(f, layer, selected, { hidden = new Set(), hl = null } = {}) {
   const side = f.side === 'bottom' ? 'B' : 'F';
   const out = [];
   if (layer === 'Cu') {
     for (const p of [...f.fpDef.pads].sort((a, b) => (b.opp ? 1 : 0) - (a.opp ? 1 : 0))) { // 反対の面のパッドは下に描く
+      if (p.type !== 'tht' && padLayers(f, p).every((l) => hidden.has(l))) continue; // 隠した層だけにあるパッド
+      const on = hl && f.padNets?.[p.num] === hl ? ' hl' : '';
       const cls = p.type === 'tht' ? 'pad tht' : `pad ${padLayers(f, p)[0] === 'F.Cu' ? 'fcu' : 'bcu'}`;
-      out.push(padSvg(p, cls));
+      out.push(padSvg(p, cls + on));
       if (p.type === 'tht') out.push(holeSvg(padHoleLocal(p), 'drill'));
     }
   } else if (layer === 'Silk') {
@@ -39,11 +41,13 @@ function footprintLayer(f, layer, selected) {
 }
 
 /**
- * @param opt { selection:Set, conn, activeLayer, show:{ratsnest, silk, hiddenLayers:Set}, preview:{route:[pts], layer, width, rect:{a,b}, cursor} }
+ * @param opt { selection:Set, conn, activeLayer, show:{ratsnest, silk（'F'・'B' ならその面だけ）, hiddenLayers:Set}, hl: 強調するネット名, preview:{route:[pts], layer, width, rect:{a,b}, cursor} }
  */
-export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer = 'F.Cu', show = {}, preview = {} } = {}) {
+export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer = 'F.Cu', show = {}, hl = null, preview = {} } = {}) {
   const S = { ratsnest: true, silk: true, hiddenLayers: new Set(), ...show };
   const out = [];
+  const on = (net) => (hl && net === hl ? ' hl' : '');
+  if (hl) out.push('<g class="hl-on">');
   const r = boardShape(pcb);
   // 基板（背景と外形）
   const boardSvg = (cls) => (r.poly ? `<path class="${cls}" fill-rule="evenodd" d="${r.rings.map((ring) => 'M' + ring.map((p) => `${p.x} ${p.y}`).join('L') + 'Z').join('')}"/>`
@@ -52,14 +56,14 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
   const layerGroup = (cu, isActive) => {
     const g = [];
     for (const z of pcb.zones.filter((z) => z.layer === cu)) {
-      const cls = `${layerClass(cu)}${selection.has(`z:${z.id}`) ? ' sel' : ''}`;
+      const cls = `${layerClass(cu)}${selection.has(`z:${z.id}`) ? ' sel' : ''}${on(z.net)}`;
       const f = conn?.fills?.get(z.id);
       if (f) g.push(`<path class="zone-fill ${cls}${conn.fillStale ? ' stale' : ''}" fill-rule="evenodd" d="${f.polygons.map((poly) => poly.map((ring) => 'M' + ring.map(([x, y]) => `${x} ${y}`).join('L') + 'Z').join('')).join('')}"/>`);
       g.push(`<polygon class="zone ${cls}${f ? ' outline-only' : ''}" points="${z.polygon.map((q) => `${toMm(q.x)},${toMm(q.y)}`).join(' ')}"/>`);
     }
     for (const t of pcb.tracks.filter((t) => t.layer === cu)) {
       const a = mm(t.a), b = mm(t.b);
-      g.push(`<line class="track ${layerClass(cu)}${selection.has(`t:${t.id}`) ? ' sel' : ''}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${toMm(t.width)}"/>`);
+      g.push(`<line class="track ${layerClass(cu)}${selection.has(`t:${t.id}`) ? ' sel' : ''}${on(t.net)}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${toMm(t.width)}"/>`);
     }
     return `<g class="cu-layer${isActive ? ' active' : ''}">${g.join('')}</g>`;
   };
@@ -69,19 +73,21 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
   for (const cu of order) if (!S.hiddenLayers.has(cu)) out.push(layerGroup(cu, cu === activeLayer));
   // パッド（面の違うものを先に）
   const fps = [...pcb.footprints].sort((a, b) => ((a.side === 'bottom') === (activeLayer === 'B.Cu') ? 1 : 0) - ((b.side === 'bottom') === (activeLayer === 'B.Cu') ? 1 : 0));
-  out.push('<g class="pads">' + fps.map((f) => footprintLayer(f, 'Cu', selection.has(`f:${f.id}`))).join('') + '</g>');
+  out.push('<g class="pads">' + fps.map((f) => footprintLayer(f, 'Cu', selection.has(`f:${f.id}`), { hidden: S.hiddenLayers, hl })).join('') + '</g>');
   // 禁止領域（どれかの表示中の層にかかるもの）
   const keep = boardKeepouts(pcb).filter((k) => k.layers.some((l) => !S.hiddenLayers.has(l)));
   if (keep.length) out.push('<g class="keepouts">' + keep.map((k) => `<polygon class="keepout${selection.has(`k:${k.id}`) ? ' sel' : ''}" points="${k.ring.map((q) => `${q.x},${q.y}`).join(' ')}"/>`).join('') + '</g>');
   // ビア・穴
-  out.push('<g class="vias">' + pcb.vias.map((v) => `<circle class="via${selection.has(`v:${v.id}`) ? ' sel' : ''}" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.diameter) / 2}"/><circle class="drill" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.drill) / 2}"/>`).join('') + '</g>');
+  out.push('<g class="vias">' + pcb.vias.map((v) => `<circle class="via${selection.has(`v:${v.id}`) ? ' sel' : ''}${on(v.net)}" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.diameter) / 2}"/><circle class="drill" cx="${toMm(v.x)}" cy="${toMm(v.y)}" r="${toMm(v.drill) / 2}"/>`).join('') + '</g>');
   // 取付穴のネジの頭の範囲（keepout）は破線の円
   out.push('<g class="holes">' + boardHoles(pcb).map((h) => `${h.keepout ? `<circle class="hole-keepout" cx="${toMm(h.x)}" cy="${toMm(h.y)}" r="${toMm(h.keepout) / 2}" fill="none" stroke="#c8c8c8" stroke-width="0.08" stroke-dasharray="0.4 0.3"/>` : ''}<circle class="hole${selection.has(`h:${h.id}`) ? ' sel' : ''}" cx="${toMm(h.x)}" cy="${toMm(h.y)}" r="${toMm(h.drill) / 2}"/>`).join('') + '</g>');
   // シルク
   if (S.silk) {
-    out.push('<g class="silk-layer">' + fps.map((f) => footprintLayer(f, 'Silk', selection.has(`f:${f.id}`))).join(''));
+    const sideOk = (bottom) => S.silk === true || (S.silk === 'B') === bottom;
+    out.push('<g class="silk-layer">' + fps.filter((f) => sideOk(f.side === 'bottom')).map((f) => footprintLayer(f, 'Silk', selection.has(`f:${f.id}`))).join(''));
     // 文字は Gerber と同じストロークフォントで描く（見たとおりに製造される）
     for (const t of silkTexts(pcb)) {
+      if (!sideOk(t.layer === 'B.SilkS')) continue;
       const sel = selection.has(t.kind === 'refdes' ? `f:${t.id}` : `x:${t.id}`);
       const d = t.strokes.map((st) => 'M' + st.map((p) => `${+p.x.toFixed(4)} ${+p.y.toFixed(4)}`).join('L')).join('');
       out.push(`<path class="silk-stroke ${t.layer === 'B.SilkS' ? 'bottom' : ''}${sel ? ' sel' : ''}" stroke-width="${t.width}" d="${d}"/>`);
@@ -91,8 +97,9 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
   out.push(boardSvg('edge'));
   // ラッツネスト
   if (S.ratsnest && conn) {
-    out.push('<g class="ratsnest">' + conn.ratsnest.map((l) => `<line x1="${l.a.x}" y1="${l.a.y}" x2="${l.b.x}" y2="${l.b.y}"/>`).join('') + '</g>');
+    out.push('<g class="ratsnest">' + conn.ratsnest.map((l) => `<line class="rn${on(l.net)}" x1="${l.a.x}" y1="${l.a.y}" x2="${l.b.x}" y2="${l.b.y}"/>`).join('') + '</g>');
   }
+  if (hl) out.push('</g>');
   // プレビュー
   if (preview.route && preview.route.length > 1) {
     out.push(`<polyline class="route-preview ${layerClass(preview.layer)}" points="${preview.route.map((p) => `${p.x},${p.y}`).join(' ')}" stroke-width="${preview.width}"/>`);
@@ -101,6 +108,10 @@ export function renderPcb(pcb, { selection = new Set(), conn = null, activeLayer
   if (preview.rect) {
     const { a, b } = preview.rect;
     out.push(`<rect class="box-select" x="${Math.min(a.x, b.x)}" y="${Math.min(a.y, b.y)}" width="${Math.abs(b.x - a.x)}" height="${Math.abs(b.y - a.y)}"/>`);
+  }
+  if (preview.measure?.length) {
+    const [a, b] = preview.measure, dot = (p) => `<path class="measure" d="M${p.x - 0.5} ${p.y}h1M${p.x} ${p.y - 0.5}v1"/>`;
+    out.push(dot(a) + (b ? `${dot(b)}<line class="measure" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` : ''));
   }
   if (preview.cursor) out.push(`<path class="cursor" d="M${preview.cursor.x - 0.6} ${preview.cursor.y}h1.2M${preview.cursor.x} ${preview.cursor.y - 0.6}v1.2"/>`);
   return out.join('');

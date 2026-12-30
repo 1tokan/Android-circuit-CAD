@@ -3,6 +3,7 @@
 import {
   ensurePcb, toNm, toMm, arrangeInBoard, copperLayers, layerName, fpBox, boardRect, routePath, snapMm, addTrackPath, addVia, addBoardZone, addText, addHole, setOutlineRect, addCornerHoles, SCREW_HOLES,
   hitTest, itemsInRect, moveSelection, rotateSelection, flipSelection, deleteSelection, findItem, boardSizeText, importNetlist,
+  copySelection, pasteItems, clipCenter, alignBoxes, boardShape, boardHoles,
 } from './model.js';
 import { computePcbConnectivity, snapTarget } from './connectivity.js';
 import { drcRules } from '../check/rules.js';
@@ -15,6 +16,7 @@ import { repairUnrouted } from './routefix.js';
 import { cachedFills } from './zonefill.js';
 import { netWidthFor, currentSettings } from '../check/current.js';
 import { renderPcb } from './render.js';
+import { ALIGN_MODES, alignMoves } from '../core/align.js';
 import { esc } from '../core/util.js';
 import { iconBtn } from '../ui/icons.js';
 
@@ -23,12 +25,13 @@ export const PCB_MODE_TOOLS = ['select', 'route', 'via', 'zone', 'outline', 'tex
 const WIDTHS = [0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.8, 1.0];
 
 /**
- * @param ctx { svg, content, vp, getProject, edit(fn,label), ui:{toast, ask, prompt}, isActive(), onSelectionChange(), onToolChange(), getNetlist(), resolveFp(c) }
+ * @param ctx { svg, content, vp, getProject, edit(fn,label), ui:{toast, ask, prompt}, isActive(), onSelectionChange(), onToolChange(), getNetlist(), resolveFp(c), hl:{net}, setHl(net), pickNet(nets), viewCenter(), openFind() }
  */
 export function createPcbEditor(ctx) {
   const st = {
     tool: 'select', sel: new Set(), multi: false, layer: 'F.Cu', diagonalFirst: false,
     route: { pts: [], net: null }, drag: null, hover: null, holeMode: false, conn: null,
+    show: { hiddenLayers: new Set(), silk: true, ratsnest: true }, measure: null, clip: null, // measure: 測る点の配列（null = 測っていない）
   };
   const pcb = () => ensurePcb(ctx.getProject());
   const S = () => pcb().settings;
@@ -48,6 +51,21 @@ export function createPcbEditor(ctx) {
     if (!o) return { x: snapMm(raw.x, grid()), y: snapMm(raw.y, grid()) };
     const ax = toMm(o.x), ay = toMm(o.y);
     return { x: snapMm(ax + raw.x, grid()) - ax, y: snapMm(ay + raw.y, grid()) - ay };
+  }
+
+  /** 触れる対象になるもの（隠した層の配線・ベタ、隠したシルクの文字は選べない） */
+  function visible() {
+    const p = pcb(), h = st.show.hiddenLayers;
+    if (!h.size && st.show.silk) return p;
+    const on = (o) => !h.has(o.layer);
+    return { ...p, tracks: p.tracks.filter(on), zones: p.zones.filter(on), keepouts: (p.keepouts || []).filter((k) => k.layers.some((l) => !h.has(l))), texts: st.show.silk ? p.texts : [],
+      footprints: st.show.silk ? p.footprints : p.footprints.filter((f) => !h.has(f.side === 'bottom' ? 'B.Cu' : 'F.Cu')) };
+  }
+  /** 測る点: パッド・ビア・配線の端・穴の中心・基板の角に吸い付く */
+  function measurePoint(p, t) {
+    const s = snapTarget(pcb(), p, t, st.layer), c = [...boardHoles(pcb()).map((h) => ({ x: toMm(h.x), y: toMm(h.y) })), ...boardShape(pcb()).rings.flat(), ...(s ? [s] : [])];
+    const near = c.map((q) => [Math.hypot(q.x - p.x, q.y - p.y), q]).filter(([d]) => d <= t).sort((a, b) => a[0] - b[0])[0]?.[1] || s || p;
+    return { x: near.x, y: near.y };
   }
 
   // ---------------- 描画 ----------------
@@ -84,12 +102,13 @@ export function createPcbEditor(ctx) {
       if (last) preview.routeStart = st.route.pts[0];
       if (!last && st.hover) preview.cursor = snapTarget(pcb(), st.hover, 12 / ctx.vp.scale, st.layer) || snapPt(st.hover);
     }
+    preview.measure = st.measure;
     const rules = drcRules(ctx.getProject());
     // ベタの塗り直しは重いので、編集直後は前回の塗りを薄く表示し、手が止まってから塗り直す
     st.conn = computePcbConnectivity(pcb(), { rules, allowStaleFill: true });
     if (st.conn.fillStale) scheduleRefill();
     const conn = board === pcb() ? st.conn : computePcbConnectivity(board, { rules, allowStaleFill: true });
-    ctx.content.innerHTML = renderPcb(board, { selection: st.sel, conn, activeLayer: st.layer, preview });
+    ctx.content.innerHTML = renderPcb(board, { selection: st.sel, conn, activeLayer: st.layer, show: st.show, hl: ctx.hl.net, preview });
     renderCtxBar();
   }
 
@@ -100,7 +119,10 @@ export function createPcbEditor(ctx) {
     const layerChip = chip('layer', 'layers', `層: ${layerName(st.layer)}`, st.layer !== 'F.Cu', layerName(st.layer));
     const info = `<span class="chip-info">${esc(boardSizeText(pcb()))}・未配線 <b>${st.conn?.unrouted ?? 0}</b>${st.conn?.shorts.length ? ` ・<span class="err">短絡 ${st.conn.shorts.length}</span>` : ''}</span>`;
     const c = [];
-    if (st.tool === 'select') {
+    if (st.measure) {
+      const [a, b] = st.measure;
+      c.push(chip('measure', 'ruler', '測るのをやめる', true), `<span class="chip-info">${b ? `<b>${Math.hypot(b.x - a.x, b.y - a.y).toFixed(3)} mm</b>（横 ${Math.abs(b.x - a.x).toFixed(3)}・縦 ${Math.abs(b.y - a.y).toFixed(3)}）` : a ? '2 点目をタップ' : '測る 1 点目をタップ（パッド・穴・基板の角に吸い付きます）'}</span>`);
+    } else if (st.tool === 'select') {
       if (!pcb().footprints.length) c.push(chip('import', 'sync', 'ネットリストを読み込む', true, 'ネットリストを読み込む'));
       else c.push(chip('import', 'sync', 'ネットリスト再読込'));
       const br = boardRect(pcb());
@@ -116,7 +138,8 @@ export function createPcbEditor(ctx) {
       const starved = outside || st.conn?.unrouted || !pcb().zones.length ? 0 : starvedPads(pcb(), drcRules(ctx.getProject()), cachedFills(pcb(), drcRules(ctx.getProject()), { allowStale: true }).fills).length;
       if (starved) c.push(chip('thermalfix', 'alert', `スポーク不足を直す（${starved}）`, true, `スポーク ${starved}`));
       c.push(chip('multi', 'multi', st.multi ? '複数選択 ON' : '複数選択', st.multi), layerChip);
-      if (st.sel.size) c.push(chip('props', 'edit', '属性'), chip('flip', 'flip', '裏返す'), chip('clear', 'close', '選択を解除')); // 回転・削除は下のツール
+      if (st.sel.size) c.push(chip('props', 'edit', '属性'), chip('flip', 'flip', '裏返す'), chip('copy', 'copy', 'コピー'), chip('hl', 'mark', 'ネットを強調'), ...(st.sel.size > 1 ? [chip('align', 'align', 'そろえる・等間隔')] : []), chip('clear', 'close', '選択を解除')); // 回転・削除は下のツール
+      else c.push(chip('view', 'eye', '層の表示', st.show.hiddenLayers.size > 0 || !st.show.silk || !st.show.ratsnest), chip('measure', 'ruler', '距離を測る'), chip('find', 'search', '部品・ネットを探す'), ...(st.clip ? [chip('paste', 'paste', '貼り付け', true)] : []));
       c.push(info);
     } else if (st.tool === 'route') {
       c.push(layerChip, chip('width', 'width', '配線の幅', false, `${toMm(S().trackWidth)}mm`), chip('angle', 'angle', '曲げる角度', false, { 45: '45°', 90: '90°', free: '自由' }[S().angleMode]), chip('posture', st.diagonalFirst ? 'diag' : 'straight', st.diagonalFirst ? '斜め→直線' : '直線→斜め'));
@@ -131,6 +154,7 @@ export function createPcbEditor(ctx) {
     } else if (st.tool === 'text') {
       c.push(layerChip, `<span class="chip-info hint">タップした位置にシルク文字（${st.layer === 'F.Cu' ? '表' : '裏'}）</span>`);
     }
+    if (ctx.hl.net) c.push(chip('hlOff', 'close', `強調をやめる（${ctx.hl.net}）`, true, ctx.hl.net));
     bar.innerHTML = c.join('');
   }
 
@@ -172,7 +196,20 @@ export function createPcbEditor(ctx) {
       case 'thermalfix': await thermalFix(); break;
       case 'cornerholes': await cornerHolesDialog(); break;
       case 'multi': st.multi = !st.multi; break;
-      case 'layer': st.layer = nextLayer(); break;
+      case 'layer': setLayer(nextLayer()); break;
+      case 'view': await viewDialog(); break;
+      case 'measure': st.measure = st.measure ? null : []; break;
+      case 'find': ctx.openFind(); return;
+      case 'copy': copy(); return;
+      case 'paste': paste(); return;
+      case 'align': await align(); break;
+      case 'hl': {
+        const nets = [...st.sel].map((k) => findItem(pcb(), k)).filter(Boolean).flatMap((o) => (o.padNets ? Object.values(o.padNets) : [o.net])).filter(Boolean);
+        const net = await ctx.pickNet([...new Set(nets)]);
+        if (net) { st.sel = new Set(); ctx.setHl(net); }
+        return;
+      }
+      case 'hlOff': ctx.setHl(null); return;
       case 'props': await editProps(); break;
       case 'flip': action(a); return;
       case 'clear': setSel(new Set(), false); break;
@@ -188,6 +225,49 @@ export function createPcbEditor(ctx) {
     render();
   }
 
+  /** 作業層を変える（隠していたら出す） */
+  function setLayer(l) { st.layer = l; st.show.hiddenLayers.delete(l); }
+
+  async function viewDialog() {
+    const cu = copperLayers(pcb()), box = (name, label, on) => `<label class="field check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}> ${label}</label>`;
+    const r = await ctx.ui.ask('表示するもの', `<div class="form">${cu.map((l) => box(l, `${esc(layerName(l))}（${l}）${l === st.layer ? '・作業層' : ''}`, !st.show.hiddenLayers.has(l))).join('')}${box('silk', 'シルク（文字・部品の枠）', st.show.silk)}${box('ratsnest', '未配線の線', st.show.ratsnest)}</div><p class="note">画面の表示だけで、製造データは変わりません。隠した層の配線は選べません。</p>`,
+      [{ label: '全部出す', value: 'all' }, { label: '作業層だけ', value: 'solo' }, { label: 'OK', value: 'ok', cls: 'primary' }]);
+    if (!r) return;
+    const v = (n) => document.querySelector(`#dialog-body [name="${n}"]`).checked;
+    st.show = r === 'all' ? { hiddenLayers: new Set(), silk: true, ratsnest: true }
+      : r === 'solo' ? { ...st.show, hiddenLayers: new Set(cu.filter((l) => l !== st.layer)) }
+        : { hiddenLayers: new Set(cu.filter((l) => !v(l))), silk: v('silk'), ratsnest: v('ratsnest') };
+    // 作業層を隠したら、出ている層を作業層に
+    if (st.show.hiddenLayers.has(st.layer)) setLayer(cu.find((l) => !st.show.hiddenLayers.has(l)) || st.layer);
+    setSel(new Set(), false);
+  }
+
+  // ---------------- コピー・貼り付け・整列 ----------------
+  function copy() {
+    const clip = copySelection(pcb(), st.sel);
+    if (!clip.items.length) { ctx.ui.toast('部品は回路図でコピーし、PCB で「ネットリスト再読込」をしてください（PCB で写せるのは配線・ビア・ベタ・文字・穴）', true); return; }
+    st.clip = clip;
+    setSel(new Set());
+    ctx.ui.toast(`${clip.items.length} 個をコピーしました${clip.parts ? `（部品 ${clip.parts} 個は回路図でコピーしてください）` : ''}`);
+  }
+  function paste() {
+    if (!st.clip) return;
+    const c = clipCenter(st.clip), v = ctx.viewCenter(), nets = new Set([...pcb().footprints.flatMap((f) => Object.values(f.padNets || {})), ...pcb().zones.map((z) => z.net)].filter(Boolean));
+    const g = grid(), d = { x: snapMm(v.x - c.x, g), y: snapMm(v.y - c.y, g) };
+    if (Math.hypot(d.x, d.y) < 1) { d.x += snapMm(2, g); d.y += snapMm(2, g); }
+    let r;
+    edit((p) => { r = pasteItems(p, st.clip, d.x, d.y, nets); }, '貼り付け');
+    if (st.tool !== 'select') setTool('select');
+    setSel(r.sel);
+    ctx.ui.toast(r.skipped ? `貼り付けました。この基板に無い層のもの ${r.skipped} 個は置いていません` : '貼り付けました。そのままドラッグで動かせます', !!r.skipped);
+  }
+  async function align() {
+    const m = await ctx.ui.ask('そろえる', ALIGN_MODES.map(([k, l]) => `<button type="button" class="btn list-btn" data-key="${k}">${l}</button>`).join('') + '<p class="note">部品・ビア・文字・穴をそろえます。つながっている配線は動きません。</p>', [{ label: '閉じる', value: '' }], true);
+    if (!m) return;
+    if (alignBoxes(pcb(), st.sel).length < 2) { ctx.ui.toast('そろえるには、部品・ビア・文字・穴を 2 個以上選んでください（ロック中の部品は除く）'); return; }
+    edit((p) => { for (const [id, d] of alignMoves(alignBoxes(p, st.sel), m)) moveSelection(p, new Set([id]), d.dx, d.dy); }, 'そろえる');
+  }
+
   // ---------------- ツール・アクション ----------------
   function setTool(t) {
     if (!PCB_MODE_TOOLS.includes(t)) { action(t); return; }
@@ -195,6 +275,7 @@ export function createPcbEditor(ctx) {
     st.route = { pts: [], net: null };
     st.drag = null;
     st.holeMode = false;
+    st.measure = null;
     if (t !== 'select') setSel(new Set(), false);
     ctx.onToolChange?.(t);
     if (t === 'outline') outlineDialog().then(render);
@@ -222,9 +303,10 @@ export function createPcbEditor(ctx) {
 
   // ---------------- ジェスチャー ----------------
   function onTap(p, info) {
+    if (st.measure) { const q = measurePoint(p, tol(info)); st.measure = st.measure.length === 1 ? [st.measure[0], q] : [q]; render(); return; }
     switch (st.tool) {
       case 'select': {
-        const k = hitTest(pcb(), p, tol(info), st.layer);
+        const k = hitTest(visible(), p, tol(info), st.layer);
         if (!k) { if (!st.multi && !info.shift && !info.ctrl) setSel(new Set()); return; }
         if (st.multi || info.shift || info.ctrl) { const n = new Set(st.sel); n.has(k) ? n.delete(k) : n.add(k); setSel(n); }
         else setSel(new Set([k]));
@@ -246,14 +328,15 @@ export function createPcbEditor(ctx) {
   }
 
   function onLongPress(p, info) {
-    if (st.tool !== 'select') { onTap(p, info); return; }
-    const k = hitTest(pcb(), p, tol(info), st.layer);
+    if (st.measure || st.tool !== 'select') { onTap(p, info); return; }
+    const k = hitTest(visible(), p, tol(info), st.layer);
     if (k) { setSel(new Set([k])); editProps(); }
   }
 
   function onDragStart(p, info) {
+    if (st.measure) return false;
     if (st.tool === 'select') {
-      const k = hitTest(pcb(), p, tol(info), st.layer);
+      const k = hitTest(visible(), p, tol(info), st.layer);
       if (k && !info.longPress && !k.startsWith('z:')) {
         if (!st.sel.has(k)) setSel(st.multi || info.shift ? new Set([...st.sel, k]) : new Set([k]), false);
         st.drag = { type: 'move', from: p, to: null };
@@ -288,7 +371,7 @@ export function createPcbEditor(ctx) {
       const moved = edit((b) => moveSelection(b, st.sel, dd.x, dd.y), '移動');
       if (!moved && [...st.sel].some((k) => findItem(pcb(), k)?.locked)) ctx.ui.toast('ロック中の部品は動かせません');
     } else if (d.type === 'box') {
-      const found = itemsInRect(pcb(), d.from, p);
+      const found = itemsInRect(visible(), d.from, p);
       setSel(d.add ? new Set([...st.sel, ...found]) : found, false);
     } else if (d.type === 'route') { routeClick(p, info); return; }
     render();
@@ -336,7 +419,7 @@ export function createPcbEditor(ctx) {
       if (!to) return;
     }
     edit((b) => addVia(b, last.x, last.y, st.route.net), 'ビア');
-    st.layer = to;
+    setLayer(to);
     ctx.ui.toast(`ビアを置いて${layerName(to)}に移りました`);
     render();
   }
@@ -565,13 +648,14 @@ export function createPcbEditor(ctx) {
   function onKey(e) {
     if (!ctx.isActive() || e.target.closest('input, textarea, dialog, select')) return;
     const key = e.key.toLowerCase();
-    if (key === 'escape') { st.route = { pts: [], net: null }; st.drag = null; if (st.tool !== 'select') setTool('select'); else setSel(new Set()); }
+    if ((e.ctrlKey || e.metaKey) && ['c', 'v'].includes(key)) { if (key === 'c' ? st.sel.size : st.clip) { e.preventDefault(); key === 'c' ? copy() : paste(); } return; }
+    if (key === 'escape') { st.measure = null; st.route = { pts: [], net: null }; st.drag = null; if (st.tool !== 'select') setTool('select'); else setSel(new Set()); }
     else if (key === 'r') action('rotate');
     else if (key === 'f') action('flip');
     else if (key === 'delete' || key === 'backspace') action('delete');
     else if (key === 'x') setTool('route');
     else if (key === 'v') { if (st.tool === 'route' && st.route.pts.length) { routeVia(); render(); } else setTool('via'); }
-    else if (key === 'l') { st.layer = nextLayer(); render(); }
+    else if (key === 'l') { setLayer(nextLayer()); render(); }
     else if (key === 'e' && st.sel.size === 1) editProps();
     else return;
     e.preventDefault();
@@ -589,7 +673,7 @@ export function createPcbEditor(ctx) {
       onHover: (p) => { if (st.tool !== 'select') { st.hover = p; render(); } },
     },
     render, setTool, action, editProps, importFromSchematic,
-    resetForProject() { st.sel = new Set(); st.route = { pts: [], net: null }; st.drag = null; st.tool = 'select'; st.layer = 'F.Cu'; },
+    resetForProject() { st.sel = new Set(); st.route = { pts: [], net: null }; st.drag = null; st.tool = 'select'; st.layer = 'F.Cu'; st.measure = null; st.show = { hiddenLayers: new Set(), silk: true, ratsnest: true }; },
     /** 最新の接続（ベタも塗り直す） */
     connectivity: () => computePcbConnectivity(pcb(), { rules: drcRules(ctx.getProject()) }),
     /** 画面に出ている接続（ベタは塗り直し待ちのことがある。サイドパネル用） */
