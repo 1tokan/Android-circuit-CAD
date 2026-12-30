@@ -21,14 +21,14 @@ export const MODULES = [
   { id: 'kicad',     name: 'KiCad 書き出し',   stage: 7, status: 'ready', note: 'プロジェクト一式（.kicad_pcb・.kicad_sch・シンボル・フットプリント・簡易 3D・設計ルール）。KiCad 7.0.11 で読み込み・照合を確認。3D は簡易形状' },
 ];
 
-// 画面上の作業領域（タブ）と、そこで使うモジュール
+// 画面上の作業領域（タブ）
 export const WORKSPACES = [
-  { id: 'schematic', label: '回路図', icon: 'sch', modules: ['schematic', 'netlist'] },
-  { id: 'pcb',       label: 'PCB',   icon: 'pcb', modules: ['pcb'] },
-  { id: 'parts',     label: '部品',  icon: 'parts', modules: ['library', 'lcsc'] },
-  { id: 'check',     label: '検査',  icon: 'check', modules: ['erc', 'drc', 'signal', 'radio'] },
-  { id: 'output',    label: '出力',  icon: 'out', modules: ['gerber', 'bomcpl', 'kicad'] },
-  { id: 'sim',       label: 'シミュ', icon: 'sim', modules: ['sim'] },
+  { id: 'schematic', label: '回路図', icon: 'sch' },
+  { id: 'pcb',       label: 'PCB',   icon: 'pcb' },
+  { id: 'parts',     label: '部品',  icon: 'parts' },
+  { id: 'check',     label: '検査',  icon: 'check' },
+  { id: 'output',    label: '出力',  icon: 'out' },
+  { id: 'sim',       label: 'シミュ', icon: 'sim' },
 ];
 
 // キャンバスの画面（回路図・PCB）の下部ツール。ほかの画面のボタンは、それぞれの画面の中にある

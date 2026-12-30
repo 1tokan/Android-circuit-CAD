@@ -7,7 +7,7 @@ import {
 } from './parts.js';
 import { importCSV, importJSON, exportLibraryJSON } from './importer.js';
 import { symbolPreviewSVG } from '../schematic/render.js';
-import { esc } from '../core/util.js';
+import { esc, fileStamp } from '../core/util.js';
 import { iconBtn } from '../ui/icons.js';
 import { padHoleLocal, holeSvg } from '../pcb/model.js';
 import { padSvg } from '../pcb/render.js';
@@ -360,7 +360,7 @@ export function createPartsView(ctx) {
   function exportLib() {
     const parts = ctx.lib.userParts();
     if (!parts.length) { ctx.ui.toast('書き出す部品（取込・登録したもの）がありません'); return; }
-    ctx.ui.download(`pocket-eda-library-${new Date().toISOString().slice(0, 10)}.json`, exportLibraryJSON(parts), 'application/json');
+    ctx.ui.download(`pocket-eda-library-${fileStamp().slice(0, 8)}.json`, exportLibraryJSON(parts), 'application/json');
   }
 
   return {

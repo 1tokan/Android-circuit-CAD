@@ -32,3 +32,9 @@ test('プロジェクトの要約', () => {
   const s = L.projectSummary({ id: 'a', revision: 3, schematic: { sheets: [{ components: [1, 2] }] }, pcb: { footprints: [1], tracks: [1, 2], vias: [], zones: [1] } });
   assert.deepEqual(s, { id: 'a', rev: 3, sch: 2, fp: 1, tr: 2, via: 0, zone: 1 });
 });
+
+test('失敗の理由とファイル名が文字にも出る', async () => {
+  const { formatLog } = await import('../js/core/applog.js');
+  const s = formatLog([{ t: 0, k: 'io', m: 'KiCad の読み込みに失敗', d: { error: '.kicad_pcb がありません', files: ['a.zip'] } }]);
+  assert.match(s, /\.kicad_pcb がありません/); assert.match(s, /a\.zip/);
+});

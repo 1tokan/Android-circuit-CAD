@@ -82,7 +82,7 @@ const pad = (n, w = 2) => String(n).padStart(w, '0');
 const fmt = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 const brief = (d) => {
   if (!d) return '';
-  if (d.error) return d.stack ? `\n      ${d.stack.replace(/\n/g, '\n      ')}` : '';
+  if (d.error === true) return d.stack ? `\n      ${d.stack.replace(/\n/g, '\n      ')}` : '';
   let out = '';
   if (d.fp != null) out += `  [部品${d.fp}・配線${d.tr}・ビア${d.via}・ベタ${d.zone}・rev${d.rev}]`;
   if (d.errors && Object.keys(d.errors).length) out += `\n      エラーの種類: ${Object.entries(d.errors).map(([k, v]) => `${k}×${v}`).join(' ')}`;

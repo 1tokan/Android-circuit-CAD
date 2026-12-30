@@ -376,15 +376,16 @@ export class Bench {
     for (const p of this.drawing.parts) {
       const els = own.get(p) || [], idx = p.pins.map((q) => sim.findNode(q.node) ?? -1);
       p.els = els; p.idx = idx;
-      // 2 つの端子が同じネットなら、外から見た電流は決められない → 0
-      this.taps.set(p, idx.map((n, k) => (n < 0 || idx.indexOf(n) !== idx.lastIndexOf(n) ? [] : els.flatMap((e) => e.ni.map((m, j) => (m === n ? [e, j] : null)).filter(Boolean)))));
+      // 同じネットの端子が n 本あると、決まるのは合計だけ → 等分する（合計と電力は合う。p.same = その本数）
+      p.same = idx.map((n) => (n < 0 ? 1 : idx.filter((m) => m === n).length));
+      this.taps.set(p, idx.map((n) => (n < 0 ? [] : els.flatMap((e) => e.ni.map((m, j) => (m === n ? [e, j] : null)).filter(Boolean)))));
     }
     for (const w of this.drawing.wires) w.idx = w.node == null ? -1 : sim.findNode(w.node) ?? -1;
   }
 
   v(i) { return i > 0 ? this.live.x[i - 1] ?? 0 : 0; }
   /** 部品のピン k に流れ込む電流 */
-  pinI(p, k) { let s = 0; for (const [e, j] of this.taps.get(p)?.[k] || []) s += this.cur(e)[j]; return s; }
+  pinI(p, k) { let s = 0; for (const [e, j] of this.taps.get(p)?.[k] || []) s += this.cur(e)[j]; return s / (p.same?.[k] || 1); }
   cur(e) { if (this.curAt !== this.live.steps || !this.curMap) { this.curAt = this.live.steps; this.curMap = new Map(); } let c = this.curMap.get(e); if (!c) { c = this.live.into(e); this.curMap.set(e, c); } return c; }
   /** 部品の両端の電圧・電流・消費電力（端子ごとの V×I の合計） */
   read(p) {

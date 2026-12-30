@@ -17,7 +17,7 @@ import { createPartsView } from './library/view.js';
 import { createJlcsearch } from './library/jlcsearch.js';
 import { displayValue, partFootprint } from './library/parts.js';
 import { getFootprint } from './library/footprints.js';
-import { generateNetlist, netlistStatus, formatNetlistText } from './netlist/netlist.js';
+import { generateNetlist, netlistStatus, formatNetlistText, hash } from './netlist/netlist.js';
 import { createCheckView } from './check/view.js';
 import { ercStatus } from './check/erc.js';
 import { drcStatus } from './check/drc.js';
@@ -29,11 +29,11 @@ import { simSettings } from './sim/circuit.js';
 import { spiceNum } from './sim/units.js';
 import { createAiView } from './ai/view.js';
 import { applySpec, projectFromSpec } from './ai/spec.js';
-import { esc } from './core/util.js';
+import { esc, fileStamp, uniqueName } from './core/util.js';
 import { log as alog, logError, projectSummary, installErrorHooks, getLog, clearLog, formatLog, flushLog } from './core/applog.js';
 
 const $ = (s) => document.querySelector(s);
-const APP_VERSION = '0.31.0';
+const APP_VERSION = '0.32.0';
 
 const state = {
   project: null,
@@ -51,6 +51,7 @@ const state = {
   checkView: null,
   outputView: null,
   aiView: null,
+  backupDue: true, // 次の保存で世代を増やすか。検査の結果だけの変更では増やさない（直近 10 回の設計の履歴が、検査のたびに押し出されないように）
   marker: null, // 検査結果の「表示」で示す位置 {ws, x, y}
   assign: null, // 部品データの割り当て先 {key, ref}
 };
@@ -69,7 +70,9 @@ function setSaveState(s, err) {
 
 async function saveNow() {
   if (!state.project) return;
-  await store.saveProject(state.project);
+  const backup = state.backupDue;
+  state.backupDue = false;
+  try { await store.saveProject(state.project, { backup }); } catch (e) { state.backupDue ||= backup; throw e; }
   clearPending(state.project.id, state.project.revision);
 }
 
@@ -111,6 +114,7 @@ async function recoverPending() {
 /** プロジェクトを変更する唯一の入口。全モジュールはこれを使う */
 export function mutateProject(fn, reason = 'edit') {
   fn(state.project);
+  if (!String(reason).startsWith('check:')) state.backupDue = true;
   if (!['undo', 'redo'].includes(reason) && !String(reason).startsWith('check:')) alog('op', String(reason), projectSummary(state.project));
   touch(state.project);
   state.saver.markDirty();
@@ -172,14 +176,19 @@ async function openProject(project) {
   state.pcbEditor.resetForProject();
   fitPcb();
   state.saver.dirty = false;
+  state.backupDue = false;
   setSaveState('saved');
   await store.setSetting('lastProjectId', project.id);
   state.saver.setEnabled(true); // 自動保存は常に入（切る設定は 0.26.0 で廃止）
   renderAll();
 }
 
+/** 端末にある名前と重ならない名前 */
+const freeName = async (name) => uniqueName(name, (await store.listProjects()).map((s) => s.name));
+
 async function newProject(name) {
   const p = createProject(name);
+  p.name = await freeName(p.name);
   await store.saveProject(p);
   await openProject(p);
   toast(`「${p.name}」を作成しました`);
@@ -253,7 +262,7 @@ function usePartInProject(part) {
     p.library.parts.push(structuredClone(part));
   }, 'library');
 }
-function switchWorkspace(id) { state.workspace = id; alog('app', `画面: ${id}`); renderAll(); }
+function switchWorkspace(id) { if (id !== state.workspace) alog('app', `画面: ${id}`); state.workspace = id; renderAll(); }
 
 function toBase64(bytes) {
   let s = '';
@@ -294,7 +303,7 @@ const NATIVE = !!globalThis.Capacitor?.isNativePlatform?.();
  */
 async function download(name, text, type = 'text/plain') {
   const binary = text instanceof Uint8Array;
-  alog('io', `書き出し ${name}（${binary ? text.length : text.length} ${binary ? 'バイト' : '文字'}）`);
+  alog('io', `書き出し ${name}（${text.length} ${binary ? 'バイト' : '文字'}）`);
   if (NATIVE) {
     const { Filesystem, Share } = globalThis.Capacitor.Plugins;
     try {
@@ -337,8 +346,7 @@ async function save(list, { quiet = false } = {}) {
     for (const f of list) {
       let name = f.name;
       try { await write(`Download/${name}`, f.data, 'EXTERNAL_STORAGE'); } catch {
-        const d = new Date(), z = (v) => String(v).padStart(2, '0');
-        name = f.name.replace(/(\.[a-z]+)$/, `-${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}$1`);
+        name = f.name.replace(/(\.[a-z]+)$/, `-${fileStamp(new Date(), true)}$1`);
         await write(`Download/${name}`, f.data, 'EXTERNAL_STORAGE');
       }
       names.push(name);
@@ -459,6 +467,7 @@ function renderCanvas() {
 
 /** Claude で回路を作る */
 async function openAi() {
+  alog('app', '画面: Claude で回路を作る');
   $('#ai-view').hidden = false;
   await state.aiView.open();
 }
@@ -470,11 +479,13 @@ const applySimValue = (ref, value) => editSchematic(() => {
     }, `値 ${ref}`);
 /** 波形で設計（はじめての人向けのシミュレータ） */
 async function openLab(id) {
+  alog('app', '画面: 波形で設計');
   $('#lab-view').hidden = false;
   await state.labView.open(typeof id === 'string' ? id : undefined);
 }
 /** 動かして試す（回路が動き続ける画面） */
 async function openBench(mode) {
+  alog('app', '画面: 動かして試す');
   $('#bench-view').hidden = false;
   await state.benchView.open(typeof mode === 'string' ? mode : undefined);
 }
@@ -521,6 +532,7 @@ async function applyAiSpec(c, mode) {
 async function open3d() {
   try {
     const { openViewer3d } = await import('./view3d/viewer.js');
+    alog('app', '画面: 3D');
     $('#viewer3d').hidden = false;
     await openViewer3d({ root: $('#viewer3d'), project: state.project, pcb: ensurePcb(state.project), onClose: () => closeOverlay('#viewer3d') });
   } catch (e) {
@@ -571,21 +583,36 @@ function centerOrigin() {
 async function openDrawer() {
   $('#drawer').hidden = false;
   $('#drawer-backdrop').hidden = false;
+  state.pickProjects = null;
+  $('#project-q').value = '';
   await renderProjectList();
 }
 function closeDrawer() { $('#drawer').hidden = true; $('#drawer-backdrop').hidden = true; }
 
 async function renderProjectList() {
   const list = await store.listProjects();
-  const ul = $('#project-list');
+  const ul = $('#project-list'), q = $('#project-q'), pick = state.pickProjects; // pick: 選んでいる ID の集合（選ぶモードのとき）
+  $('#project-tools').hidden = list.length < 2;
   if (!list.length) { ul.innerHTML = '<li class="empty">プロジェクトはありません</li>'; return; }
-  ul.replaceChildren(...list.map((s) => {
+  const tools = () => { $('#btn-pick').textContent = pick ? 'やめる' : '選ぶ'; $('#btn-pick-del').hidden = !pick; $('#btn-pick-del').disabled = !pick?.size; $('#btn-pick-del').textContent = `削除（${pick?.size || 0}）`; };
+  tools();
+  const words = q.value.normalize('NFKC').toLowerCase().trim();
+  const shown = list.filter((s) => s.name.normalize('NFKC').toLowerCase().includes(words));
+  if (!shown.length) { ul.innerHTML = '<li class="empty">見つかりません</li>'; return; }
+  ul.replaceChildren(...shown.map((s) => {
     const li = document.createElement('li');
     if (s.id === state.project?.id) li.className = 'current';
     const open = document.createElement('button');
     open.className = 'open';
-    open.innerHTML = `<b></b><small>${fmtTime(s.updatedAt)}・部品${s.componentCount}</small>`;
+    const b = s.board;
+    open.innerHTML = `<b></b><small>${fmtTime(s.updatedAt)}・部品${b ? b.parts : s.componentCount}${b ? `・${b.w.toFixed(1)}×${b.h.toFixed(1)}mm ${b.layers}層・配線${b.tracks}` : '・基板なし'}</small>`;
     open.querySelector('b').textContent = s.name;
+    if (pick) {
+      const mark = () => { li.classList.toggle('picked', pick.has(s.id)); open.setAttribute('aria-pressed', pick.has(s.id)); };
+      open.onclick = () => { pick.has(s.id) ? pick.delete(s.id) : pick.add(s.id); mark(); tools(); };
+      mark(); li.append(open);
+      return li;
+    }
     open.onclick = async () => {
       const p = await store.loadProject(s.id);
       if (p) { await openProject(p); closeDrawer(); }
@@ -594,18 +621,23 @@ async function renderProjectList() {
     del.className = 'icon-btn';
     del.setAttribute('aria-label', `${s.name}を削除`);
     del.textContent = '🗑';
-    del.onclick = () => confirmDelete(s);
+    del.onclick = () => confirmDelete([s]);
     li.append(open, del);
     return li;
   }));
 }
 
-async function confirmDelete(s) {
-  const ok = await ask(`「${s.name}」を削除`, '<p>保存履歴も含めて端末から削除します。元に戻せません。</p>',
+async function confirmDelete(list) {
+  const ok = await ask(list.length > 1 ? `${list.length} 件のプロジェクトを削除` : `「${list[0].name}」を削除`,
+    `${list.length > 1 ? `<ul class="plain">${list.map((s) => `<li>${esc(s.name)}<br><small class="note">${fmtTime(s.updatedAt)}</small></li>`).join('')}</ul>` : ''}<p>保存履歴も含めて端末から削除します。元に戻せません。</p>`,
     [{ label: 'キャンセル', value: '' }, { label: '削除', value: 'del', cls: 'danger' }]);
   if (ok !== 'del') return;
-  await store.deleteProject(s.id);
-  if (s.id === state.project?.id) {
+  // 開いているものを消すときは、残りの保存が消した後に走って生き返らないように、先に済ませる
+  if (list.some((s) => s.id === state.project?.id)) await state.saver.flush();
+  for (const s of list) await store.deleteProject(s.id);
+  alog('io', `プロジェクトを削除: ${list.map((s) => s.name).join('・')}`);
+  state.pickProjects = null;
+  if (list.some((s) => s.id === state.project?.id)) {
     const rest = await store.listProjects();
     if (rest.length) await openProject(await store.loadProject(rest[0].id));
     else await newProject('新規プロジェクト');
@@ -637,7 +669,7 @@ async function importFile(file) {
       `<p>端末内:「${esc(existing.name)}」(${fmtTime(existing.updatedAt)})<br>読込:「${esc(p.name)}」(${fmtTime(p.updatedAt)})</p>`,
       [{ label: 'キャンセル', value: '' }, { label: 'コピーとして追加', value: 'copy' }, { label: '上書き', value: 'over', cls: 'danger' }]);
     if (!r) return;
-    if (r === 'copy') p = asCopy(p);
+    if (r === 'copy') { p = asCopy(p); p.name = await freeName(p.name); }
   }
   await store.saveProject(p);
   await openProject(p);
@@ -645,13 +677,25 @@ async function importFile(file) {
   toast(`「${p.name}」を読み込みました`);
 }
 
+async function readKicad(list) {
+  const [{ importKicadProject, collectKicadFiles }, { unzip }] = await Promise.all([import('./io/kicad-import.js'), import('./io/unzip.js')]);
+  return importKicadProject(await collectKicadFiles(list, unzip));
+}
+/** 端末のファイルを選ぶ。やめたら []（独自の拡張子は Android で選べなくなるので、種類は絞らない） */
+const pickFiles = () => new Promise((resolve) => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.multiple = true; inp.hidden = true;
+  inp.onchange = () => { resolve([...inp.files]); inp.remove(); };
+  inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
+  document.body.append(inp);
+  inp.click();
+});
+
 /** KiCad のプロジェクトを読み込む（中身を見せてから追加する） */
 async function importKicad(list) {
   let res;
   try {
-    const [{ importKicadProject, collectKicadFiles }, { unzip }] = await Promise.all([import('./io/kicad-import.js'), import('./io/unzip.js')]);
-    const files = await collectKicadFiles(list, unzip);
-    res = importKicadProject(files);
+    res = await readKicad(list);
   } catch (e) {
     alog('io', 'KiCad の読み込みに失敗', { error: e.message, files: list.map((f) => f.name) });
     toast('KiCad のファイルを読み込めませんでした: ' + e.message, true);
@@ -666,6 +710,7 @@ async function importKicad(list) {
   alog('io', 'KiCad の読み込み', { name: project.name, lines: report.lines, warnings: report.warnings.length, approx: report.approx });
   const ok = await ask('KiCad のプロジェクトを読み込む', html, [{ label: 'キャンセル', value: '' }, { label: '新しいプロジェクトとして追加', value: 'ok', cls: 'primary' }]);
   if (!ok) return;
+  project.name = await freeName(project.name);
   await store.saveProject(project);
   await openProject(project);
   closeDrawer();
@@ -681,6 +726,23 @@ export const SAMPLES = [
     desc: 'USB-C（バスパワー）→ ESP32-S3（USB オーディオ）→ 32bit DAC。3.5mm ヘッドホンと 8Ω スピーカー 2ch。60×34mm・4層・配線済み' },
 ];
 
+async function sampleText(s) {
+  const res = await fetch(s.file);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+/** 開いているのが前の版のサンプルの写しか（古い設計のまま発注しないように、製造データを書き出す前に確かめる）。0.31 までの写しには印が無いので、名前と部品の構成で見る */
+async function sampleIsOld(p) {
+  const s = SAMPLES.find((x) => (p.sample ? x.id === p.sample.id : p.name.startsWith(`${x.name}（サンプル）`)));
+  if (!s) return false;
+  try {
+    const text = await sampleText(s);
+    if (p.sample) return p.sample.hash !== hash(text);
+    const parts = (q) => q.schematic.sheets.flatMap((sh) => sh.components.map((c) => `${c.ref}|${c.props?.lcsc || ''}`)).sort().join();
+    return parts(p) !== parts(parseProject(text));
+  } catch { return false; } // 確かめられないときは書き出しを止めない
+}
+
 async function openSample(id = null) {
   let s = SAMPLES.find((x) => x.id === id);
   if (!s) {
@@ -691,10 +753,18 @@ async function openSample(id = null) {
   }
   let p;
   try {
-    const res = await fetch(s.file);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    p = asCopy(parseProject(await res.text()));
-    p.name = `${s.name}（サンプル）`;
+    const text = await sampleText(s), h = hash(text);
+    // 画面から選んだとき、同じ版をもう開いていれば、増やさずにそれを開ける
+    const had = !id && (await store.listProjects()).find((x) => x.sample?.id === s.id && x.sample.hash === h);
+    if (had) {
+      const r = await ask(`「${s.name}」はもう開いたことがあります`, `<p>「${esc(had.name)}」（${fmtTime(had.updatedAt)}）が端末にあります。</p>`,
+        [{ label: 'キャンセル', value: '' }, { label: '新しく追加', value: 'new' }, { label: '続きを開く', value: 'had', cls: 'primary' }]);
+      if (!r) return null;
+      if (r === 'had') { p = await store.loadProject(had.id); await openProject(p); fitSchematic(); renderCanvas(); closeDrawer(); return p; }
+    }
+    p = asCopy(parseProject(text));
+    p.name = await freeName(`${s.name}（サンプル）`);
+    p.sample = { id: s.id, hash: h };
   } catch (e) {
     toast('サンプルを読み込めませんでした: ' + e.message, true);
     return null;
@@ -716,11 +786,12 @@ async function showBackups() {
   if (!key) return;
   const b = await store.loadBackup(Number(key));
   if (!b) return;
-  const rev = state.project.revision;
-  state.project = b;
-  mutateProject((p) => { p.revision = Math.max(p.revision, rev); }, 'restore');
+  // 今の状態を先に保存（履歴に残る）。開き直すので、元に戻すの履歴と選択は空になる（別の版どうしが混ざらないように）
   await state.saver.flush();
-  renderAll();
+  b.revision = Math.max(b.revision, state.project.revision) + 1;
+  b.updatedAt = Date.now();
+  await store.saveProject(b);
+  await openProject(b);
   toast('復元しました');
 }
 
@@ -742,12 +813,12 @@ async function showLog() {
       `<p class="note">操作・検査の結果・エラーをこの端末にだけ記録しています（新しいものが下、最大 600 件）。不具合を報告するときは「プロジェクトと一緒に書き出す」で、操作の記録と今の設計を 1 つのファイルにできます。</p>
        <pre class="log-view" id="log-view">${esc(formatLog(shown))}</pre>`,
       [{ label: '閉じる', value: '' }, { label: '消去', value: 'clear', cls: 'danger' }, { label: 'ログを書き出す', value: 'txt' }, { label: 'プロジェクトと一緒に書き出す', value: 'report', cls: 'primary' }]);
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const stamp = fileStamp();
     if (r === 'clear') { clearLog(); alog('app', 'ログを消去'); continue; }
     if (r === 'txt') { flushLog(); await download(`pocketeda-log-${stamp}.txt`, formatLog(getLog(), header())); }
     if (r === 'report') {
       flushLog();
-      const rep = { format: 'pocketeda-report', version: 1, app: APP_VERSION, native: NATIVE, ua: navigator.userAgent, createdAt: new Date().toISOString(), logText: formatLog(getLog(), header()), log: getLog(), project: JSON.parse(serializeProject(state.project)) };
+      const rep = { format: 'pocketeda-report', version: 1, app: APP_VERSION, native: NATIVE, ua: navigator.userAgent, createdAt: new Date().toISOString(), logText: formatLog(getLog(), header()), project: JSON.parse(serializeProject(state.project)) };
       await download(`${safeFileName(state.project.name)}-report-${stamp}.json`, JSON.stringify(rep), 'application/json');
     }
     return;
@@ -826,6 +897,9 @@ function bindUI() {
     await newProject(name);
     closeDrawer();
   };
+  $('#project-q').oninput = renderProjectList;
+  $('#btn-pick').onclick = () => { state.pickProjects = state.pickProjects ? null : new Set(); renderProjectList(); };
+  $('#btn-pick-del').onclick = async () => { const l = (await store.listProjects()).filter((s) => state.pickProjects?.has(s.id)); if (l.length) confirmDelete(l); };
   $('#btn-import').onclick = () => $('#file-import').click();
   $('#btn-sample').onclick = () => openSample();
   $('#file-import').onchange = (e) => {
@@ -860,6 +934,7 @@ function bindUI() {
     if (act === 'export') exportProject();
     if (act === 'duplicate') {
       const c = asCopy(state.project);
+      c.name = await freeName(c.name);
       await store.saveProject(c);
       await openProject(c);
       toast('複製しました');
@@ -920,7 +995,7 @@ function bindUI() {
 // ---------------- 起動 ----------------
 async function boot() {
   installErrorHooks(window);
-  alog('app', `起動 ${APP_VERSION}（${NATIVE ? 'Android アプリ' : 'ブラウザ'}）`, { ua: navigator.userAgent.slice(0, 160), screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
+  alog('app', `起動 ${APP_VERSION}（${NATIVE ? 'Android アプリ' : 'ブラウザ'}）`, { webview: navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] || navigator.userAgent.slice(0, 160), screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
   state.saver = new AutoSaver(saveNow, { onState: setSaveState });
   // 退避は保存(flush)より先に同期で行う
   window.addEventListener('pagehide', writePending);
@@ -987,18 +1062,8 @@ async function boot() {
     // 基板どうしの接続: 保存してあるプロジェクト・KiCad のファイルから、つなぐ基板を取り込む
     listProjects: () => store.listProjects(),
     loadProject: (id) => store.loadProject(id),
-    pickFiles: () => new Promise((resolve) => {
-      const inp = document.createElement('input');
-      inp.type = 'file'; inp.multiple = true; inp.hidden = true;
-      inp.onchange = () => { resolve([...inp.files]); inp.remove(); };
-      inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
-      document.body.append(inp);
-      inp.click();
-    }),
-    importKicad: async (list) => {
-      const [{ importKicadProject, collectKicadFiles }, { unzip }] = await Promise.all([import('./io/kicad-import.js'), import('./io/unzip.js')]);
-      return importKicadProject(await collectKicadFiles(list, unzip)).project;
-    },
+    pickFiles,
+    importKicad: async (list) => (await readKicad(list)).project,
   });
   state.outputView = createOutputView({
     root: $('#output-view'),
@@ -1008,6 +1073,7 @@ async function boot() {
     toast, ask, download, save, fmtTime,
     log: (kind, msg, data) => alog(kind, msg, data),
     runDrc: () => state.checkView.run('drc', { quiet: true }),
+    sampleIsOld: () => sampleIsOld(state.project),
     editPcb: (fn, label) => editPcb(fn, label),
     mutate: (fn, reason) => mutateProject(fn, reason),
     open3d: () => open3d(),
@@ -1034,14 +1100,7 @@ async function boot() {
     log: (kind, msg, data) => alog(kind, msg, data),
     ask, toast, download,
     // LTspice・ngspice のネットリスト（.net・.cir）を読む
-    pickFiles: () => new Promise((resolve) => {
-      const inp = document.createElement('input');
-      inp.type = 'file'; inp.hidden = true; inp.multiple = true; // .asc・.asy は種類が決まっていないので絞らない（端末で選べなくなる）
-      inp.onchange = () => { resolve([...inp.files]); inp.remove(); };
-      inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
-      document.body.append(inp);
-      inp.click();
-    }),
+    pickFiles,
   });
   state.benchView = createBenchView({
     root: $('#bench-view'),

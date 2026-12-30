@@ -129,6 +129,35 @@ await step('保存履歴から復元', async () => {
   await items.nth(1).click(); // 1つ前の保存
   await page.waitForFunction(() => document.querySelector('#project-name').textContent !== '変更後');
   assert.match(await page.locator('#project-name').textContent(), /コピー/);
+  assert.ok(await page.locator('#btn-undo').isDisabled(), '別の版の「元に戻す」が残らない');
+});
+
+await step('検査の結果だけの保存では、設計の履歴を押し出さない', async () => {
+  const n = await page.evaluate(async () => {
+    const app = window.pocketEDA, st = await import('./js/core/storage.js'), id = app.state.project.id;
+    const count = async () => (await st.listBackups(id)).map((b) => b.key).join();
+    await app.state.saver.flush(); const a = await count();
+    for (let i = 0; i < 3; i++) { app.state.checkView.run('erc', { quiet: true }); await app.state.saver.flush(); }
+    const b = await count(), saved = (await st.loadProject(id)).checks.erc;
+    app.mutateProject((p) => { p.note = 1; }); await app.state.saver.flush();
+    return { same: a === b, saved: !!saved, more: (await count()) !== b };
+  });
+  assert.deepEqual(n, { same: true, saved: true, more: true });
+});
+
+await step('一覧: 名前で探す・まとめて選んで削除', async () => {
+  await page.evaluate(async () => { const st = await import('./js/core/storage.js'), pj = await import('./js/core/project.js'); for (const n of ['消す A', '消す B']) await st.saveProject(pj.createProject(n)); });
+  await page.locator('#btn-projects').click();
+  await page.locator('#project-q').fill('消す');
+  await page.waitForFunction(() => document.querySelectorAll('#project-list li').length === 2);
+  await page.locator('#btn-pick').click();
+  await page.locator('#project-list .open').nth(0).click(); await page.locator('#project-list .open').nth(1).click();
+  await page.locator('#btn-pick-del').click();
+  await page.waitForFunction(() => document.querySelector('#dialog').open && /消す A/.test(document.querySelector('#dialog-body').textContent));
+  await page.screenshot({ path: `${OUT}/list-pick.png` });
+  await page.locator('#dialog-actions button[value="del"]').click();
+  await page.waitForFunction(() => /見つかりません/.test(document.querySelector('#project-list').textContent));
+  await page.locator('#btn-drawer-close').click();
 });
 
 await step('プロジェクト削除（履歴も削除）', async () => {

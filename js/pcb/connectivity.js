@@ -10,6 +10,7 @@
 import { allPads, pointInPad, distToSeg, toMm } from './model.js';
 import { cachedFills, pointInPolyWithHoles, polysTouch } from './zonefill.js';
 import { DSU } from '../core/util.js';
+import { padReach } from '../core/geom2d.js';
 
 
 const mm = (q) => ({ x: toMm(q.x), y: toMm(q.y) });
@@ -18,8 +19,10 @@ const EPS = 1e-4; // 0.1µm
 /** @param opt { rules: 設計ルール（ベタのクリアランス）, allowStaleFill: ドラッグ中は前回の塗りつぶしを使う } */
 export function computePcbConnectivity(pcb, { rules = {}, allowStaleFill = false } = {}) {
   const dsu = new DSU();
-  const pads = allPads(pcb);
-  const tracks = pcb.tracks.map((t) => ({ t, a: mm(t.a), b: mm(t.b), hw: toMm(t.width) / 2 }));
+  const pads = allPads(pcb), reach = pads.map((p) => (p.pad.ring ? padReach(p.pad) : Math.hypot(p.pad.w, p.pad.h) / 2) + 0.01); // 部品が斜めでも収まる半径
+  const inPad = (p, i, q) => Math.abs(q.x - p.x) <= reach[i] && Math.abs(q.y - p.y) <= reach[i] && pointInPad(p.inst, p.pad, q.x, q.y);
+  const tracks = pcb.tracks.map((t) => { const a = mm(t.a), b = mm(t.b), hw = toMm(t.width) / 2, g = Math.max(EPS, hw); return { t, a, b, g, x0: Math.min(a.x, b.x) - g, x1: Math.max(a.x, b.x) + g, y0: Math.min(a.y, b.y) - g, y1: Math.max(a.y, b.y) + g }; });
+  const loose = []; // 何にもつながっていない配線の端 [{ t, at }]
   const vias = pcb.vias.map((v) => ({ v, c: mm(v), r: toMm(v.diameter) / 2 }));
   pads.forEach((p) => dsu.add(p.key));
   tracks.forEach(({ t }) => dsu.add(`t:${t.id}`));
@@ -29,16 +32,19 @@ export function computePcbConnectivity(pcb, { rules = {}, allowStaleFill = false
   for (const tr of tracks) {
     const key = `t:${tr.t.id}`;
     for (const e of [tr.a, tr.b]) {
-      for (const p of pads) if (p.layers.includes(tr.t.layer) && pointInPad(p.inst, p.pad, e.x, e.y)) dsu.union(key, p.key);
+      let hit = false;
+      const join = (k) => { hit = true; dsu.union(key, k); };
+      pads.forEach((p, i) => { if (p.layers.includes(tr.t.layer) && inPad(p, i, e)) join(p.key); });
       for (const o of tracks) {
-        if (o === tr || o.t.layer !== tr.t.layer) continue;
-        if (distToSeg(e, o.a, o.b) <= Math.max(EPS, o.hw)) dsu.union(key, `t:${o.t.id}`);
+        if (e.x < o.x0 || e.x > o.x1 || e.y < o.y0 || e.y > o.y1 || o === tr || o.t.layer !== tr.t.layer) continue;
+        if (distToSeg(e, o.a, o.b) <= o.g) join(`t:${o.t.id}`);
       }
-      for (const vi of vias) if (Math.hypot(e.x - vi.c.x, e.y - vi.c.y) <= vi.r + EPS) dsu.union(key, `v:${vi.v.id}`);
+      for (const vi of vias) if (Math.hypot(e.x - vi.c.x, e.y - vi.c.y) <= vi.r + EPS) join(`v:${vi.v.id}`);
+      if (!hit) loose.push({ t: tr.t, at: e });
     }
   }
   // ビアとパッドの重なり（パッド上のビア）
-  for (const vi of vias) for (const p of pads) if (pointInPad(p.inst, p.pad, vi.c.x, vi.c.y)) dsu.union(`v:${vi.v.id}`, p.key);
+  for (const vi of vias) pads.forEach((p, i) => { if (inPad(p, i, vi.c)) dsu.union(`v:${vi.v.id}`, p.key); });
   // ベタ（塗りつぶしの島ごと）
   const { fills, stale: fillStale } = cachedFills(pcb, rules, { allowStale: allowStaleFill });
   for (const z of pcb.zones) {
@@ -111,7 +117,7 @@ export function computePcbConnectivity(pcb, { rules = {}, allowStaleFill = false
   }
   const shorts = [...netsOfGroup.values()].filter((s) => s.size > 1).map((s) => [...s].sort());
 
-  return { ratsnest, unrouted: ratsnest.length, netStatus, shorts, groupOf: (key) => dsu.find(key), fills, fillStale };
+  return { loose, ratsnest, unrouted: ratsnest.length, netStatus, shorts, groupOf: (key) => dsu.find(key), fills, fillStale };
 }
 
 /** 点 p(mm) に接続できる対象（パッド中心・配線端点・ビア）を探して吸着点とネットを返す */

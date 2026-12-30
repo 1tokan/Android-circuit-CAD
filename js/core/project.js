@@ -160,12 +160,16 @@ export function asCopy(project, now = Date.now()) {
 /** 一覧表示用の要約 */
 export function summarize(project) {
   const comps = project.schematic.sheets.reduce((n, s) => n + (s.components?.length || 0), 0);
+  const pcb = project.pcb || {}, o = pcb.outline;
   return {
     id: project.id,
     name: project.name,
     updatedAt: project.updatedAt,
     revision: project.revision,
     componentCount: comps,
+    // 同じ名前のプロジェクトを見分けるための、基板の大きさなど（基板が空なら null）
+    board: pcb.footprints?.length ? { parts: pcb.footprints.length, tracks: pcb.tracks?.length || 0, layers: pcb.settings?.layers || 2, w: (o?.w || 0) / 1e6, h: (o?.h || 0) / 1e6 } : null,
+    sample: project.sample || null,
   };
 }
 

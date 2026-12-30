@@ -154,6 +154,9 @@ button { font: inherit; color: inherit; }
 }
 .project-list .open b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-list .open small { color: var(--fg2); }
+.project-list li.picked { background: var(--bg3); outline: 2px solid var(--accent); outline-offset: -2px; }
+.drawer-actions .btn { white-space: nowrap; padding: 0 10px; }
+#project-q { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
 .project-list .empty { color: var(--fg2); padding: 16px 8px; }
 
 /* ---- メニュー ---- */
@@ -397,6 +400,8 @@ button { font: inherit; color: inherit; }
 .check-view { padding: 12px; }
 .check-wrap { max-width: 860px; margin: 0 auto; }
 .check-wrap h3 { margin: 16px 0 8px; font-size: 15px; }
+.check-all { display: flex; margin-bottom: 10px; }
+.check-all .btn { flex: 1; }
 .check-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
 .check-cards .check-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .check-cards .check-card-actions { margin: 0; flex: none; gap: 6px; }

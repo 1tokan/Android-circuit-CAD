@@ -60,12 +60,13 @@ export function openDB(idb = globalThis.indexedDB) {
   return dbPromise;
 }
 
-/** 保存（最新版の上書き＋世代バックアップ追加＋古い世代の削除を1トランザクションで） */
-export async function saveProject(project) {
+/** 保存（最新版の上書き＋世代バックアップ追加＋古い世代の削除を1トランザクションで）。backup: false なら世代は増やさない（検査の結果だけが変わったとき） */
+export async function saveProject(project, { backup = true } = {}) {
   const db = await openDB();
   const tx = db.transaction(['projects', 'backups'], 'readwrite');
   const data = JSON.parse(JSON.stringify(project)); // 関数や循環参照を持ち込まない
   tx.objectStore('projects').put(data);
+  if (!backup) { await txDone(tx); return data; }
   const backups = tx.objectStore('backups');
   backups.add({ projectId: data.id, savedAt: Date.now(), revision: data.revision, data });
   // 古い世代を削る

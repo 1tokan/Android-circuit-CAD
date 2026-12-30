@@ -70,3 +70,11 @@ test('時間が長く経っても進み続ける（パルスの角を見失わ�
   while (l.t < end - 1e-9) { l.step(end); hi = Math.max(hi, l.v('b')); lo = l.t > 100 + 20e-6 ? Math.min(lo, l.v('b')) : lo; }
   assert.ok(hi > 4.8 && lo < 0.2, `${hi} ${lo}`);
 });
+
+test('途中で信号を止めても、抵抗の無いコンデンサの輪に電流の振動が残らない', () => {
+  const net = (v) => circ(`V1 a 0 ${v}\nC1 a b 1u\nC2 b 0 1u\nR1 b 0 1Meg`);
+  const l = new Live(net('SIN(0 1 1k)'), { tmax: 1e-5 });
+  run(l, 3.3e-4); l.load(net('0'));
+  l.step(1); l.step(1);
+  for (let i = 0; i < 6; i++) { l.step(1); const c = l.sim.elements.find((e) => e.name === 'C1' || e.name === 'c1'); assert.ok(Math.abs(l.into(c)[0]) < 1e-6, `${l.into(c)[0]}`); }
+});

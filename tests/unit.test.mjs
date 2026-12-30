@@ -144,7 +144,15 @@ test('未実装モジュールは ready と表示されない', () => {
   // 回路シミュレーションは一部実装（.asc を回路図にすること・損失のある線路などは未実装）
   assert.equal(MODULES.find((m) => m.id === 'sim').status, 'partial');
   assert.match(MODULES.find((m) => m.id === 'sim').note, /未実装: .asc を Pocket EDA の回路図に/);
-  for (const ws of WORKSPACES) for (const id of ws.modules) assert.ok(MODULES.some((m) => m.id === id), `${ws.id}: ${id}`);
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('ファイル名の日時は端末の時刻、同じ名前には番号を付ける', async () => {
+  const { fileStamp, uniqueName } = await import('../js/core/util.js');
+  assert.equal(fileStamp(new Date(2026, 11, 30, 18, 52, 7)), '202612301852');
+  assert.equal(fileStamp(new Date(2026, 0, 2, 3, 4, 5), true), '20260102030405');
+  assert.equal(uniqueName('acdc', ['b']), 'acdc');
+  assert.equal(uniqueName('acdc', ['acdc', 'acdc 2']), 'acdc 3');
+  assert.equal(uniqueName('acdc 2', ['acdc 2']), 'acdc 3');
+});

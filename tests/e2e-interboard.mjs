@@ -66,7 +66,7 @@ await step('反転（1↔N）につなぎ直すと、結果が古いことを示
   await page.evaluate(() => window.pocketEDA.mutateProject((q) => { q.interboard.links[0].map = 'reverse'; }, 't'));
   await page.evaluate(() => window.pocketEDA.state.checkView.render());
   assert.equal(await page.locator('#check-view .check-card[data-tab="ib"] .badge.partial').count(), 1, '古い結果');
-  await page.locator('#check-view [data-run="ib"]').click();
+  await page.locator('#check-view [data-run="ib"]').click(); await page.waitForSelector('[data-run-all]:not([disabled])');
   const r = await page.evaluate(() => window.pocketEDA.state.project.checks.ib);
   // 反転: TX↔RXD（OK）、RX↔+5V（電源と信号）、+3V3↔GND（短絡）、GND↔TXD
   assert.match(r.issues.map((i) => i.message).join('\n'), /GND と電源 \+3V3 がつながります（短絡）/);

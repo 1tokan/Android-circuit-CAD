@@ -4,7 +4,7 @@
 //
 // 既定値は JLCPCB の製造能力（2026-12-02 確認。rules.js）。プロジェクトの board.rules で上書きできる。
 
-import { allPads, toMm, boardShape, fpBox, pointInPad, distToSeg, copperLayers, padHole, padHoleLocal, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from '../pcb/model.js';
+import { allPads, toMm, boardShape, fpBox, copperLayers, padHole, padHoleLocal, fpToBoard, boardHoles, holeClearRadiusMm, boardKeepouts } from '../pcb/model.js';
 import { computePcbConnectivity } from '../pcb/connectivity.js';
 import { padShape, trackShape, circleShape, boardSilkSegments, silkTexts, pin1Mark, PIN1_MARK_R } from '../pcb/shapes.js';
 import { SILK_LINE_MM, unsupportedChars } from '../pcb/text.js';
@@ -68,11 +68,7 @@ const fmt = (v) => (Math.round(v * 1000) / 1000).toString();
 export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 300 } = {}) {
   const R = drcRules(project);
   const issues = [];
-  let dropped = 0;
-  const add = (level, rule, message, refs = [], at = null) => {
-    if (issues.length >= limit) { dropped++; return; }
-    issues.push({ level, rule, message, refs, at });
-  };
+  const add = (level, rule, message, refs = [], at = null) => { issues.push({ level, rule, message, refs, at }); };
   const br = boardShape(pcb), { edges, inside } = br;
 
   const conn = computePcbConnectivity(pcb, { rules: R });
@@ -242,19 +238,12 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
   }
 
   // ---- 配線の端・ネットの食い違い ----
-  const trackPts = pcb.tracks.map((t) => ({ t, a: { x: toMm(t.a.x), y: toMm(t.a.y) }, b: { x: toMm(t.b.x), y: toMm(t.b.y) }, hw: toMm(t.width) / 2 }));
-  let dangling = 0;
-  for (const tr of trackPts) {
-    for (const e of [tr.a, tr.b]) {
-      const onPad = pads.some((p) => p.layers.includes(tr.t.layer) && pointInPad(p.inst, p.pad, e.x, e.y));
-      const onVia = pcb.vias.some((v) => Math.hypot(e.x - toMm(v.x), e.y - toMm(v.y)) <= toMm(v.diameter) / 2 + 1e-4);
-      const onTrack = trackPts.some((o) => o !== tr && o.t.layer === tr.t.layer && distToSeg(e, o.a, o.b) <= Math.max(1e-4, o.hw));
-      if (!onPad && !onVia && !onTrack) { dangling++; add('warning', 'dangling_track', `配線の端 (${fmt(e.x)}, ${fmt(e.y)}) が何にも接続されていません（${tr.t.net || 'ネットなし'}）`, [], e); }
-    }
-    if (tr.t.net) {
-      const s = groupNets.get(conn.groupOf(`t:${tr.t.id}`));
-      if (s && s.size === 1 && !s.has(tr.t.net)) add('warning', 'track_net', `配線のネット ${tr.t.net} と、つながっているパッドのネット ${[...s][0]} が異なります`, [], mid(tr.t));
-    }
+  const dangling = conn.loose.length;
+  for (const { t, at } of conn.loose) add('warning', 'dangling_track', `配線の端 (${fmt(at.x)}, ${fmt(at.y)}) が何にも接続されていません（${t.net || 'ネットなし'}）`, [], at);
+  for (const t of pcb.tracks) {
+    if (!t.net) continue;
+    const s = groupNets.get(conn.groupOf(`t:${t.id}`));
+    if (s && s.size === 1 && !s.has(t.net)) add('warning', 'track_net', `配線のネット ${t.net} と、つながっているパッドのネット ${[...s][0]} が異なります`, [], mid(t));
   }
 
   // ---- 部品の配置 ----
@@ -266,7 +255,7 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
     if (fully) add('error', 'outside_board', `${f.ref} が基板の外に置かれています（未配置）`, [f.ref], at);
     else if (!contained) {
       // 基板の端に差し込み口を出すコネクタ（パッドはすべて基板の中）はふつうの置き方なので「お知らせ」
-      const padsIn = allPads(pcb).filter((p) => p.inst === f).every((p) => inside(p));
+      const padsIn = pads.filter((p) => p.inst === f).every((p) => inside(p));
       const edgeConnector = /^(J|P|CN|USB)\d/i.test(f.ref) && padsIn;
       if (edgeConnector) add('info', 'outside_board', `${f.ref} は基板の端からはみ出すコネクタです（パッドは基板の中）。差し込み口の向きを確認してください`, [f.ref], at);
       else add('warning', 'outside_board', `${f.ref} の外形枠が基板の端からはみ出しています`, [f.ref], at);
@@ -408,10 +397,11 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
       }
     }
     for (const poly of f.polygons) {
+      const xs = poly[0].map((q) => q[0]), ys = poly[0].map((q) => q[1]), pb = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
       // 別ネットの銅がベタの中に埋まっていないか（中心点で確認）
       for (const it of others) {
         const c = shapeCenter(it.shape);
-        if (it.kind !== 'track' && pointInRing(c, poly[0]) && !poly.slice(1).some((h) => pointInRing(c, h))) { add('error', 'zone_fill', `${it.label}（${netName(it.net)}）が ${z.net} のベタに埋まっています（短絡）`, it.ref ? [it.ref] : [], c); }
+        if (it.kind !== 'track' && boxesNear(it.box, pb, 0) && pointInRing(c, poly[0]) && !poly.slice(1).some((h) => pointInRing(c, h))) { add('error', 'zone_fill', `${it.label}（${netName(it.net)}）が ${z.net} のベタに埋まっています（短絡）`, it.ref ? [it.ref] : [], c); }
       }
     }
   }
@@ -434,22 +424,26 @@ export function runDrc(project, pcb, { now = new Date().toISOString(), limit = 3
 
   for (const i of checkCurrent(project, pcb)) add(i.level, i.rule, i.message, i.refs, i.at);
 
-  if (dropped) issues.push({ level: 'warning', rule: 'limit', message: `ほかに ${dropped} 件あります（先頭 ${limit} 件のみ表示）`, refs: [], at: null });
-  issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
+  // 件数は全部で数え、一覧はエラーを先にして limit 件まで残す（途中で打ち切ると、後の項目のエラーを数え落とす）
+  const RANK = { error: 0, warning: 1, info: 2 };
+  issues.sort((a, b) => RANK[a.level] - RANK[b.level]);
+  const count = (f) => issues.filter(f).length;
+  const shown = issues.slice(0, limit);
+  if (issues.length > limit) shown.push({ level: 'warning', rule: 'limit', message: `ほかに ${issues.length - limit} 件あります（重い順に ${limit} 件を表示。件数の合計には入っています）`, refs: [], at: null });
   return {
     kind: 'drc',
     ranAt: now,
     pcbHash: drcHash(project, pcb),
     rules: R,
-    issues,
-    checked: DRC_RULES.map((r) => ({ ...r, count: issues.filter((i) => i.rule === r.id).length })),
+    issues: shown,
+    checked: DRC_RULES.map((r) => ({ ...r, count: count((i) => i.rule === r.id) })),
     unchecked: DRC_UNCHECKED,
-    summary: { errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warning').length, infos: issues.filter((i) => i.level === 'info').length, unrouted: conn.unrouted, dangling, items: items.length },
+    summary: { errors: count((i) => i.level === 'error'), warnings: count((i) => i.level === 'warning'), infos: count((i) => i.level === 'info'), unrouted: conn.unrouted, dangling, items: items.length },
   };
 }
 
 export function drcHash(project, pcb) {
-  return hash(JSON.stringify([pcb, project.board?.rules || {}, project.board?.current || null, project.board?.fab?.outerCopperOz, project.board?.fab?.innerCopperOz, project.netlist?.sourceHash || null]));
+  return hash(JSON.stringify([pcb, drcRules(project), project.board?.current || null, project.board?.fab?.outerCopperOz, project.board?.fab?.innerCopperOz, project.netlist?.sourceHash || null]));
 }
 
 export function drcStatus(project, pcb) {

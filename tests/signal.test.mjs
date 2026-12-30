@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { runSignals, pinRole, parseValue, railVoltage } from '../js/check/signal.js';
+import { signalStatus, runSignals, pinRole, parseValue, railVoltage } from '../js/check/signal.js';
 
 const sample = () => JSON.parse(fs.readFileSync(new URL('../samples/usb-dac-amp.json', import.meta.url)));
 const comp = (p, ref) => p.netlist.components.find((c) => c.ref === ref);
@@ -83,4 +83,10 @@ test('取り違えを見つける: USB の D+/D−、ヘッドホンの左右、
   p = sample();
   comp(p, 'C26').value = '0.1u'; // 直流カットが小さすぎて低音が落ちる
   assert.ok(has(runSignals(p), 'warning', 'audio_filter', /ハイパス: 26\.8Hz（20Hz より高く/));
+});
+
+test('回路図を変えたら、ネットリストを作り直す前でも、前の結果は古い', () => {
+  const p = sample();
+  p.checks = { sig: runSignals(p, p.pcb) }; assert.equal(signalStatus(p), 'current');
+  p.schematic.sheets[0].components[0].x += 1; assert.equal(signalStatus(p), 'stale');
 });

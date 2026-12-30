@@ -68,7 +68,7 @@ test('誤り: 電圧の違う電源・出力どうし・GND と信号・GND を�
   // 状態: 実行した結果は新しい。つなぎ方を変えると古い
   m.checks = { ib: r };
   m.netlist = m.netlist; // そのまま
-  assert.equal(interboardStatus(m), 'fresh');
+  assert.equal(interboardStatus(m), 'current');
   m.interboard.links[0].map = 'reverse';
   assert.equal(interboardStatus(m), 'stale');
 });

@@ -12,6 +12,22 @@ export function fabFileBase(name, id = '') {
   return s || ['board', String(id).replace(/^prj_/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6)].filter(Boolean).join('-');
 }
 
+/** ファイル名に付ける日時（端末の時刻。202612301852、sec なら秒まで） */
+export function fileStamp(d = new Date(), sec = false) {
+  const z = (v) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}${z(d.getHours())}${z(d.getMinutes())}${sec ? z(d.getSeconds()) : ''}`;
+}
+
+/** 一覧で見分けられる名前にする: 同じ名前があれば「名前 2」「名前 3」… */
+export function uniqueName(name, taken) {
+  const has = new Set(taken);
+  if (!has.has(name)) return name;
+  const base = name.replace(/ \d+$/, '');
+  let n = 2;
+  while (has.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
 /** Union-Find（接続の計算用） */
 export class DSU {
   constructor() { this.p = new Map(); }

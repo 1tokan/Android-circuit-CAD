@@ -84,7 +84,7 @@ export class Live {
     for (const h of [1e-15, 1e-12, 1e-9]) { r = sim.newton(x, { mode: 'tran', t: this.t, h, method: 'be', state: st, srcScale: 1 }, 200); if (r) break; }
     if (r) this.x = r.x;
     else if (old) { this.x = x; } else throw new SimError('最初の状態が計算できません（電源どうしを直接つないでいないか確かめてください）');
-    Object.assign(this, { sim, st, xPrev: this.x, tPrev: this.t, h: Math.min(this.tmax / 100, sim.lines.length ? Math.min(...sim.lines.map((e) => e.td)) : Infinity), first: true, extra: [], error: '' });
+    Object.assign(this, { sim, st, xPrev: this.x, tPrev: this.t, h: Math.min(this.tmax / 100, sim.lines.length ? Math.min(...sim.lines.map((e) => e.td)) : Infinity), first: 2, extra: [], error: '' });
     this.lte = sim.lteStates();
     this.src = sim.elements.filter((e) => (e.type === 'V' || e.type === 'I') && e.wave);
     this.corner = null;
@@ -120,7 +120,8 @@ export class Live {
       sim.pushLines(st, this.t, this.x);
       const ev = sim.stepGates(st, this.t, this.x, tmax * 1e-6);
       if (ev.length) this.extra = [...this.extra, ...ev].sort((a, b) => a - b);
-      this.first = hit;
+      // 回路を入れ替えた直後は後退オイラーを 2 回: 1 回目に出る跳びの電流が、抵抗の無いコンデンサの輪で台形則の振動として残らないように
+      this.first = hit ? 1 : Math.max(0, this.first - 1);
       const grow = r.iters <= 4 ? 2 : r.iters <= 10 ? 1.2 : 0.7;
       this.h = Math.min(tmax, hh * Math.min(grow, err > 0 ? Math.min(2, Math.max(0.5, Math.sqrt(4 / err))) : 2));
       if (hit) this.h = Math.min(this.h, tmax / 4);

@@ -22,6 +22,25 @@ await step('2回開くと別のプロジェクトとして増える（元のサ�
   await page.evaluate(() => window.pocketEDA.openSample('usb-dac-amp'));
   const id2 = await page.evaluate(() => window.pocketEDA.state.project.id);
   assert.notEqual(id1, id2);
+  assert.match(await page.evaluate(() => window.pocketEDA.state.project.name), / 2$/, '同じ名前にしない');
+});
+
+await step('同じ版を開いたことがあれば、続きを開ける', async () => {
+  const n = await page.evaluate(async () => (await (await import('./js/core/storage.js')).listProjects()).length);
+  await page.click('#btn-projects'); await page.click('#btn-sample');
+  await page.click('#dialog-actions button[value="usb-dac-amp"]'); await page.click('#dialog-actions button[value="had"]');
+  await page.waitForFunction(() => document.querySelector('#drawer').hidden);
+  assert.equal(await page.evaluate(async () => (await (await import('./js/core/storage.js')).listProjects()).length), n);
+});
+
+await step('「すべて検査」で 5 つが最新になる。前の版のサンプルは書き出す前に知らせる', async () => {
+  await ws('check'); await page.click('[data-run-all]');
+  await page.waitForFunction(() => document.querySelectorAll('#check-view .badge.ready').length === 5 && !document.querySelector('[data-run-all]').disabled);
+  await page.screenshot({ path: `${OUT}/check-all.png` });
+  await page.evaluate(() => { window.pocketEDA.state.project.sample.hash = 'old'; });
+  await ws('output'); await page.click('[data-jlc]');
+  await page.waitForFunction(() => /前の版/.test(document.querySelector('#dialog-title').textContent));
+  await page.click('#dialog-actions button[value=""]');
 });
 
 await step('mini USB DAC: 一覧から開き、スマホの USB 電源の審査が mini-usb-dac の記録（審査結果.txt）と同じになる', async () => {

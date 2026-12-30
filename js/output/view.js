@@ -440,6 +440,11 @@ export function createOutputView(ctx) {
   async function gerberChecked() {
     const p = ctx.getProject(), pcb = ctx.getPcb();
     if (!pcb.footprints.length) { ctx.toast('PCB に部品がありません', true); return null; }
+    if (await ctx.sampleIsOld?.()) {
+      const ok = await ctx.ask('前の版のサンプルです', '<p class="warn">アプリに入っている今のサンプルと、版か部品の構成が違います。発注するなら、プロジェクト一覧の「サンプル」から新しい版を開いて書き出してください。自分で直した設計なら、そのまま書き出せます。</p>',
+        [{ label: 'やめる', value: '' }, { label: 'このまま書き出す', value: 'ok', cls: 'primary' }]);
+      if (ok !== 'ok') return null;
+    }
     const r = ctx.runDrc();
     if (r.summary.errors) {
       const list = r.issues.filter((i) => i.level === 'error').slice(0, 6).map((i) => `<li>${esc(i.message)}</li>`).join('');

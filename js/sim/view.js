@@ -58,7 +58,7 @@ export function createSimView(ctx) {
         const pick = r.names.filter((n) => n.startsWith('V(')).slice(0, 3);
         save((sim) => { sim.probes = pick; }, 'sim:probes');
       }
-      ctx.log?.('sim', `シミュレーション ${r.type}: ${r.ms}ms`, { warnings: r.warnings.length });
+      ctx.log?.('sim', `シミュレーション ${r.type}: ${r.ms}ms`, r.warnings.length ? { warnings: r.warnings.length, first: r.warnings.slice(0, 5).map((w) => String(w?.message ?? w).slice(0, 160)) } : undefined);
     } catch (e) {
       st.error = e.message || String(e);
       ctx.log?.('sim', `シミュレーションの失敗: ${st.error}`);

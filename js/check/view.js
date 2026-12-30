@@ -9,6 +9,7 @@ import { log as alog, projectSummary } from '../core/applog.js';
 import { drcRules, projectBaseRules, layerCount } from './rules.js';
 import { esc } from '../core/util.js';
 import { dBuV, radioSettings, radioStatus, runRadio } from './radio.js';
+import { generateNetlist, netlistStatus } from '../netlist/netlist.js';
 import { iconBtn } from '../ui/icons.js';
 import { currentSettings, requiredWidthMm, viaCapacityA, layerOz, DEFAULT_TEMP_RISE } from './current.js';
 import { isPowerNet } from '../ai/spec.js';
@@ -30,8 +31,10 @@ const RULE_LABELS = {
 /** ルール値の単位（名前が Mm で終わるものは mm、ほかは本数） */
 const ruleUnit = (k) => (/Mm$/.test(k) ? 'mm' : '');
 
+const NAMES = { erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続', rf: '電波の干渉' };
+
 export function createCheckView(ctx) {
-  const st = { tab: 'erc', filter: 'all' };
+  const st = { tab: 'erc', filter: 'all', busy: '' };
 
   function status(kind) {
     const p = ctx.getProject();
@@ -40,6 +43,8 @@ export function createCheckView(ctx) {
 
   function run(kind, { quiet = false } = {}) {
     const p = ctx.getProject();
+    // ネットリストから調べる審査は、回路図が変わっていれば作り直してから（前の回路を調べて「問題なし」と出さないように）
+    if (['sig', 'rf'].includes(kind) && p.netlist && netlistStatus(p) !== 'current') { const nl = generateNetlist(p); ctx.mutate((q) => { q.netlist = nl; }, 'netlist'); }
     const r = kind === 'erc' ? runErc(p) : kind === 'sig' ? runSignals(p, ctx.getPcb()) : kind === 'ib' ? runInterboard(p) : kind === 'rf' ? runRadio(p, ctx.getPcb()) : runDrc(p, ctx.getPcb());
     ctx.mutate((q) => { q.checks = { ...(q.checks || {}), [kind]: r }; }, `check:${kind}`);
     {
@@ -47,13 +52,31 @@ export function createCheckView(ctx) {
       const errs = r.issues.filter((i) => i.level === 'error');
       const byRule = {};
       for (const i of errs) byRule[i.rule] = (byRule[i.rule] || 0) + 1;
-      alog('check', `${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続', rf: '電波の干渉' }[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
+      alog('check', `${NAMES[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`,
         { ...projectSummary(p), errors: byRule, first: errs.slice(0, 8).map((i) => `${i.message}${i.at ? ` @(${(+i.at.x).toFixed(2)},${(+i.at.y).toFixed(2)})` : ''}`) });
     }
     st.tab = kind;
     render();
-    if (!quiet) ctx.toast(`${kind === 'sig' ? '信号経路' : kind === 'ib' ? '基板どうしの接続' : kind === 'rf' ? '電波の干渉' : kind.toUpperCase()}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
+    if (!quiet) ctx.toast(`${NAMES[kind]}: エラー ${r.summary.errors}・警告 ${r.summary.warnings}`);
     return r;
+  }
+
+  /** 画面のボタンから: 「検査中」を描いてから順に計算する。計算中の連打では 2 度走らせない */
+  async function runUi(kinds) {
+    if (st.busy) return;
+    const frame = () => new Promise((r) => { setTimeout(r, 30); });
+    const sum = { errors: 0, warnings: 0 }, bad = [];
+    try {
+      for (const k of kinds) {
+        st.busy = NAMES[k]; render(); await frame();
+        const { summary: s } = run(k, { quiet: true });
+        sum.errors += s.errors; sum.warnings += s.warnings; if (s.errors) bad.push(k);
+      }
+      await frame(); // 計算中に触れた分を、ここで捨てる
+    } finally { st.busy = ''; }
+    if (kinds.length > 1) st.tab = bad[0] || kinds[0];
+    render();
+    ctx.toast(`${kinds.length > 1 ? 'すべての検査' : NAMES[kinds[0]]}: エラー ${sum.errors}・警告 ${sum.warnings}`);
   }
 
   async function editRules() {
@@ -314,12 +337,14 @@ export function createCheckView(ctx) {
     if (!p) { ctx.root.innerHTML = ''; return; }
     const r = p.checks?.[st.tab];
     ctx.root.innerHTML = `<div class="check-wrap">
+      <div class="check-all"><button type="button" class="btn primary" data-run-all${st.busy ? ' disabled' : ''}>${st.busy ? `${st.busy} を検査中…` : 'すべて検査'}</button></div>
       <div class="check-cards">${summaryCard('erc', 'ERC 回路図')}${summaryCard('drc', 'DRC 基板')}${summaryCard('sig', '信号経路')}${summaryCard('ib', '基板どうしの接続')}${summaryCard('rf', '電波の干渉')}</div>
       ${st.tab === 'ib' ? boardList() : ''}
-      <h3>${{ erc: 'ERC', drc: 'DRC', sig: '信号経路', ib: '基板どうしの接続', rf: '電波の干渉' }[st.tab]} の結果</h3>
+      <h3>${NAMES[st.tab]} の結果</h3>
       ${r ? (st.tab === 'sig' ? chainList(r) : st.tab === 'ib' ? linkTables(r) : st.tab === 'rf' ? radioTables(r) : '') + issueList(r) + coverage(r) : `<p class="note">まだ実行していません。▶ で実行します。</p><p class="note">${DESC[st.tab]}</p>`}
     </div>`;
-    ctx.root.querySelectorAll('[data-run]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); run(b.dataset.run); }; });
+    ctx.root.querySelectorAll('[data-run]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); runUi([b.dataset.run]); }; });
+    ctx.root.querySelector('[data-run-all]').onclick = () => runUi(Object.keys(NAMES));
     ctx.root.querySelector('[data-rules]')?.addEventListener('click', (e) => { e.stopPropagation(); editRules(); });
     ctx.root.querySelector('[data-radio]')?.addEventListener('click', (e) => { e.stopPropagation(); editRadio(); });
     ctx.root.querySelector('[data-current]')?.addEventListener('click', (e) => { e.stopPropagation(); editCurrent(); });

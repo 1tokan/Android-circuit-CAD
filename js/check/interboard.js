@@ -95,7 +95,7 @@ export function interboardHash(project, selfHash) {
 export function interboardStatus(project) {
   const r = project.checks?.ib;
   if (!r) return 'none';
-  return r.inputHash === interboardHash(project, sourceHash(project)) ? 'fresh' : 'stale';
+  return r.inputHash === interboardHash(project, sourceHash(project)) ? 'current' : 'stale';
 }
 
 export const IB_RULES = [

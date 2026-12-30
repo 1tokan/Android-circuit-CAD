@@ -8,6 +8,7 @@
 //
 // 結果: { issues:[{level:'error'|'warning'|'info', rule, message, refs, at}], chains:[{title, path:[...], status}],
 //         checked:[{id,label,count}], unchecked:[...], summary:{errors,warnings,infos}, netHash, ranAt }
+import { sourceHash } from '../netlist/netlist.js';
 
 const LV = { ok: 0, info: 1, warning: 2, error: 3 };
 
@@ -489,5 +490,5 @@ export function runSignals(project, pcb = null) {
 export function signalStatus(project) {
   const r = project.checks?.sig;
   if (!r) return 'none';
-  return r.netHash && r.netHash === project.netlist?.sourceHash ? 'fresh' : 'stale';
+  return r.netHash && r.netHash === sourceHash(project) ? 'current' : 'stale'; // ネットリストを作り直していなくても、回路図が変わっていれば古い
 }

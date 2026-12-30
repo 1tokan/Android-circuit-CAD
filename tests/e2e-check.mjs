@@ -4,7 +4,7 @@ import { openApp, OUT } from './e2e-lib.mjs';
 import assert from 'node:assert/strict';
 
 const { page, errors, step, ws, finish } = await openApp({ timeout: 6000 });
-const tool = (id) => page.locator(id === 'rules' ? '#check-view [data-rules]' : `#check-view [data-run="${id}"]`).click();
+const tool = (id) => page.locator(id === 'rules' ? '#check-view [data-rules]' : `#check-view [data-run="${id}"]`).click().then(() => page.waitForSelector('[data-run-all]:not([disabled])', { state: 'attached' }));
 const checks = () => page.evaluate(() => window.pocketEDA.state.project.checks);
 
 // テストA（R1-D1 間の配線を1本わざと欠く）
@@ -176,7 +176,7 @@ await step('ログ: DRC の結果と操作が記録され、画面で見られ�
   await page.locator('#btn-menu').click();
   await page.locator('#menu [data-act="log"]').click();
   const t = await page.locator('#dialog .log-view').textContent();
-  assert.match(t, /起動 0\.31\.0/);
+  assert.match(t, /起動 0\.32\.0/);
   assert.match(t, /DRC: エラー/);
   assert.match(t, /エラーの種類: /);
   await page.screenshot({ path: `${OUT}/check-log.png` });

@@ -294,3 +294,21 @@ test('形状: 指摘位置は交点・最も近い所', async () => {
   const p = nearestPoint(cap(0, 0, 10, 0, 0.1), cap(4, 1, 4, 9, 0.1));
   assert.ok(Math.abs(p.x - 4) < 1e-9 && Math.abs(p.y - 0.5) < 1e-9);
 });
+
+test('DRC: 一覧の上限を超えても、エラーの件数を数え落とさず、エラーを先に残す', () => {
+  const p = createProject('多い');
+  const pcb = ensurePcb(p);
+  // 何にもつながらない配線 200 本（端の警告 400 件）と、最後に最小幅未満の 1 本…の前に警告が出る項目として、外の文字
+  for (let i = 0; i < 200; i++) addTrackPath(pcb, [{ x: 2 + (i % 20) * 2, y: 2 + Math.floor(i / 20) * 3 }, { x: 3 + (i % 20) * 2, y: 2 + Math.floor(i / 20) * 3 }], { layer: 'F.Cu', width: toNm(0.25), net: 'N' });
+  addText(pcb, { x: 10, y: 36, text: '日本', layer: 'F.SilkS', size: 1 });
+  const all = runDrc(p, pcb, { limit: 1e6 }), r = runDrc(p, pcb, { limit: 50 });
+  assert.ok(all.summary.warnings > 300 && all.summary.errors > 0, JSON.stringify(all.summary));
+  assert.deepEqual(r.summary, all.summary);
+  assert.equal(r.issues.length, 51); assert.equal(r.issues[0].level, 'error'); assert.equal(r.issues.at(-1).rule, 'limit');
+});
+
+test('DRC: レジストの色で決まりが変われば、前の結果は古い', () => {
+  const p = createProject('色'); const pcb = ensurePcb(p);
+  p.checks.drc = runDrc(p, pcb); assert.equal(drcStatus(p, pcb), 'current');
+  p.board.fab.maskColor = 'black'; assert.equal(drcStatus(p, pcb), 'stale');
+});

@@ -261,6 +261,8 @@ export function createBenchView(ctx) {
   }
 
   // ---------------- 変更 ----------------
+  /** 審査の結果が今の回路のものか: 動かす信号・波形の選び方は審査に関係しないので外す */
+  const reviewKey = () => { const { scopes, review, ...sim } = P().sim, { play: _, ...rv } = review || {}; return JSON.stringify([P().schematic, sim, rv, [...st.bench.values]]); };
   const snap = () => JSON.stringify([P().schematic, P().sim, [...st.bench.values]]);
   function edit(fn, key = '') {
     const before = snap();
@@ -272,7 +274,7 @@ export function createBenchView(ctx) {
     changed();
   }
   function changed() {
-    st.dirty = true; if (st.report) st.report.old = true; st.bench.build(); logEdit(); timing(); banner(); save();
+    st.dirty = true; if (st.report) st.report.old = st.report.key !== reviewKey(); st.bench.build(); logEdit(); timing(); banner(); save();
     const u = $('[data-b="undo"]'); if (u) u.disabled = !st.undo.length;
   }
   function undo() {
@@ -495,7 +497,7 @@ export function createBenchView(ctx) {
     const s = st.sel, p = selPart(), b = st.bench, cell = (k, v) => `<span><small>${k}</small>${v}</span>`;
     if (p?.idx) {
       const r = b.read(p), a = st.avg.get(p.id), d = a && danger(p, a);
-      el.innerHTML = (r.v != null ? cell('電圧', formatValue(r.v, 'V')) + cell('電流', formatValue(r.i, 'A')) : p.pins.map((q, k) => cell(esc(q.name && q.name !== '~' ? q.name : `端子 ${q.num}`), `${formatValue(r.V[k], 'V')}<br>${formatValue(r.I[k], 'A')}`)).join('')) + cell(['vdc', 'vac', 'isrc', 'battery'].includes(p.kind) ? '出している電力' : '電力', formatValue(['vdc', 'vac', 'isrc', 'battery'].includes(p.kind) ? -r.P : r.P, 'W')) + (d ? `<em>${esc(d)}${p.kind === 'resistor' ? '（1/4W の抵抗では焼けます）' : ''}</em>` : '');
+      el.innerHTML = (r.v != null ? cell('電圧', formatValue(r.v, 'V')) + cell('電流', formatValue(r.i, 'A')) : p.pins.map((q, k) => cell(esc(q.name && q.name !== '~' ? q.name : `端子 ${q.num}`), `${formatValue(r.V[k], 'V')}<br>${formatValue(r.I[k] * p.same[k], 'A')}${p.same[k] > 1 ? `（${p.same[k]} 本の合計）` : ''}`)).join('')) + cell(['vdc', 'vac', 'isrc', 'battery'].includes(p.kind) ? '出している電力' : '電力', formatValue(['vdc', 'vac', 'isrc', 'battery'].includes(p.kind) ? -r.P : r.P, 'W')) + (d ? `<em>${esc(d)}${p.kind === 'resistor' ? '（1/4W の抵抗では焼けます）' : ''}</em>` : '');
     } else if (s?.node) el.innerHTML = cell('GND からの電圧', formatValue(b.live.v(s.node), 'V'));
     else if (s?.src) { const e = b.live.sim.elements.find((q) => q.name === s.src); if (e) el.innerHTML = cell('電圧', formatValue(b.v(e.ni[0]) - b.v(e.ni[1]), 'V')) + cell('流れ出る電流', formatValue(-b.cur(e)[0], 'A')); }
     else if (s?.scope) { const m = measure(s.scope); if (m) el.innerHTML = cell('最大', formatValue(m.hi, 'V')) + cell('最小', formatValue(m.lo, 'V')) + cell('波の大きさ', formatValue(m.hi - m.lo, 'V')) + cell('平均', formatValue(m.avg, 'V')) + cell('実効値', formatValue(m.rms, 'V')) + (m.f ? cell('周波数', formatValue(m.f, 'Hz')) : '') + (m.ihi != null ? cell('電流の最大', formatValue(m.ihi, 'A')) : ''); }
@@ -581,12 +583,12 @@ export function createBenchView(ctx) {
   async function doReview() {
     if (!st.bench.live) { ctx.toast(st.bench.error || '計算できる回路がありません', true); return; }
     if (!inputs().length) { ctx.toast('先に、電源入力か信号入力の場所を指定してください', true); return; }
-    const b = st.bench, edits = st.undo.length, run = st.run; st.stopReview = false; st.reviewing = '準備しています'; st.run = false; card();
+    const b = st.bench, key = reviewKey(), run = st.run; st.stopReview = false; st.reviewing = '準備しています'; st.run = false; card();
     const say = (t) => { st.reviewing = t; const el = $('.bench-head > span'); if (el && st.sel?.review) el.textContent = t; };
     try {
       const r = await runReview(b, { roles: st.review.roles, limit: st.review.limit, outs: st.review.outs.map((o) => o.node), pairs: st.review.pairs, supply: st.review.supply }, { onProgress: say, shouldStop: () => st.stopReview || st.bench !== b || ctx.root.hidden });
       if (st.bench !== b) return;
-      r.old = st.undo.length !== edits; st.report = r; st.log.event(now(), `審査した: × ${r.count.bad} 件、△ ${r.count.warn} 件`);
+      r.key = key; r.old = key !== reviewKey(); st.report = r; st.log.event(now(), `審査した: × ${r.count.bad} 件、△ ${r.count.warn} 件`);
     } catch (e) { if (st.bench === b) ctx.toast(e.message, e.message !== '止めました'); } finally { if (st.bench === b) { st.reviewing = false; st.run = run; if (st.sel?.review) card(); } }
   }
 

@@ -88,3 +88,15 @@ test('ラベルだけの図で足の多い IC にモデルがあっても、つ�
   p.sim = { models: { [c.id]: { mode: 'spice', spice: 'Z' } }, sources: [], lib: `.subckt Z ${Array.from({ length: 12 }, (_, i) => `p${i + 1}`).join(' ')}\nR1 p1 p12 1k\n.ends` };
   const b = new Bench(p, { flat: true }); assert.equal(b.error, ''); assert.equal(b.drawing.parts.find((x) => x.ref === c.ref).pins.length, 12);
 });
+
+test('同じネットの端子が 2 本ある部品も、電流の合計と電力が合う', () => {
+  // ダイオード接続の MOSFET（ゲートとドレインが同じネット）
+  const p = emptyBench(), sh = p.schematic.sheets[0];
+  p.sim = { useDeck: true, deck: '* t\nV1 a 0 5\nR1 a d 1k\nM1 d d 0 0 MX\n.model MX NMOS(VTO=1 KP=1m)\n.end\n' };
+  const b = new Bench(p); assert.equal(b.error, ''); run(b, 1e-3);
+  const m = b.read(part(b, 'M1')), r = b.read(part(b, 'R1')), v = Math.max(...m.V);
+  assert.ok(sh && Math.abs(r.i) > 1e-4);
+  const into = m.I.reduce((s, i, k) => s + (Math.abs(m.V[k] - v) < 1e-9 ? i : 0), 0);
+  assert.ok(Math.abs(into - Math.abs(r.i)) < 1e-6, `${into} / ${r.i}`);
+  assert.ok(Math.abs(m.P - v * Math.abs(r.i)) < 1e-6, `${m.P}`);
+});
