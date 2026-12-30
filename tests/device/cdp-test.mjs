@@ -15,7 +15,7 @@ async function step(name, fn) {
   catch (e) { results.push({ ok: false, name, error: String(e?.stack || e) }); log('NG  ', name, String(e?.message || e)); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 // ---- CDP 接続 ----
 let targets = [];
@@ -295,7 +295,7 @@ await step('KiCad の ZIP を書き出す（Filesystem に保存して共有画�
   await sleep(1500);
   await sleep(3000);
   adb('exec-out', 'screencap', '-p'); // 共有シートが出ているはず
-  fs.writeFileSync(`${OUT}/05-share.png`, execFileSync('adb', ['exec-out', 'screencap', '-p']));
+  fs.writeFileSync(`${OUT}/05-share.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 }));
   const files = await evaluate(`Capacitor.Plugins.Filesystem.readdir({ path: '', directory: 'CACHE' }).then((r) => r.files.map((f) => ({ name: f.name, size: f.size })))`);
   const zip = files.find((f) => /-kicad\.zip$/.test(f.name));
   if (!zip || zip.size < 1000) throw new Error('ZIP が書かれていない: ' + JSON.stringify(files));
